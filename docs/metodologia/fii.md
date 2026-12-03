@@ -192,38 +192,75 @@ continua usando o critério de eventos oficiais da B3 (§3a).
 - Com `q > 0`, só admitir emissão se, além da banda, `p > 0` e
   `p/q ≥ k_PL`. Calibrar o limiar positivo `k_PL` nos casos reais do L2
   no F4-D02 e registrar o valor e os erros observados antes de usar a regra.
+  **Padrão até a calibração:** enquanto o Marcos não aprovar por escrito o
+  valor de `k_PL`, o limiar não existe e qualquer aumento de cotas (`q > 0`)
+  abstém com o motivo de evento de cotas inexplicado; a calibração só mede,
+  e o uso da regra começa na aprovação.
   Igualdade no limiar calibrado passa, PL estável ou em queda abstém com
   «suspeita de desdobramento ou bonificação: PL sem aumento compatível».
-  Desdobramento, grupamento, bonificação ou troca de base documentados
-  abstêm ainda que os números passem. Registrar cotas, VP e PL dos dois
-  meses e explicitar a possível diluição em mês de emissão.
+  Onde houver fonte documental de eventos disponível no corte, isto é, no
+  caminho de hoje com o complemento e os eventos de cota da B3 (§3a),
+  desdobramento, grupamento, bonificação ou troca de base documentados
+  abstêm ainda que os números passem. No caminho histórico desta seção não
+  há essa fonte: a prova é só numérica, e vale o limite conhecido abaixo.
+  Registrar cotas, VP e PL dos dois meses e explicitar a possível diluição
+  em mês de emissão.
 - **D2, decisão do Marcos de 26/11/2026.** Cobrir o intervalo do fim da
   última competência até D com o calendário de pregões da B3 e fechamentos
-  brutos do COTAHIST, no mesmo ISIN e base, disponíveis no corte. Usar o
+  brutos do COTAHIST, no mesmo ISIN e base, disponíveis no corte. O
+  calendário é o do próprio COTAHIST guardado no banco único
+  (`precos` e `cargas_cotahist`), montado por
+  `sentinela/data/proventos_b3.py` (`calendario_do_banco`, sobre
+  `calendario_anual`), com a definição e a cobertura de
+  [calendario-proventos-3.md, §2](../decisoes/calendario-proventos-3.md):
+  pregão esperado é a data com pelo menos um negócio no mercado à vista
+  (`tipo_mercado = 010`) em qualquer ativo, e o ano só conta coberto pela
+  carga cuja geração alcança o fim do intervalo e é anterior ao corte.
+  Sem essa cobertura, abster com o motivo do calendário. Usar o
   último fechamento elegível até o fim da competência como âncora.
   Exigir preço válido e negociação em cada pregão esperado do intervalo
-  até o pregão do preço de análise. Tolerância adotada para a ficha:
-  **zero pregões esperados sem negociação ou registro válido**. Uma única
-  lacuna invalida a cobertura; dia sem sessão da B3 não conta. Sem âncora,
+  até o pregão do preço de análise. Tolerância adotada para a ficha, como
+  **padrão inicial**: **zero pregões esperados sem negociação ou registro
+  válido**. Uma única lacuna invalida a cobertura; dia sem sessão da B3 não
+  conta. O F4-D02 reporta quantas abstenções essa tolerância causou (fundos
+  e datas, com o número de pregões faltantes de cada uma), para o Marcos
+  reabrir o número com dados; até lá, vale zero. Sem âncora,
   com identidade divergente ou com evento que altere a base, abster.
 - Comparar pregões consecutivos. `−0,25 ≤ P_t/P_(t−1) − 1 ≤ 0,25` passa
   pela guarda de preço. Fora da banda, só admitir evidência oficial,
   datada e disponível no corte que explique o movimento de preço na
   mesma base. Sem essa prova, abster. Um evento documentado de mudança
-  de base veta a continuidade mesmo dentro da banda; esta guarda não
+  de base, quando houver fonte disponível no corte, veta a continuidade
+  mesmo dentro da banda; esta guarda não
   ajusta desdobramento, grupamento ou bonificação. Registrar intervalo,
   pregões faltantes, saltos e documentos de evento usados.
 
 Validar o predicado com emissões e reorganizações reais do L2, controles
 na fronteira e pregões de março de 2020. Um desdobramento de 5 para 4 tem
-`q = 25%`, `v = −20%` e `p = 0`. Testar também uma bonificação com
-reprecificação e PL crescente que poderia passar numericamente (falso
-aceite); a evidência documental deve vetá-la. Medir falsa abstenção de
+`q = 25%`, `v = −20%` e `p = 0`. Medir falsa abstenção de
 emissão autêntica barrada pelo limiar do PL e de salto de mercado sem
 mudança de base. A redução de 32 cotas é uma abstenção deliberada.
 O levantamento anterior estimou +192 casos com cotas constantes e até
-+301 com emissões em 12 meses, antes destas guardas. A sonda mede a
-cobertura efetiva.
++301 com emissões em 12 meses, antes destas guardas. Enquanto o `k_PL`
+não estiver aprovado, toda emissão abstém e o teto é o dos casos com cotas
+constantes (+192). A sonda mede a cobertura efetiva.
+
+**Limite conhecido do método (bonificação com PL crescente).** No caminho
+histórico não há fonte de eventos de cota disponível no corte: o Informe
+Mensal e o COTAHIST não registram bonificação, e o complemento da B3 é
+justamente o que falta na data. Uma bonificação com reprecificação na mesma
+competência em que o PL cresce (por emissão, resultado ou reavaliação) pode
+satisfazer a banda de VP, `p > 0` e `p/q ≥ k_PL`, e passa pelos números como
+emissão. O método não a veta e declara a limitação; não há teste de veto,
+porque não existe evidência no corte que o produtor possa ler. O aceite é
+medir a ocorrência na sonda F4-D15: entre as continuidades com `q > 0`
+aceitas pelo caminho histórico, contar as que coincidem com bonificação nos
+eventos de cota da B3 conhecidos na data da sonda. Essa fonte é posterior ao
+corte e serve só para medir, nunca para decidir a lente. O número vai ao
+F4-D16 como limitação declarada. Sem `k_PL` aprovado, nenhuma continuidade
+com `q > 0` é aceita e a contagem é zero por construção; a sonda informa
+isso, e o zero não vale como ausência do risco. A medição não entra em
+nenhum caminho de análise, fixture ou golden.
 
 ### Abstenções e P/VP
 
@@ -255,7 +292,8 @@ ausente ou acima dessa idade impede o próprio P/VP.
    conferir o trio e os números lidos do documento elegível. Se a leitura desse
    trio falhar, abster. É a mesma classe de erro dos BUG-4-23 e BUG-4-25.
    Testar emissão com PL compatível e o evento de 5 para 4 com PL estável e
-   motivo próprio. Validar a cobertura do COTAHIST até D, o limiar de preço com
+   motivo próprio; sem `k_PL` aprovado, o teste de emissão exige abstenção
+   pelo padrão desta ficha. Validar a cobertura do COTAHIST até D, o limiar de preço com
    pregões de março de 2020 e o caminho de hoje com complemento da B3.
 2. Testar separadamente o fundo de papel abstido na lente, com base
    comprovada e P/VP mantido, e o caso de base indeterminada, com abstenção
@@ -266,7 +304,10 @@ ausente ou acima dessa idade impede o próprio P/VP.
 3. No F4-D03, conferir o percurso histórico com recortes do mesmo FII de tijolo
    pelo produtor real (COTAHIST, 13 Informes e NTN-B). Conferir a proveniência,
    cada guarda intermediária e o valor por cálculo independente, conforme a fila.
-4. Aprovar a ficha e os parâmetros por escrito após auditoria FICHA por outra
+4. No F4-D15, medir a ocorrência do limite conhecido (bonificação com PL
+   crescente aceita como emissão), conforme o parágrafo do limite acima.
+   Não há teste de veto desse caso no F4-D02.
+5. Aprovar a ficha e os parâmetros por escrito após auditoria FICHA por outra
    família. O F4-A07b, o F4-D02 e o F4-D03 dependem dessa aprovação.
 
 ## 4. Escopo e matriz de validade
