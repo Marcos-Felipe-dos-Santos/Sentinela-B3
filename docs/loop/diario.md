@@ -832,3 +832,15 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Resíduos:** nenhum.
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** o commit usa `test:` (a fila previa `fix:`), porque não houve código a corrigir.
+
+
+### F4-D08 — test: keep closed ON rows from blocking the PN identity
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso (teste nascido verde, adendo 2, item 4; sem código de produção)
+- **O que foi feito:** a causa C6 já está resolvida pelo F4-D06 (a regra da espécie analisada vale também do lado da PN). Novo `tests/test_identidade_c6_on_fechada.py`, pelos produtores reais e com o auxiliar do teste do C5: emissor com GetDetail só da PN e linha ON fechada na relação passa para a PN com o código CVM conferido, e só a PN entra nos proventos, com o mesmo valor; a coleta, sem o ticker, mantém a abstenção pela regra antiga; PN analisada com CODISI de outra raiz segue a regra antiga e abstém com a mensagem exata.
+- **Dificuldades:** nenhuma.
+- **Como resolvi:** —
+- **Testes:** antes 5495 passed, 1 skipped, 24 xfailed; depois 5497 passed, 1 skipped, 24 xfailed (`outputs/F4-D08/gate.txt`); golden igual.
+- **Resíduos:** nenhum.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:** o commit usa `test:` (a fila previa `fix:`), porque não houve código a corrigir.
