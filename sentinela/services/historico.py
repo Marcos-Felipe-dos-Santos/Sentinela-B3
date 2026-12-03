@@ -291,7 +291,13 @@ class MotorHistorico(MarketEngine):
             dados["proventos_b3"] = {"abstencao": proventos_b3.MOTIVO_PRECO_NAO_ENCERRADO}
             return
         relacao = b3_proventos.relacao_ate(
-            self.conn, ticker[:4], self.dia, ticker=ticker, cd_cvm=dados.get("cd_cvm")
+            self.conn,
+            ticker[:4],
+            self.dia,
+            ticker=ticker,
+            cd_cvm=dados.get("cd_cvm"),
+            # BUG-4-36: a composição do índice em D, para a prova do CDAM pela D3
+            acoes_por_unit=dados.get("acoes_por_unit"),
         )
         if "abstencao" in relacao:
             dados["proventos_b3"] = {"abstencao": relacao["abstencao"]}

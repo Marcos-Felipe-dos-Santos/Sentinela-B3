@@ -1052,3 +1052,25 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Resíduos:** evidências em `outputs/F4-C22/`; cache do mutmut em `mutants/`.
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** o par genérico (DD-06) segue comparando o `valueCash` com o `rate` do complemento sem o lote, como antes. Linhas antigas cotadas por mil ações (2703 no banco) só pareiam pela D3.
+
+### F4-C23 — fix: pass the unit composition to the historical Bazin
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-36 (auditoria Codex 5; ficha F4-D01b, D3). `relacao_ate` aceita `acoes_por_unit` e o repassa a `proventos_ate`. `MotorHistorico._buscar_proventos_b3` passa a composição do índice em D (`dados["acoes_por_unit"]`). Pelo motor histórico, o CDAM sem linha UNT reconcilia pela soma: 1 ON a R$ 1,00 + 2 PN a R$ 0,60 = R$ 2,20 por unit no D bruto de 12 meses, e o DY é 2,20 ÷ 42. Sem composição, abstém.
+- **Dificuldades:**
+  - A série de 12 meses exige um provento antes da janela para provar a cobertura. O primeiro cenário abstinha por isso, e não pelo bug.
+  - O `ruff format` reformatou trechos alheios do `historico.py`.
+  - A mutação do bloco do Bazin deu 63/101: os ramos antigos de escopo e preço não tinham teste.
+- **Como resolvi:**
+  - O cenário ganhou um dividendo de 2025, fora da soma. Confirmei de novo o vermelho sem a correção (`outputs/F4-C23/vermelho.txt`).
+  - Reverti `historico.py` e reapliquei só a mudança do item.
+  - Entraram controles do bloco: modelo banco e não demonstrado; fonte do preço, fechamentos vazios ou fora do formato; fechamento só em D; FII sem bloco; argumentos da chamada e chaves do bloco montado. O bloco foi a 101/101.
+  - O contrato da chamada em `tests/test_historico_unidades.py` ganhou `acoes_por_unit` (`None` para ação), e a linha do item lista o arquivo.
+- **Regressão (D27):** `tests/regressao/test_bug_4_36_cdam_sem_unt_no_bazin_historico.py`, pelos produtores reais (`coletar`, `gravar_proventos`, COTAHIST, `MotorHistorico._buscar_proventos_b3` e `proventos_b3.entradas`).
+  - Vermelho: 1 xfail estrito pelo motivo do bug.
+  - Controles passando: sem composição, abstém; o dia do motor.
+  - Verde: 11 passed, com os controles do bloco.
+- **Mutação** (`outputs/F4-C23/mutacao.txt`, `mutacao-reforco.txt`, `mutacao-resultados.txt`; script focado com `historico.py`): `relacao_ate` 125/141 (88,7%); `_buscar_proventos_b3` 101/101.
+- **Testes:** antes, 5573 passed, 1 skipped, 24 xfailed; depois, 5584 passed, 1 skipped, 24 xfailed (`outputs/F4-C23/gate.txt`). Ruff verde; golden igual.
+- **Resíduos:** evidências em `outputs/F4-C23/`; cache do mutmut em `mutants/`.
+- **Decisões que ficaram para o Marcos:** nenhuma.

@@ -743,6 +743,7 @@ def relacao_ate(
     *,
     ticker: str | None = None,
     cd_cvm: int | str | None = None,
+    acoes_por_unit: object = None,
 ) -> dict:
     """A relação da B3 como a cascata a entrega ao Bazin, pela coleta do `proventos_ate`.
 
@@ -755,10 +756,17 @@ def relacao_ate(
     coleta (sem ele, abstém); os eventos em ações são os guardados do emissor, também sem os
     aprovados em D ou depois (BUG-3-52); o de aprovação ilegível fica (a série o pesa
     pela data com). `isins_emissor` são os de `isins_do_emissor`, que o fator da base exige
-    de cada evento usado (BUG-3-60).
+    de cada evento usado (BUG-3-60). `acoes_por_unit` (BUG-4-36): a composição documentada
+    da unit, para a prova do provento CDAM pela soma das componentes (D3).
     """
     lidos = proventos_ate(
-        conn, emissor, dia, por_publicacao=True, ticker=ticker, cd_cvm=cd_cvm
+        conn,
+        emissor,
+        dia,
+        por_publicacao=True,
+        ticker=ticker,
+        cd_cvm=cd_cvm,
+        acoes_por_unit=acoes_por_unit,
     )
     if "abstencao" in lidos:
         return {"abstencao": lidos["abstencao"]}
