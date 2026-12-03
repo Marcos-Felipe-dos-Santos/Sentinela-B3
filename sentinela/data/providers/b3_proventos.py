@@ -520,7 +520,8 @@ def _identidade_com_o_pregao(
     da unit (`acoes_por_unit`), o provento da unit confere também pela soma das componentes.
     F4-D06 (ficha F4-D01b, C2): com o código CVM da coleta conferido e o ISIN do ticker no
     pregão comprovado da companhia, a regra (a) vale só para a espécie dele (e as componentes
-    documentadas, na unit).
+    documentadas, na unit). F4-D09 (C1): com o código conferido e o ISIN do ticker no próprio
+    GetDetail (não só pela raiz do pregão), o complemento válido e vazio não reprova.
     """
     isin = isin_no_pregao(conn, ticker, dia) if ticker else None
     (isins_json,) = conn.execute(
@@ -556,6 +557,9 @@ def _identidade_com_o_pregao(
             isin if codigo_conferido and (novo or isin in isins) else None,
             acoes_por_unit,
         ),
+        complemento_vazio_aceito=codigo_conferido
+        and isin is not None
+        and isin in isins,
     )
 
 

@@ -237,6 +237,7 @@ def conferir_emissor(
     corte: date | None = None,
     acoes_por_unit: object = None,
     especies_exigidas: Iterable[str] | None = None,
+    complemento_vazio_aceito: bool = False,
 ) -> str | None:
     """Motivo da abstenção se a relação não é comprovadamente do emissor; senão `None`.
 
@@ -259,6 +260,10 @@ def conferir_emissor(
     componentes), passadas só com o código CVM da coleta conferido, restringem a regra (a): cada
     uma precisa de ISIN da companhia, e espécie histórica alheia à análise não bloqueia. Espécie
     ilegível continua bloqueando. Sem elas, vale a regra (a) para toda espécie da relação.
+
+    F4-D09 (ficha F4-D01b, C1): `complemento_vazio_aceito`, passado só com o código CVM da
+    coleta conferido e o ISIN do ticker no GetDetail, deixa passar o complemento válido e vazio
+    (a regra (a) continua valendo); complemento não vazio segue a DD-90.
     """
     isins = tuple(isins)
     if not isins:
@@ -296,6 +301,8 @@ def conferir_emissor(
         )
     complemento = tuple(complemento)
     if not complemento:
+        if complemento_vazio_aceito:
+            return None
         return f"{MOTIVO_IDENTIDADE}: complemento sem proventos para conferir"
     algum_na_relacao = False
     for evento in complemento:

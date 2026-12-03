@@ -844,3 +844,17 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Resíduos:** nenhum.
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** o commit usa `test:` (a fila previa `fix:`), porque não houve código a corrigir.
+
+
+### F4-D09 — fix: accept an empty supplement when the CVM code matches
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-29 (decisão 53, causa C1; ficha F4-D01b). `conferir_emissor` ganha `complemento_vazio_aceito`: o complemento válido e vazio deixa de reprovar a regra 33 (c), e a regra (a) continua valendo. `_identidade_com_o_pregao` só o liga com o código CVM da coleta conferido (o do F4-D04) e o ISIN do ticker no próprio GetDetail (não basta a raiz do pregão). Complemento não vazio segue a DD-90; complemento não guardado continua com o motivo próprio; o homônimo da decisão 30 (coleta por outro código CVM) abstém pelo código. A identidade gravada na coleta não muda; a cascata de hoje segue a regra antiga.
+- **Dificuldades:** nenhuma.
+- **Como resolvi:** o auxiliar `_ler` do teste do C5 ganhou o parâmetro opcional `complemento` (os casos existentes não mudam).
+- **Regressão (D27):** `tests/regressao/test_bug_4_29_complemento_vazio.py`, pelos produtores reais. Vermelho: 1 xfail estrito pelo motivo do bug («complemento sem proventos para conferir»), 4 controles passando (`outputs/F4-D09/vermelho.txt`). Verde: 5 passed. Casos: vazio com código e ISIN do GetDetail passa; homônimo por outro código abstém; sem código conferido e com o ISIN do ticker só pela raiz do pregão vale a regra antiga; complemento não vazio sem par segue a DD-90.
+- **Mutação** (`outputs/F4-D09/mutacao.txt`, `mutacao-resultados.txt`): `conferir_emissor` 121/123; `_identidade_com_o_pregao` 77/89. Sobreviventes nas linhas novas equivalentes: o padrão `codigo_conferido=True` (o único chamador sempre passa o valor) e o SQL em caixa diferente.
+- **Testes:** antes 5497 passed, 1 skipped, 24 xfailed; depois 5502 passed, 1 skipped, 24 xfailed (`outputs/F4-D09/gate.txt`); Ruff verde; golden igual.
+- **Resíduos:** evidências em `outputs/F4-D09/`; cache do mutmut em `mutants/`.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:** como nos F4-D06 a D08, o ganho é só do caminho histórico; a coleta da análise de hoje decide a identidade sem o ticker.

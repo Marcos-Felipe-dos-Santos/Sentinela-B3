@@ -36,19 +36,32 @@ def _registro(especie, data_com, valor):
     }
 
 
-def _ler(conn, tmp_path, isins, especie, isin_ticker, historicas, cd_cvm=CD_CVM):  # noqa: F811
+def _ler(
+    conn,  # noqa: F811
+    tmp_path,
+    isins,
+    especie,
+    isin_ticker,
+    historicas,
+    cd_cvm=CD_CVM,
+    complemento=None,
+):
     registros = [_registro(especie, "14/08/2026", "0,50")] + [
         _registro(h, "15/04/2008", "0,30") for h in historicas
     ]
-    complemento = [
-        {
-            "label": "DIVIDENDO",
-            "lastDatePrior": "14/08/2026",
-            "approvedOn": APROVACAO,
-            "rate": "0,50",
-            "isinCode": isin_ticker,
-        }
-    ]
+    complemento = (
+        complemento
+        if complemento is not None
+        else [
+            {
+                "label": "DIVIDENDO",
+                "lastDatePrior": "14/08/2026",
+                "approvedOn": APROVACAO,
+                "rate": "0,50",
+                "isinCode": isin_ticker,
+            }
+        ]
+    )
     relacao = b3_proventos.coletar(
         CD_CVM,
         COLETA,
