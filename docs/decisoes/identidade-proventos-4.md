@@ -66,6 +66,25 @@ ISIN ilegível. As guardas de data ex e deduplicação permanecem.
 A regra é de identidade do emissor. A relação só passa à seleção do Bazin ou
 do retorno depois dessa guarda, com as demais condições de cada método.
 
+**Decisões do Marcos de 03/12/2026 (auditoria Codex 5).**
+
+- **Alcance de C1 e C2 nesta fase.** A exceção do complemento vazio (C1) e a regra da espécie
+  analisada (C2, e por ela C5 e C6) valem só na releitura histórica (`proventos_ate` com o
+  código CVM do ativo), no Bazin histórico e no retorno. A análise de hoje mantém a regra de
+  base e recebe as duas no bloco 2. A espécie analisada sem ISIN próprio abstém também quando a
+  coleta foi válida para outra classe (BUG-4-38).
+- **C7 e a DD-90.** A evidência da DD-90 precisa de ao menos um par com data com antes do corte
+  (até T no retorno). Um par só com data com no corte ou depois não prova identidade: a coleta
+  cujo único par é futuro abstém (BUG-4-39).
+- **C3 sem par genérico.** O provento `CDAM` do complemento só se prova pela linha UNT da mesma
+  data com, natureza e valor, ou pela soma da D3; uma linha de componente isolada ou de outra
+  natureza não serve de par (BUG-4-31). A soma usa o valor por ação, com lote
+  (`quotedPerShares`) finito e positivo (BUG-4-37).
+- **C4 sem GetDetail histórico.** Sem resposta histórica arquivada do GetDetail no projeto, o
+  C4 abstém sempre e o ganho é zero; a limitação é declarada no F4-D16.
+- **Bloco 2.** A soma das componentes (D3) na análise de hoje e a conferência da soma das
+  componentes contra a linha UNT no retorno.
+
 
 ## D3 · Decisão do Marcos de 26/11/2026
 

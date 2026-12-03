@@ -229,7 +229,12 @@ continua usando o critério de eventos oficiais da B3 (§3a).
   carga posterior a D inseriu antes não prova que a elegível a continha, e
   não é usada, nem quando a elegível registrou zero conflitos. Data que só
   tenha linhas de carga não elegível não é pregão provado; se o intervalo
-  depender dela, abster com o motivo do calendário. O intervalo vai da
+  depender dela, abster com o motivo do calendário. Pela decisão do Marcos de
+  03/12/2026 (auditoria Codex 5), se só uma carga inelegível mostra o
+  último pregão anterior a D (todas as linhas desse pregão foram inseridas
+  por ela), o caminho abstém por cobertura indeterminada, com o motivo do
+  calendário: o intervalo não termina no último pregão provado pela carga
+  elegível. O intervalo vai da
   âncora (o último fechamento elegível até o fim da competência) ao
   **último pregão anterior a D** entre esses pregões:
   D fica fora (o pregão de D só se completa depois do fechamento, como em
@@ -327,7 +332,10 @@ ausente ou acima dessa idade impede o próprio P/VP.
    única prova abstém com o motivo do calendário; as duas coexistindo usam só a
    anterior (pregões, fechamentos e proveniência dela): com a anterior carregada
    primeiro, passa; com a posterior carregada primeiro, as linhas que ela inseriu
-   não são usadas e o intervalo que dependa delas abstém.
+   não são usadas e o intervalo que dependa delas abstém. Quarto caso: a
+   posterior, carregada primeiro, é a única a mostrar o último pregão
+   anterior a D; o caminho abstém por cobertura indeterminada, sem encurtar
+   o intervalo.
    O item reporta as abstenções causadas pela tolerância zero de pregões, por
    fundo e data, com o número de pregões faltantes e a causa (falta de negócio
    do fundo, falta de cobertura da carga ou preço inválido).

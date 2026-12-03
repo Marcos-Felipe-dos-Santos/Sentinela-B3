@@ -196,3 +196,39 @@ pode editar `database.py` somente para validar `adicionar_posicao` e tratar erro
   continuidades aceitas, a cobertura da fonte de eventos e a regra que associa a data da
   bonificação à competência, com o zero estrutural sem `k_PL`. A ficha volta ao Codex só pelo
   diff; o loop segue sem esperar e para no F4-A07b.
+
+## Decisões do Marcos de 03/12/2026 sobre a auditoria Codex 5 do bloco 1
+
+Respostas às perguntas da auditoria Codex 5 (`outputs/auditorias/auditoria-fase-4-codex-5-relatorio.md`,
+fora do git) sobre o diff `5204a63..504317b`.
+
+- **(a) FII 1.4, último pregão só numa carga inelegível.** Quando só uma carga inelegível
+  (geração em D ou depois) mostra o último pregão anterior a D, o caminho histórico abstém por
+  cobertura indeterminada, com o motivo do calendário; não encerra o intervalo no último pregão
+  provado pela carga elegível. O caso entra no aceite da ficha (§3d, D2 e aceite 1) e no do
+  F4-D02, cuja lista de arquivos passa a incluir `sentinela/data/proventos_b3.py` (o produtor
+  `calendario_do_banco`). A ficha FII 1.4 continua sem aprovação.
+- **(b) C1 e C2 só no caminho histórico nesta fase.** A exceção do complemento vazio (C1, F4-D09)
+  e a regra da espécie analisada (C2, F4-D06 a F4-D08) ficam na releitura histórica
+  (`proventos_ate` com o código CVM do ativo). A análise de hoje continua com a regra de base e
+  vai para o bloco 2.
+- **(c) C7 e a DD-90.** A DD-90 exige ao menos um par com data com até T (antes do corte). Um
+  par só com data com futura (no corte ou depois) não prova identidade; a coleta cujo único par
+  é futuro abstém por "nenhum provento do complemento na relação". O código de hoje (F4-D10) ainda
+  aceita o par futuro: a correção entra na fila como F4-C24 (BUG-4-39), depois do F4-C23.
+- **(d) C4 e a soma da unit.** Sem resposta histórica do GetDetail arquivada, o C4 abstém
+  sempre, com ganho zero, e entra como limitação declarada no F4-D16. A soma das componentes
+  (D3) na análise de hoje e a conferência da soma contra a linha UNT no retorno ficam para o
+  bloco 2.
+- **Correções da auditoria, nesta ordem, um `fix:` por bug com D27, [e2e] pelo produtor real,
+  mutação ≥ 80% nas funções tocadas e golden igual** (fila F4-C16 a F4-C23): BUG-4-31 (CDAM só
+  pela D3), BUG-4-32 (distribuição de unit completa e sem ambiguidade), BUG-4-33 (código CVM do
+  retorno pelo índice em T; antes da correção, medir a queda de cobertura da janela do
+  backtest; acima de 30%, `[!]` com os números), BUG-4-34 (composição pelo FCA vigente em T),
+  BUG-4-35 (evento de componente pelo código CVM do emissor), BUG-4-38 (espécie analisada sem
+  ISIN próprio em coleta válida para outra classe), BUG-4-37 (lote inválido e unidade por
+  ação antes da D3) e BUG-4-36 (composição da unit no Bazin histórico).
+- **Ressalvas baratas:** raiz reciclada com dois emissores da mesma raiz nos testes do F4-D07,
+  D08, D09 e D10 (um `test:`); listas de arquivos da fila alinhadas à entrega (D04, D09, D10)
+  e o registro de que o F4-D10 usou fixture sintética da Taesa em vez do recorte do BBDC (um
+  `docs:`). Depois, a fila segue no F4-D11 até o F4-D14, com prazo em 10/12/2026.

@@ -873,3 +873,12 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Resíduos:** evidências em `outputs/F4-D10/`; cache do mutmut em `mutants/`.
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** a mudança de data com nos dois testes do BUG-3-61.
+
+### Decisões do Marcos de 03/12/2026 sobre a auditoria Codex 5 — docs: record the decisions on the fifth Codex audit
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** o GOAL do Marcos de 03/12/2026 veio escrito para o Codex; o Marcos confirmou a execução pelo claude-code. Registradas em `docs/decisoes/decisoes-fase4.md`, em `docs/loop/pendencias.md` e nas fichas as respostas às três perguntas da auditoria Codex 5 (`outputs/auditorias/auditoria-fase-4-codex-5-relatorio.md`, veredito "não pode seguir") e a ressalva do C4: (a) FII 1.4, último pregão anterior a D visto só por carga inelegível abstém por cobertura indeterminada (`docs/metodologia/fii.md`, D2 e aceite 1; aceite e lista de arquivos do F4-D02 com `sentinela/data/proventos_b3.py`); (b) C1 e C2 só no caminho histórico nesta fase, a análise de hoje no bloco 2; (c) a DD-90 exige um par com data com até T; (d) C4 abstém sempre, ganho zero, limitação no F4-D16; soma D3 na análise de hoje e conferência soma × UNT no retorno no bloco 2 (`docs/decisoes/identidade-proventos-4.md`). Na fila, os itens F4-C16 a F4-C23 (BUG-4-31 a BUG-4-38, na ordem do GOAL) antes do F4-D11.
+- **Dificuldades:** a decisão (c) muda o comportamento entregue no F4-D10: hoje um par com data com no corte ou depois ainda conta para a DD-90 (o pareamento vem antes da guarda da data com em `conferir_emissor`). O GOAL não lista esse bug entre os oito da auditoria.
+- **Como resolvi:** registrei o BUG-4-39 como item próprio, F4-C24, logo depois do F4-C23, com D27 como os demais; não mexi no código neste commit. A ficha FII 1.4 continua sem aprovação (parada antes do F4-A07b). As ressalvas baratas viraram os itens F4-C25 (`test:`) e F4-C26 (`docs:`), depois do F4-C24. Os testes de regressão dos BUG-4-31 a BUG-4-39 entram como xfail estrito no primeiro passo (D27) de cada item `fix:`, como o GOAL manda, e não neste commit de documentação; o registro no `tests/regressao/README.md` vai junto.
+- **Testes:** só documentação; gate do item.
+- **Resíduos:** nenhum.
