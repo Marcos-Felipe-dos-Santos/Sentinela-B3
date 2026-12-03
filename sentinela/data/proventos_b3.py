@@ -230,6 +230,22 @@ def _unit_confere(evento: Mapping, lidos: list[tuple], acoes_por_unit: object) -
     ) == valor_unit.quantize(CASAS_COMPLEMENTO, rounding=ROUND_HALF_UP)
 
 
+def _unit_pareada(evento: Mapping, lidos: list[tuple], acoes_por_unit: object) -> bool:
+    """BUG-4-31 (ficha F4-D01b, D3): o provento `CDAM` só pela linha UNT ou pela soma.
+
+    O par é a linha UNT da mesma data com, natureza e valor; sem ela, a soma das componentes
+    documentadas (`_unit_confere`). Linha de componente isolada ou de outra natureza não serve.
+    """
+    data_com, natureza = ler_data(evento.get("lastDatePrior")), evento.get("label")
+    return any(
+        d == data_com
+        and e == ESPECIE_UNIT
+        and n == natureza
+        and mesmo_valor(v, evento.get("rate"))
+        for d, v, e, n in lidos
+    ) or _unit_confere(evento, lidos, acoes_por_unit)
+
+
 def conferir_emissor(
     registros: Iterable[object],
     complemento: Iterable[object],
@@ -254,7 +270,9 @@ def conferir_emissor(
 
     F4-D04 (ficha F4-D01b, D3): o ISIN `CDAM` é da espécie UNT; o provento da unit no
     complemento confere com a linha UNT da relação ou, sem ela, pela soma das componentes da
-    composição documentada (`acoes_por_unit`, do FCA no corte), com igualdade exata.
+    composição documentada (`acoes_por_unit`, do FCA no corte), com igualdade exata. Só essas
+    duas provas valem para o CDAM (BUG-4-31): a linha UNT precisa da mesma natureza, e a linha
+    de uma componente isolada não é par da unit.
 
     F4-D06 (ficha F4-D01b, C2): `especies_exigidas` (a espécie analisada e, na unit, as
     componentes), passadas só com o código CVM da coleta conferido, restringem a regra (a): cada
@@ -315,11 +333,13 @@ def conferir_emissor(
         data_com = ler_data(evento.get("lastDatePrior"))
         if data_com is None or _decimal(evento.get("rate")) is None:
             return f"{MOTIVO_IDENTIDADE}: provento do complemento ilegível"
-        if any(
-            d == data_com and mesmo_valor(v, evento.get("rate")) for d, v, _, _ in lidos
-        ) or (
-            especie_do_isin(evento.get("isinCode")) == ESPECIE_UNIT
-            and _unit_confere(evento, lidos, acoes_por_unit)
+        if (
+            _unit_pareada(evento, lidos, acoes_por_unit)
+            if especie_do_isin(evento.get("isinCode")) == ESPECIE_UNIT
+            else any(
+                d == data_com and mesmo_valor(v, evento.get("rate"))
+                for d, v, _, _ in lidos
+            )
         ):
             algum_na_relacao = True
             continue

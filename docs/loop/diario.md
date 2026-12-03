@@ -882,3 +882,18 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Como resolvi:** registrei o BUG-4-39 como item próprio, F4-C24, logo depois do F4-C23, com D27 como os demais; não mexi no código neste commit. A ficha FII 1.4 continua sem aprovação (parada antes do F4-A07b). As ressalvas baratas viraram os itens F4-C25 (`test:`) e F4-C26 (`docs:`), depois do F4-C24. Os testes de regressão dos BUG-4-31 a BUG-4-39 entram como xfail estrito no primeiro passo (D27) de cada item `fix:`, como o GOAL manda, e não neste commit de documentação; o registro no `tests/regressao/README.md` vai junto.
 - **Testes:** só documentação; gate do item.
 - **Resíduos:** nenhum.
+
+### F4-C16 — fix: prove unit dividends only by the D3 sum
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-31 (auditoria Codex 5; ficha F4-D01b, D3). Em `conferir_emissor`, o provento `CDAM` do complemento deixou de passar pelo par genérico (qualquer linha com a mesma data com e valor). Agora ele se prova só pela linha UNT da mesma data com, natureza e valor, ou pela soma das componentes documentadas (`_unit_confere`). A regra fica no auxiliar novo `_unit_pareada`. Os proventos das outras espécies seguem a regra de antes.
+- **Dificuldades:** a releitura em `proventos_ate` só refaz a conferência quando a coleta gravada foi reprovada. Uma coleta antiga já aprovada pelo par genérico continua aprovada no banco até ser coletada de novo ou até a releitura passar a valer sempre (BUG-4-38, F4-C21).
+- **Como resolvi:** o [e2e] passa pelo produtor real (`coletar` → `gravar_proventos` → COTAHIST → `proventos_ate` com a composição). A conferência da coleta já aplica a regra nova. Com a composição documentada, a releitura abstém nos três contraexemplos e aceita a composição íntegra.
+- **Regressão (D27):** `tests/regressao/test_bug_4_31_cdam_pareado_com_linha_errada.py`.
+  - Vermelho: 6 xfail estritos (os três contraexemplos da auditoria na conferência e pelo produtor) e 5 controles passando (`outputs/F4-C16/vermelho.txt`).
+  - Verde: 11 passed.
+  - Controles: composição íntegra com e sem linha UNT, pela conferência e pelo produtor; linha UNT de mesma natureza continua par sem composição.
+- **Mutação** (`outputs/F4-C16/mutacao.txt`, `mutacao-resultados.txt`, script focado `outputs/F4-C16/mutar.py`): `conferir_emissor` 125/127; `_unit_pareada` 30/30. Sobreviventes: `algum_na_relacao = None` (equivalente a `False`) e o `continue` → `break` do anúncio, os dois anteriores a este item.
+- **Testes:** antes, 5511 passed, 1 skipped, 24 xfailed; depois, 5522 passed, 1 skipped, 24 xfailed (`outputs/F4-C16/gate.txt`). Ruff verde; golden igual (6ad8308191a7c971…).
+- **Resíduos:** evidências em `outputs/F4-C16/`; cache do mutmut em `mutants/`.
+- **Decisões que ficaram para o Marcos:** nenhuma.
