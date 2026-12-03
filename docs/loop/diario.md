@@ -820,3 +820,15 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Revisão 1 (`/review-diff`, PODE COMMITAR, ressalvas médias aplicadas):** espécie com espaço («ON », « PN») passa a bloquear com a regra restrita, em vez de ser tratada como alheia (antes bloqueava; o Bazin a normalizaria e o retorno a descartaria); laço usado como `if` trocado por `if`; teste renomeado (`test_codisi_de_outra_raiz_mantem_a_regra_antiga`). Registrado: no Bazin histórico, `relacao_ate` não passa a composição, então a unit segue a regra antiga por esse caminho (como no F4-D04); a regra nova vale para a unit só no retorno do backtest. Para ação que não é unit, o ramo «espécie X analisada sem ISIN» não é alcançável (a espécie exigida vem de um ISIN já comprovado); só a unit com componente sem ISIN chega nele.
 - **Para o Marcos revisar:** a cascata de hoje (coleta pela análise corrente) mantém a regra antiga, porque a identidade é decidida na coleta, sem o ticker; LREN3 e as demais só ganham no caminho histórico, onde o levantamento mediu o ganho.
+
+
+### F4-D07 — test: keep the analysed-species rule for PNA, PNB and PND history
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso (teste nascido verde, adendo 2, item 4; sem código de produção)
+- **O que foi feito:** a causa C5 já está resolvida pelo F4-D06 (regra da espécie analisada) com o mapeamento do F4-A02 (`ACNPA`, `ACNPB`, `ACNPD`). Novo `tests/test_identidade_c5_preferenciais_historicas.py`, pelos produtores reais (`coletar`, `gravar_proventos`, COTAHIST, `proventos_ate`): ON com PNA e PNB históricas, PNB com PNA, PND e ON históricas, e PNA com PND histórica passam com o código CVM conferido, e só a espécie analisada entra nos proventos; código CVM divergente abstém; PNB analisada com CODISI PNB de outra raiz segue a regra antiga, e a própria linha PNB, sem ISIN da companhia, abstém (mensagem exata, que distingue a regra antiga da restrita).
+- **Dificuldades:** nenhuma de código; os ISINs sintéticos precisaram do dígito verificador correto (ISO 6166) e o COTAHIST, de pregões em volta da data com para a data ex.
+- **Como resolvi:** dígitos calculados por `proventos_b3.isin_legivel`; pregões de 13, 14 e 17/08/2026 (e 30/10/2026, o CODISI antes de D).
+- **Testes:** antes 5490 passed, 1 skipped, 24 xfailed; depois 5495 passed, 1 skipped, 24 xfailed (`outputs/F4-D07/gate.txt`); golden igual.
+- **Resíduos:** nenhum.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:** o commit usa `test:` (a fila previa `fix:`), porque não houve código a corrigir.
