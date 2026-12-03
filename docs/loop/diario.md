@@ -897,3 +897,22 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Testes:** antes, 5511 passed, 1 skipped, 24 xfailed; depois, 5522 passed, 1 skipped, 24 xfailed (`outputs/F4-C16/gate.txt`). Ruff verde; golden igual (6ad8308191a7c971…).
 - **Resíduos:** evidências em `outputs/F4-C16/`; cache do mutmut em `mutants/`.
 - **Decisões que ficaram para o Marcos:** nenhuma.
+
+### F4-C17 — fix: count a unit distribution only with every component proved once
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-32 (auditoria Codex 5; ficha F4-D01b, D3), em `BacktestPIT._retornos`. Cada distribuição da unit no horizonte (data ex e natureza) agora precisa de todas as componentes da composição elegíveis em T, com uma linha por componente. Isso vale com linha UNT ou só com as componentes; sem isso, o retorno abstém.
+  - Duas linhas da mesma componente: motivo novo `MOTIVO_UNIT_AMBIGUA`.
+  - Componente ausente: o motivo de antes, `MOTIVO_UNIT_SEM_COMPONENTES`.
+  - As duas representações (linha UNT e componentes) continuam contando uma vez.
+  - A ação comum segue a regra antiga: duas linhas na mesma data entram as duas.
+- **Dificuldades:** a primeira mutação deixou sete sobreviventes nas linhas novas: a coleta das linhas UNT (166 a 170) e as bordas do horizonte (257 e 259). Nenhum teste tinha distribuição só com a linha UNT.
+- **Como resolvi:** entrou o caso da linha UNT de JCP sem nenhuma componente, em três datas ex: no meio do horizonte e em T (abstém); em D, fora do horizonte (sem efeito, com o retorno só do dividendo conferido à parte). Os sete mutantes morreram.
+- **Regressão (D27):** `tests/regressao/test_bug_4_32_distribuicao_unit_sem_prova.py`, pelos produtores reais (`coletar`, `gravar_proventos`, COTAHIST, FCA e `_retornos`).
+  - Vermelho: 3 xfail estritos e 3 controles passando (`outputs/F4-C17/vermelho.txt`).
+  - Casos do vermelho: PN e UNT do dividendo aprovados depois de T, com e sem a linha UNT; duas linhas ON do dividendo.
+  - Verde: 9 passed, com os casos de borda acrescentados depois do vermelho.
+- **Mutação** (`outputs/F4-C17/mutacao.txt`, `mutacao-reforco.txt`, `mutacao-resultados.txt`, `sobreviventes.txt`): `_retornos` 565/586 (96,4%). Os sobreviventes restantes são anteriores a este item: SQL em caixa diferente, as bordas do fim ativo da deslistada, os `break` equivalentes e o `replace` do lote.
+- **Testes:** antes, 5522 passed, 1 skipped, 24 xfailed; depois, 5531 passed, 1 skipped, 24 xfailed (`outputs/F4-C17/gate.txt`). Ruff verde; golden igual (6ad8308191a7c971…).
+- **Resíduos:** evidências em `outputs/F4-C17/`; cache do mutmut em `mutants/`. A medição do F4-C18 já está em `outputs/F4-C18/` (fora deste commit).
+- **Decisões que ficaram para o Marcos:** nenhuma.

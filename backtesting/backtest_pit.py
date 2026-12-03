@@ -32,6 +32,7 @@ AVISO_EXPLORATORIO = "possível reapresentação posterior não observável"
 # F4-D04 (ficha F4-D01b, D3): componente ausente abstém; o evento só na componente não some.
 MOTIVO_UNIT_SEM_COMPONENTES = "provento da unit sem todas as componentes na relação"
 MOTIVO_EVENTO_DE_COMPONENTE = "evento em ações de componente da unit sem reconciliação"
+MOTIVO_UNIT_AMBIGUA = "provento da unit com mais de uma linha da mesma componente"
 HORIZONTES = (12, 24, 36)
 
 
@@ -608,7 +609,7 @@ class BacktestPIT:
             if especie_esperada is None and (isin is not None or relacao["proventos"]):
                 motivo = "espécie do ticker não mapeada para proventos brutos"
             else:
-                unidades, presentes = set(), defaultdict(set)
+                unidades, presentes = set(), defaultdict(list)
                 for item in relacao["proventos"]:
                     quantidade = componentes.get(item.get("especie"))
                     if quantidade is None:
@@ -636,15 +637,22 @@ class BacktestPIT:
                         proventos.append(
                             {"data_ex": ex, "valor": quantidade * valor / cotado}
                         )
-                        presentes[(item["data_ex"], item["natureza"])].add(
+                        presentes[(item["data_ex"], item["natureza"])].append(
                             item["especie"]
                         )
-                if motivo is None and any(
-                    inicio < date.fromisoformat(ex) <= fim_ativo
-                    and presentes[(ex, natureza)] != set(componentes)
-                    for ex, natureza in unidades
-                ):
-                    motivo = MOTIVO_UNIT_SEM_COMPONENTES
+                if motivo is None and especie_esperada == ESPECIE_UNIT:
+                    # BUG-4-32 (ficha F4-D01b, D3): cada distribuição da unit no horizonte
+                    # (data ex e natureza), com linha UNT ou só com componentes, entra só com
+                    # todas as componentes elegíveis em T e uma linha por componente.
+                    grupos = [presentes[g] for g in presentes] + [
+                        presentes[(ex, natureza)]
+                        for ex, natureza in unidades
+                        if inicio < date.fromisoformat(ex) <= fim_ativo
+                    ]
+                    if any(len(set(g)) < len(g) for g in grupos):
+                        motivo = MOTIVO_UNIT_AMBIGUA
+                    elif any(set(g) != set(componentes) for g in grupos):
+                        motivo = MOTIVO_UNIT_SEM_COMPONENTES
                 for item in relacao.get("sem_prova", []):
                     especie_declarada = str(item.get("especie") or "").strip()
                     if especie_esperada is not None and especie_declarada not in (
