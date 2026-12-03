@@ -1074,3 +1074,30 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Testes:** antes, 5573 passed, 1 skipped, 24 xfailed; depois, 5584 passed, 1 skipped, 24 xfailed (`outputs/F4-C23/gate.txt`). Ruff verde; golden igual.
 - **Resíduos:** evidências em `outputs/F4-C23/`; cache do mutmut em `mutants/`.
 - **Decisões que ficaram para o Marcos:** nenhuma.
+
+### F4-C24 — fix: require a dividend pair dated before the cut — [!]
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[!]` (política §3, itens 1 e 2).
+- **O que foi feito:**
+  - D27 do BUG-4-39: regressão com xfail estrito. Vermelho: 4 xfail pelo motivo do bug, com os controles passando (`outputs/F4-C24/vermelho.txt`).
+  - A correção pela decisão (c) (com corte, só o par com data com antes do corte vale para a DD-90) quebrou 4 testes antigos:
+    - `test_bug_3_61_identidade_ate_o_corte.py` (2 casos);
+    - `test_bug_3_52_evento_em_acoes_futuro_no_historico.py::test_evento_aprovado_no_dia_de_d_fica_de_fora`;
+    - `test_backtest_pit_e2e.py::test_fontes_reais_servico_lente_retorno_e_recalculo_imutavel`.
+  - Nesses cenários, o complemento da B3 só traz proventos recentes, todos depois do corte.
+- **Medição** (`outputs/F4-C24/medir.py`, `medicao.txt`, banco só para leitura):
+  - O complemento guardado (`GetListedSupplementCompany`) é a resposta de hoje. A data com mais antiga dele vai de 19/11/2025 a 21/10/2026, conforme o emissor.
+  - Dos 1110 retornos com valor da sonda C3-SONDA, 903 (81,4%) não têm no complemento nenhum provento com data com até T. Pela decisão (c), todos passariam a abster.
+  - Por ano de T: 2019, 31; 2020, 69; 2021, 109; 2022, 125; 2023, 156; 2024, 193; 2025, 216; 2026, 4.
+  - Ficariam só 207.
+- **Por que parei:**
+  - A regra, aplicada como está escrita, tira o retorno histórico de quase todo o backtest. Isso é uma mudança de escopo da ficha F4-D01b aprovada (C7 e DD-90 no retorno), e não um efeito colateral pequeno: política §3, item 1.
+  - As regressões protegidas do BUG-3-61 e o e2e do backtest só passariam com outro cenário ou outra expectativa: item 2.
+  - O próprio GOAL pôs um limite de 30% de queda de cobertura no BUG-4-33; aqui a queda é de 81%.
+- **Estado:** a correção foi desfeita (produção igual ao HEAD). A regressão ficou fora do repositório, em `outputs/F4-C24/test_bug_4_39_par_so_futuro.rascunho.py`, até a decisão.
+- **Opções para o Marcos:**
+  - (a) manter (c) e aceitar a perda de 81% dos retornos históricos;
+  - (b) restringir (c) aos casos em que o complemento tem algum provento com data com até T, e manter a regra vigente quando o complemento inteiro é posterior a T (sem fluxo conhecido até T para comparar);
+  - (c) aplicar a regra só à análise de hoje e ao Bazin, não ao retorno;
+  - (d) outra.
+- **Resíduos:** evidências em `outputs/F4-C24/`.
