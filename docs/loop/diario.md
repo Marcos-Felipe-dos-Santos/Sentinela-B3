@@ -792,3 +792,16 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Resíduos:** evidências em `outputs/F4-D04/`; cache do mutmut em `mutants/`.
 - **Decisões que ficaram para o Marcos:** ligar a soma pela D3 também na cascata de hoje e no Bazin histórico (composição do índice no corte) fica para depois, por não ter ganho medido (os dados reais trazem as linhas UNT).
 - **Para o Marcos revisar:** a conferência do código CVM da coleta passou a valer em todo retorno do backtest e no Bazin histórico quando o código do ativo é conhecido (regra da ficha F4-D01b, «Fontes, identidade e corte»); o levantamento mediu zero casos de código divergente (C8). Ressalva do F4-D05 respondida antes do item: as únicas respostas do GetDetail guardadas são as das coletas de 12, 16 e 19/11/2026 (543 coletas); não há resposta histórica arquivada e datada.
+
+
+### F4-D05 — test: keep the C4 identity abstention without an archived B3 detail
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso (sem código de produção, por decisão do Marcos de 03/12/2026)
+- **O que foi feito:** ressalva do Marcos ao aprovar a ficha F4-D01b: antes de codificar o C4, dizer se existe no projeto resposta histórica do GetDetail arquivada e datada. **Não existe.** As únicas respostas guardadas são as das coletas de 12, 16 e 19/11/2026 (543 linhas em `proventos_coletas` do banco local, consulta só de leitura), atuais e não históricas; não há arquivo do GetDetail em `data/`, `outputs/` nem nas fixtures. Pela ficha aprovada (D3, «C4, vínculo histórico»), o CODISI do pregão só prova a identidade com esse vínculo histórico; sem ele, o C4 abstém sempre. A linha da fila previa aceitar o ISIN do pregão com o código CVM igual, regra anterior à ficha aprovada; vale a ficha. Nenhum código de produção muda. Novo `tests/test_identidade_c4_sem_getdetail_historico.py` fixa a abstenção pelo leitor real (`coletar`, `gravar_proventos`, COTAHIST e `proventos_ate`): GetDetail sem ISIN com código CVM igual e CODISI da mesma raiz abstém com «GetDetail sem ISIN da companhia»; com código diferente, abstém pelo código; e o caso que a regra antiga da fila aceitaria (relação só com a ON, CODISI ON da mesma raiz, mesmo código) abstém (sugestão da revisão 1, aplicada).
+- **Ganho esperado:** zero (o levantamento previa 135 retornos e +4 Bazin em 12 meses com a regra antiga). Vai como limitação ao F4-D16.
+- **Dificuldades:** o título do commit da fila (`fix: prove identity by the CVM code...`) descreve a regra superada; o commit usa `test:` com o que de fato entrou.
+- **Como resolvi:** sem bug a corrigir, não há vermelho (D27 não se aplica); o teste passa no código atual e falharia se a guarda fosse relaxada sem a fonte histórica (o caminho `novo` de `_identidade_com_o_pregao`).
+- **Testes:** antes 5476 passed, 1 skipped, 24 xfailed; depois 5479 passed, 1 skipped, 24 xfailed (`outputs/F4-D05/gate.txt`); golden igual.
+- **Resíduos:** nenhum.
+- **Decisões que ficaram para o Marcos:** se quiser o ganho do C4, uma fonte histórica oficial do GetDetail (arquivo datado) precisa ser obtida; não há coleta nova autorizada no item.
+- **Para o Marcos revisar:** nada além do ganho zero.
