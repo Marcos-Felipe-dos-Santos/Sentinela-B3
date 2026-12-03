@@ -117,30 +117,33 @@ def test_relacao_sem_nenhum_provento_do_complemento_segue_sem_identidade():
 
 
 def test_anuncio_no_dia_do_corte_fica_de_fora():
-    """O anúncio no próprio dia do corte não era conhecido antes dele: fica de fora."""
+    """O anúncio no próprio dia do corte não era conhecido antes dele: fica de fora.
+
+    F4-D10 (C7): a data com fica antes do corte, para o teste isolar a regra do anúncio (com
+    data com no corte ou depois, o provento sai pela data com)."""
     oficial = _coleta_oficial()
-    novo = _anuncio("01/04/2023", "05/04/2023")
+    novo = _anuncio("01/04/2023", "31/03/2023")
     complemento = [*oficial.dinheiro_complemento, novo]
     conferir = proventos_b3.conferir_emissor
     assert (
         conferir(oficial.registros, complemento, oficial.isins, corte=date(2023, 4, 1))
         is None
     )
-    assert "05/04/2023 ausente" in conferir(
+    assert "31/03/2023 ausente" in conferir(
         oficial.registros, complemento, oficial.isins, corte=date(2023, 4, 2)
     )
-    assert "05/04/2023 ausente" in conferir(
+    assert "31/03/2023 ausente" in conferir(
         oficial.registros, complemento, oficial.isins
     )
 
 
 def test_anuncio_com_aprovacao_ilegivel_segue_comparado():
     oficial = _coleta_oficial()
-    complemento = [*oficial.dinheiro_complemento, _anuncio("sem data", "05/04/2023")]
+    complemento = [*oficial.dinheiro_complemento, _anuncio("sem data", "31/03/2023")]
     motivo = proventos_b3.conferir_emissor(
         oficial.registros, complemento, oficial.isins, corte=date(2023, 4, 1)
     )
-    assert "05/04/2023 ausente" in motivo
+    assert "31/03/2023 ausente" in motivo
 
 
 def test_coleta_sem_complemento_guardado_mantem_o_motivo_gravado(tmp_path):

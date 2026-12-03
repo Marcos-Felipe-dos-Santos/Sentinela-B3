@@ -264,6 +264,10 @@ def conferir_emissor(
     F4-D09 (ficha F4-D01b, C1): `complemento_vazio_aceito`, passado só com o código CVM da
     coleta conferido e o ISIN do ticker no GetDetail, deixa passar o complemento válido e vazio
     (a regra (a) continua valendo); complemento não vazio segue a DD-90.
+
+    F4-D10 (ficha F4-D01b, C7): com `corte`, o provento sem par e com data com no corte ou depois
+    também fica fora, mesmo com a aprovação ilegível; esta só segue comparada com data com antes
+    do corte.
     """
     isins = tuple(isins)
     if not isins:
@@ -321,6 +325,9 @@ def conferir_emissor(
             continue
         anuncio = ler_data(evento.get("approvedOn"))
         if corte is not None and anuncio is not None and anuncio >= corte:
+            continue
+        # F4-D10 (ficha F4-D01b, C7): data com no corte ou depois também fica fora da prova.
+        if corte is not None and data_com >= corte:
             continue
         return (
             f"{MOTIVO_IDENTIDADE}: provento do complemento {evento.get('label')} "

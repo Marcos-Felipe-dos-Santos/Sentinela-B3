@@ -858,3 +858,18 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Resíduos:** evidências em `outputs/F4-D09/`; cache do mutmut em `mutants/`.
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** como nos F4-D06 a D08, o ganho é só do caminho histórico; a coleta da análise de hoje decide a identidade sem o ticker.
+
+
+### F4-D10 — fix: compare only supplement dividends dated before the cut
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-30 (decisão 53, causa C7; ficha F4-D01b). Em `conferir_emissor` com corte (decisão 51), o provento do complemento sem par e com data com no corte ou depois também sai da comparação (o corte do retorno é o dia seguinte a T, então data com em T ou antes continua exigida). O provento já pareado continua contando como evidência para a DD-90; o anúncio depois do corte continua fora; a guarda do código CVM (F4-D04) não muda. A mudança fica em `sentinela/data/proventos_b3.py`, onde a regra vive; a fila citava `b3_proventos.py`, que é o leitor que passa o corte.
+- **Dificuldades:** dois testes do BUG-3-61 (`test_anuncio_no_dia_do_corte_fica_de_fora` e `test_anuncio_com_aprovacao_ilegivel_segue_comparado`) usavam data com posterior ao corte (05/04/2023) para testar a fronteira do anúncio; pela regra C7, esse provento sai pela data com.
+- **Como resolvi:** a data com desses dois testes passou para 31/03/2023, antes do corte, para continuar isolando a regra do anúncio; as asserções não mudaram de força (mesmos cortes, mesmas expectativas de «ausente» e de `None`).
+- **Regressão (D27):** `tests/regressao/test_bug_4_30_complemento_com_data_futura.py`, pelos produtores reais. Vermelho: 2 xfail estritos pelo motivo do bug, 4 controles passando (`outputs/F4-D10/vermelho.txt`). Verde: 9 passed. Casos: JCP com data com depois de T, anunciado antes, não bloqueia; data com no dia do corte também fica fora; data com em T e antes, sem par, continua exigida; anúncio depois do corte continua fora; código CVM divergente abstém; o provento futuro não encerra a conferência dos seguintes.
+- **Revisão 1 (`/review-diff`, PODE COMMITAR, ressalvas médias aplicadas):** parágrafo F4-D10 na docstring de `conferir_emissor` (aprovação ilegível com data com no corte ou depois também fica fora); caso que fixa essa combinação; o aceite pedia «regressão BBDC», e o teste reproduz o mesmo caso (JCP mensal com data com depois de T, anunciado antes) com dados sintéticos sobre as fixtures da Taesa, pelo mesmo caminho real; o caso «o provento futuro não encerra a conferência dos seguintes» e o da aprovação ilegível entraram depois do vermelho (o primeiro para matar o mutante 119).
+- **Mutação** (`outputs/F4-D10/mutacao.txt`, `mutacao-resultados.txt`): `conferir_emissor` 125/127 (o 119, `continue` → `break` na linha nova, foi morto pelo último caso); sobreviventes `algum_na_relacao = None` e o `continue` do anúncio, de linhas anteriores.
+- **Testes:** antes 5502 passed, 1 skipped, 24 xfailed; depois 5511 passed, 1 skipped, 24 xfailed (`outputs/F4-D10/gate.txt`); Ruff verde; golden igual.
+- **Resíduos:** evidências em `outputs/F4-D10/`; cache do mutmut em `mutants/`.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:** a mudança de data com nos dois testes do BUG-3-61.
