@@ -977,3 +977,25 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Resíduos:** evidências em `outputs/F4-C19/`; cache do mutmut em `mutants/`.
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** a referência mais nova que tem valores mobiliários mas omite o ticker continua levando à referência anterior com o ticker. É o que o GOAL diz ("referência mais nova com o ticker"); a auditoria citou o caso como risco.
+
+### F4-C20 — fix: match component events by the issuer CVM code
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-35 (auditoria Codex 5; ficha F4-D01b, C8).
+  - `eventos_ate` passou a devolver em cada evento o código CVM da coleta que o declarou (`cd_cvm`, sem zeros à esquerda).
+  - No `_retornos`, o predicado `da_componente` agora recebe o evento inteiro e só reconhece evento de componente da unit com o código CVM do ativo (o do F4-C18). Vale para os três laços de eventos.
+  - Evento de outro código com a mesma raiz não afeta o retorno.
+  - Evento da componente do próprio emissor continua abstendo.
+- **Dificuldades:** nenhuma; os testes antigos de eventos comparam campos, não o dicionário inteiro.
+- **Regressão (D27):** `tests/regressao/test_bug_4_35_evento_alheio_na_componente_unit.py`, pelos produtores reais (`coletar`, `gravar_proventos`, `gravar_eventos`, COTAHIST, FCA e `_retornos`).
+  - Vermelho: 2 xfail estritos, motivos conferidos com `--runxfail` (`outputs/F4-C20/vermelho.txt`): a bonificação do outro emissor no ISIN PN da raiz TAEE fazia a unit abster; o evento lido não trazia o código CVM.
+  - Controle passando: a mesma bonificação declarada pelo próprio emissor abstém.
+  - Verde: 3 passed.
+- **Mutação** (`outputs/F4-C20/mutacao.txt`, `mutacao-resultados.txt`):
+  - `eventos_ate`: 94/105 (89,5%). Sobreviventes: SQL em caixa diferente; normalização do código com zero à esquerda ou final zero, que os dados de teste não exercitam e que dá o mesmo resultado; o `break` anterior.
+  - `_retornos`: 589/610 (96,6%).
+- **Testes:** antes, 5552 passed, 1 skipped, 24 xfailed; depois, 5555 passed, 1 skipped, 24 xfailed (`outputs/F4-C20/gate.txt`). Ruff verde; golden igual.
+- **Resíduos:** evidências em `outputs/F4-C20/`; cache do mutmut em `mutants/`.
+- **Revisão 1 (`/review-diff`, PODE COMMITAR):** a comparação do código ficou simétrica (os dois lados sem zeros à esquerda); a docstring de `eventos_ate` diz "primeira coleta que o gravou".
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:** `eventos_societarios` deduplica pelo hash do JSON do evento dentro da raiz. Se dois emissores da mesma raiz devolvem o mesmo evento, fica o código CVM da primeira coleta, e a guarda pode deixar de abster para o emissor que coletou depois. Está registrado em `pendencias.md` como candidato a bug; a correção pede esquema novo.

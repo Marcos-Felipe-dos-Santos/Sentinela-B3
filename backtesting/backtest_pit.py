@@ -687,12 +687,15 @@ class BacktestPIT:
             )
             eventos, motivo_evento = [], None
 
-            def da_componente(isin_evento: str) -> bool:
-                """Evento no ISIN de uma componente da unit, da mesma raiz (F4-D04)."""
+            def da_componente(evento: dict) -> bool:
+                """Evento no ISIN de uma componente da unit, da mesma raiz (F4-D04), declarado
+                pelo emissor do ativo (BUG-4-35: o código CVM da coleta do evento)."""
+                isin_evento = str(evento.get("isin") or "").strip()
                 return (
                     especie_esperada == ESPECIE_UNIT
                     and isin_evento[2:6] == isin[2:6]
                     and especie_do_isin(isin_evento) in componentes
+                    and evento.get("cd_cvm") == str(codigo_cvm).lstrip("0")
                 )
 
             for evento in eventos_lidos["sem_prova"]:
@@ -700,7 +703,7 @@ class BacktestPIT:
                 if (
                     isin is not None
                     and isin_declarado not in ("", isin)
-                    and not da_componente(isin_declarado)
+                    and not da_componente(evento)
                 ):
                     continue
                 try:
@@ -717,7 +720,7 @@ class BacktestPIT:
                     if (
                         isin is not None
                         and isin_declarado not in ("", isin)
-                        and not da_componente(isin_declarado)
+                        and not da_componente(evento)
                     ):
                         continue
                     try:
@@ -741,7 +744,7 @@ class BacktestPIT:
                     )
                     break
                 if evento.get("isin") != isin:
-                    if da_componente(str(evento.get("isin") or "")):
+                    if da_componente(evento):
                         motivo_evento = MOTIVO_EVENTO_DE_COMPONENTE
                         break
                     if evento.get("isin") is None:

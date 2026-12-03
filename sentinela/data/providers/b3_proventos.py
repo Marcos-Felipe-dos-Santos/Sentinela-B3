@@ -320,7 +320,9 @@ def eventos_ate(conn, emissor: str, dia: date) -> dict:
     primeiro pregão do mercado à vista depois da data com, só com prova de calendário
     (`_data_ex`); sem ela, fica nula com `motivo_data_ex`, e evento com data com em D ou depois
     sai com o motivo de não efetivado. O mesmo evento com aprovação legível numa forma e
-    ilegível noutra aparece nas duas listas. Recebe o dia (`date`).
+    ilegível noutra aparece nas duas listas. Recebe o dia (`date`). Cada evento traz o código
+    CVM da primeira coleta que o gravou (`cd_cvm`, sem zeros à esquerda; BUG-4-35), para o consumidor
+    separar os emissores que compartilham a raiz.
     """
     if isinstance(dia, datetime) or not isinstance(dia, date):
         raise TypeError("eventos_ate recebe o dia local de D (date), não um instante")
@@ -328,10 +330,10 @@ def eventos_ate(conn, emissor: str, dia: date) -> dict:
     sem_prova = []
     for (
         rotulo, isin, emitido, data_com, aprovacao, declarado, fator, motivo, fonte, coleta,
-        hash_,
+        hash_, codigo,
     ) in conn.execute(
         "SELECT rotulo, isin, ativo_emitido, data_com, aprovacao, fator_declarado, fator, "
-        "motivo_sem_fator, fonte, coleta, hash_sha256 FROM eventos_societarios "
+        "motivo_sem_fator, fonte, coleta, hash_sha256, cd_cvm FROM eventos_societarios "
         "WHERE emissor = ? ORDER BY data_com, rotulo, isin, coleta, linha_sha256",
         (emissor,),
     ):  # fmt: skip
@@ -339,6 +341,7 @@ def eventos_ate(conn, emissor: str, dia: date) -> dict:
             "rotulo": rotulo, "isin": isin, "ativo_emitido": emitido, "data_com": data_com,
             "aprovacao": aprovacao, "fator_declarado": declarado, "fator": fator,
             "motivo_sem_fator": motivo,
+            "cd_cvm": str(codigo or "").strip().lstrip("0") or None,
             "proveniencia": {"fonte": fonte, "coleta": coleta, "hash_sha256": hash_},
         }  # fmt: skip
         if aprovacao is None or data_com is None:
