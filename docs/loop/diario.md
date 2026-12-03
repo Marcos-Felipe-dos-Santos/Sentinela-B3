@@ -999,3 +999,29 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Revisão 1 (`/review-diff`, PODE COMMITAR):** a comparação do código ficou simétrica (os dois lados sem zeros à esquerda); a docstring de `eventos_ate` diz "primeira coleta que o gravou".
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** `eventos_societarios` deduplica pelo hash do JSON do evento dentro da raiz. Se dois emissores da mesma raiz devolvem o mesmo evento, fica o código CVM da primeira coleta, e a guarda pode deixar de abster para o emissor que coletou depois. Está registrado em `pendencias.md` como candidato a bug; a correção pede esquema novo.
+
+### F4-C21 — fix: require the analysed species ISIN even when the collection passed
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-38 (auditoria Codex 5; ficha F4-D01b, C2). Com o código CVM do ativo conferido e o ticker informado, `proventos_ate` agora refaz a conferência também sobre a coleta gravada como válida (`coleta_valida` em `_identidade_com_o_pregao`).
+  - O ISIN do ticker no último pregão antes de D precisa ser da companhia: estar no GetDetail ou ter a raiz demonstrada pela decisão 43. Sem isso, abstém com «ISIN do ticker X não demonstrado da companhia antes de D».
+  - A espécie analisada e as componentes exigidas da unit passam pela regra do F4-D06 (`especies_exigidas`).
+  - Sem o código CVM, a coleta válida segue como antes.
+  - Pela decisão (b) do Marcos, isso continua só no caminho histórico.
+- **Dificuldades:** a releitura também aplica o corte da decisão 51 e a D3 às coletas válidas. Era possível que testes antigos de coletas válidas mudassem.
+- **Como resolvi:** a suíte inteira passou sem ajuste. Nenhum teste antigo lê coleta válida com código e ticker sem o CODISI da companhia.
+- **Regressão (D27):** `tests/regressao/test_bug_4_38_especie_analisada_sem_isin_em_coleta_valida.py`, pelos produtores reais (`coletar`, `gravar_proventos`, COTAHIST e `proventos_ate`).
+  - Vermelho: 3 xfail estritos, motivos conferidos com `--runxfail` (`outputs/F4-C21/vermelho.txt`). Casos: ON sem CODISI antes de D; ON com CODISI de outra raiz, sobre coleta válida só da PN; unit TAEE11 com a PN fora da relação e do GetDetail.
+  - Controles passando: PN do GetDetail; ON pela raiz do pregão; sem código CVM, a coleta válida segue.
+  - Verde: 6 passed.
+- **Mutação** (`outputs/F4-C21/mutacao.txt`, `mutacao-resultados.txt`):
+  - `proventos_ate`: 149/172 (86,6%).
+  - `_identidade_com_o_pregao`: 86/99 (86,9%).
+  - Nas linhas novas sobrou só o padrão `coleta_valida=True`, equivalente (o único chamador passa o valor).
+- **Testes:** antes, 5555 passed, 1 skipped, 24 xfailed; depois, 5561 passed, 1 skipped, 24 xfailed (`outputs/F4-C21/gate.txt`). Ruff verde; golden igual.
+- **Resíduos:** evidências em `outputs/F4-C21/`; cache do mutmut em `mutants/`.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Revisão 1 (`/review-diff`, PODE COMMITAR):** a docstring de `proventos_ate` cita a releitura da coleta válida. Ficaram registrados em `pendencias.md` dois efeitos para o Marcos:
+  - Na coleta válida antiga, sem complemento guardado (anterior à migração 011), a função volta antes da conferência das espécies, e a unit com componente sem ISIN ainda passa.
+  - A coleta válida sem complemento guardado, com o ISIN do ticker demonstrado só pela raiz, ou sem CODISI do ticker antes de D, passa a abster.
+- **Para o Marcos revisar:** com a releitura também na coleta válida, o par genérico do CDAM recusado no F4-C16 passa a valer também para coletas antigas já gravadas, sempre que o retorno ou o Bazin histórico passa o código e o ticker.

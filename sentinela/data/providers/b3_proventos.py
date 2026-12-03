@@ -511,6 +511,7 @@ def _identidade_com_o_pregao(
     dia: date,
     acoes_por_unit: object = None,
     codigo_conferido: bool = False,
+    coleta_valida: bool = False,
 ) -> str | None:
     """Decisão 43 (DD-74): a decisão 33 inteira de novo, com o ISIN do ticker no pregão.
 
@@ -525,6 +526,9 @@ def _identidade_com_o_pregao(
     pregão comprovado da companhia, a regra (a) vale só para a espécie dele (e as componentes
     documentadas, na unit). F4-D09 (C1): com o código conferido e o ISIN do ticker no próprio
     GetDetail (não só pela raiz do pregão), o complemento válido e vazio não reprova.
+    BUG-4-38 (C2): sobre a coleta válida (`coleta_valida`, conferida aqui de novo porque o
+    código CVM foi conferido), o ISIN do ticker antes de D precisa ser da companhia; sem isso,
+    a espécie analisada não tem ISIN próprio demonstrado e a leitura abstém.
     """
     isin = isin_no_pregao(conn, ticker, dia) if ticker else None
     (isins_json,) = conn.execute(
@@ -535,6 +539,11 @@ def _identidade_com_o_pregao(
     novo = not (
         isin is None or isin in isins or isin[2:6] not in {i[2:6] for i in isins}
     )
+    if coleta_valida and not (isin is not None and (novo or isin in isins)):
+        return (
+            f"{proventos_b3.MOTIVO_IDENTIDADE}: ISIN do ticker {ticker} não demonstrado "
+            "da companhia antes de D"
+        )
     complemento = conn.execute(
         "SELECT dinheiro_json FROM proventos_complemento WHERE emissor = ? AND coleta = ?",
         (emissor, coleta),
@@ -600,7 +609,8 @@ def proventos_ate(
     data com de cada registro, anteriores a D (o filtro acima).
 
     `ticker` (decisão 43): com identidade não comprovada na coleta, a conferência é refeita
-    com o ISIN do ticker no último pregão antes do dia (`_identidade_com_o_pregao`).
+    com o ISIN do ticker no último pregão antes do dia (`_identidade_com_o_pregao`); com o
+    `cd_cvm` (BUG-4-38), também sobre a coleta válida.
 
     `cd_cvm` (F4-D04; ficha F4-D01b, "Fontes, identidade e corte"): o código CVM do ativo no
     índice oficial na data; a coleta escolhida feita por outro código abstém. `acoes_por_unit`:
@@ -632,7 +642,9 @@ def proventos_ate(
             "abstencao": f"{MOTIVO_PROVENTO_IDENTIDADE}: código CVM da coleta "
             f"{str(codigo).lstrip('0')} diverge do ativo {str(cd_cvm).lstrip('0')}"
         }
-    if identidade is not None:
+    # BUG-4-38 (C2): com o código conferido e o ticker, a coleta válida também é conferida
+    coleta_valida = identidade is None and cd_cvm is not None and bool(ticker)
+    if identidade is not None or coleta_valida:
         identidade = _identidade_com_o_pregao(
             conn,
             emissor,
@@ -642,6 +654,7 @@ def proventos_ate(
             dia,
             acoes_por_unit,
             codigo_conferido=cd_cvm is not None,
+            coleta_valida=coleta_valida,
         )
     if identidade is not None:
         return {"abstencao": f"{MOTIVO_PROVENTO_IDENTIDADE}: {identidade}"}
