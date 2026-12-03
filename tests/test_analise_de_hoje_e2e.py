@@ -13,6 +13,7 @@ import pytest
 import requests
 
 import config
+import cvm_download
 import fii_engine
 import market_engine
 from fii_engine import FIIEngine
@@ -72,6 +73,8 @@ def cascata(monkeypatch, tmp_path):
     monkeypatch.setattr(_Relogio, "atual", DEPOIS)
     monkeypatch.setattr(market_engine, "datetime", _Relogio)
     monkeypatch.setattr(config, "datetime", _Relogio)
+    # BUG-4-26: a validade do cache dos ZIPs semeados segue o clique, não a máquina.
+    monkeypatch.setattr(cvm_download, "datetime", _Relogio)
     monkeypatch.setattr(config, "_taxa_real_cache", {})
     # Desfaz a semente global do conftest para usar o provedor real, com HTTP gravado.
     monkeypatch.setattr(
