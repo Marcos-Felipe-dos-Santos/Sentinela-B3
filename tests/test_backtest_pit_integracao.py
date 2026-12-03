@@ -76,6 +76,8 @@ def _exec(
         hoje=date(2026, 11, 13),
         cache_dir="cache",
     )
+    # BUG-4-33: o vínculo do código CVM pelo FCA tem testes próprios
+    monkeypatch.setattr(executor, "_codigo_cvm", lambda *_: 1)
     return executor._retornos(
         ticker,
         None,

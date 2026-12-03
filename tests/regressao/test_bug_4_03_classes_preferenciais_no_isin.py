@@ -33,9 +33,11 @@ def test_retorno_total_reinveste_o_provento_da_classe(
     with closing(sqlite3.connect(":memory:")) as conn:
         migracoes.aplicar(conn)
         _carregar(conn, tmp_path, f"PN{sufixo}", f"ACNP{sufixo}")
-        retorno, *_, evidencia = BacktestPIT(
+        executor = BacktestPIT(
             conn, None, hoje=COLETA.date(), cache_dir=tmp_path / "cache"
-        )._retornos(
+        )
+        executor._codigo_cvm = lambda *_: 999999  # o da coleta; vínculo: BUG-4-33
+        retorno, *_, evidencia = executor._retornos(
             "TSTA4", None, D, T, [D, COM, EX, T], {"IBOV": [], "CDI": []}, b3_proventos
         )
     assert evidencia["isin"] == f"BRTSTAACNP{sufixo}1"

@@ -16,6 +16,7 @@ import zipfile
 
 import pytest
 from regressao.test_bug_4_27_unit_cdam_identidade_e_retorno import (
+    CD_CVM,
     CNPJ,
     COLETA,
     ON,
@@ -33,6 +34,7 @@ from regressao.test_bug_4_27_unit_cdam_identidade_e_retorno import (
     conn,  # noqa: F401
 )
 from test_cotahist import _linha
+from test_universo_pit import _fca_sintetico
 
 from backtesting.backtest_pit import (
     MOTIVO_UNIT_AMBIGUA,
@@ -94,6 +96,21 @@ def test_acao_comum_com_duas_linhas_na_mesma_data_nao_abstem(conn, tmp_path):  #
             ).encode("latin-1"),
         )
     b3_cotahist.carregar(conn, caminho, fonte="b3", coleta=COLETA.isoformat())
+    _fca_sintetico(  # vínculo do TAEE3 ao CNPJ e ao código CVM (BUG-4-33)
+        conn,
+        tmp_path,
+        [(CNPJ, "2026-01-01", "1", "2026-02-01", str(CD_CVM))],
+        [
+            {
+                "CNPJ_Companhia": CNPJ,
+                "Data_Referencia": "2026-01-01",
+                "Versao": "1",
+                "Codigo_Negociacao": "TAEE3",
+                "Valor_Mobiliario": "Ações Ordinárias",
+                "Data_Inicio_Negociacao": "2006-10-27",
+            }
+        ],
+    )
     executor = BacktestPIT(
         conn, _cadastro(), hoje=D.replace(month=12, day=3), cache_dir=tmp_path / "c"
     )

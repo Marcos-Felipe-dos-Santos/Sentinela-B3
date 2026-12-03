@@ -109,9 +109,11 @@ def test_retorno_reinveste_especie_comprovada_pelo_isin(
             conn, "TSTA", date(2023, 7, 1), por_publicacao=True, ticker="TSTA4"
         )
         assert len(prova["proventos"]) == 2
-        retorno, *_, evidencia = BacktestPIT(
+        executor = BacktestPIT(
             conn, None, hoje=COLETA.date(), cache_dir=tmp_path / "cache"
-        )._retornos(
+        )
+        executor._codigo_cvm = lambda *_: 999999  # o da coleta; vínculo: BUG-4-33
+        retorno, *_, evidencia = executor._retornos(
             "TSTA4", None, D, T, [D, COM, EX, T], {"IBOV": [], "CDI": []}, b3_proventos
         )
     assert evidencia["isin"] == f"BRTSTA{codigo_isin}1"

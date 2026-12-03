@@ -55,6 +55,7 @@ def test_evento_do_emissor_sem_isin_do_ticker_abstem(monkeypatch):
         },
     )
     executor = BacktestPIT(_Banco(), None, hoje=date(2026, 11, 13), cache_dir="c")
+    monkeypatch.setattr(executor, "_codigo_cvm", lambda *_: 1)  # vínculo: BUG-4-33
     retorno, *_ = executor._retornos(
         "ABEV3", None, D, T, [D, EX, T], {"IBOV": [], "CDI": []}, b3_proventos
     )

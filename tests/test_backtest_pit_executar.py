@@ -224,6 +224,8 @@ class _Cenario:
             lambda *a, **k: {"eventos": [], "sem_prova": []},
         )
         monkeypatch.setattr(BacktestPIT, "_estado_terminal", estado)
+        # BUG-4-33: o vínculo do código CVM pelo FCA tem testes próprios
+        monkeypatch.setattr(BacktestPIT, "_codigo_cvm", lambda *_: 1)
 
     def executar(self, **kwargs):
         executor = BacktestPIT(self.conn, "cadastro", hoje=HOJE, cache_dir="pit")

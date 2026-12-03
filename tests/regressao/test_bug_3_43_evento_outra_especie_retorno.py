@@ -87,6 +87,7 @@ def test_retorno_abstem_evento_que_emite_outra_especie(
         },
     )
 
+    monkeypatch.setattr(executor, "_codigo_cvm", lambda *_: 1)  # vínculo: BUG-4-33
     retorno, *_ = executor._retornos(
         ticker, "cnpj sintético", inicio, fim, [inicio, fim],
         {"IBOV": [], "CDI": []}, b3_proventos,

@@ -60,6 +60,9 @@ class _Banco:
         raise AssertionError(f"consulta não prevista no teste: {sql}")
 
 
+CODIGO_CVM = 12345
+
+
 def _precos(*pares, fator=1):
     return [(d.isoformat(), round(p * 100) * fator, fator) for d, p in pares]
 
@@ -111,6 +114,8 @@ def _executar(
         }
 
     monkeypatch.setattr(executor, "_estado_terminal", estado_terminal)
+    # BUG-4-33: o vínculo do código CVM pelo FCA tem testes próprios; aqui, código fixo
+    monkeypatch.setattr(executor, "_codigo_cvm", lambda *_: CODIGO_CVM)
     saida = executor._retornos(
         ticker, cnpj, D, T, pregoes, benchmarks or {"IBOV": [], "CDI": []}, b3_proventos
     )
@@ -211,11 +216,12 @@ def test_fontes_de_proventos_e_eventos_sao_lidas_ate_t_inclusive(monkeypatch):
     (_, args_p, kwargs_p), (_, args_e, _) = fontes.chamadas
     # decisão 43 (F3-8d-fix): o ticker vai junto, para o ISIN do pregão na identidade
     assert args_p[1:] == ("ABEV", DEPOIS)
-    # F4-D04: o código CVM do ativo (sem cadastro, nenhum) e, só para unit, a composição
+    # F4-D04: o código CVM do ativo (BUG-4-33: o do vínculo no FCA) e, só para unit, a
+    # composição
     assert kwargs_p == {
         "por_publicacao": True,
         "ticker": "ABEV3",
-        "cd_cvm": None,
+        "cd_cvm": CODIGO_CVM,
         "acoes_por_unit": None,
     }
     assert args_e[1:] == ("ABEV", DEPOIS)
@@ -377,6 +383,7 @@ def test_deslistagem_rende_cdi_de_l_a_t_e_benchmarks_de_d_a_t(monkeypatch):
         "ibov": [IBOV[0], IBOV[2]],
         "cdi": CDI[1:4],
         "isin": "BRABEVACNOR1",
+        "codigo_cvm": CODIGO_CVM,
         "motivo": None,
         "estado_terminal": estado,
     }

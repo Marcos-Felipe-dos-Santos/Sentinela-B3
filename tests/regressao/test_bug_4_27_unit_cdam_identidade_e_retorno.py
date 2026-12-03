@@ -161,11 +161,11 @@ def _cotahist(conn, tmp_path):
     b3_cotahist.carregar(conn, caminho, fonte="b3", coleta=COLETA.isoformat())
 
 
-def _fca(conn, tmp_path, composicao="1 ON / 2 PN"):
+def _fca(conn, tmp_path, composicao="1 ON / 2 PN", cd_cvm=CD_CVM):
     _fca_sintetico(
         conn,
         tmp_path,
-        [(CNPJ, "2026-01-01", "1", "2026-02-01")],
+        [(CNPJ, "2026-01-01", "1", "2026-02-01", str(cd_cvm))],
         [
             {
                 "CNPJ_Companhia": CNPJ,
@@ -310,8 +310,9 @@ def test_retorno_da_unit_soma_as_componentes_uma_vez(conn, tmp_path, com_unt):
 def test_retorno_da_unit_com_codigo_cvm_divergente_abstem(conn, tmp_path):
     _gravar_coleta(conn, _registros(), _complemento())
     _cotahist(conn, tmp_path)
-    _fca(conn, tmp_path)
-    retorno = _retorno(conn, tmp_path, cd_cvm_do_ativo=99999)
+    # BUG-4-33: o código do ativo é o da entrega do FCA até T, não o do cadastro atual
+    _fca(conn, tmp_path, cd_cvm=99999)
+    retorno = _retorno(conn, tmp_path)
     assert retorno["abstencao"] == (
         f"{b3_proventos.MOTIVO_PROVENTO_IDENTIDADE}: código CVM da coleta 20257 "
         "diverge do ativo 99999"

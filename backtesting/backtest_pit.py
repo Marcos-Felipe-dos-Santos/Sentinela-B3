@@ -33,6 +33,9 @@ AVISO_EXPLORATORIO = "possível reapresentação posterior não observável"
 MOTIVO_UNIT_SEM_COMPONENTES = "provento da unit sem todas as componentes na relação"
 MOTIVO_EVENTO_DE_COMPONENTE = "evento em ações de componente da unit sem reconciliação"
 MOTIVO_UNIT_AMBIGUA = "provento da unit com mais de uma linha da mesma componente"
+MOTIVO_CODIGO_CVM_SEM_VINCULO = (
+    "código CVM do ativo sem vínculo do ticker no FCA até o último pregão do horizonte"
+)
 HORIZONTES = (12, 24, 36)
 
 
@@ -274,7 +277,8 @@ class BacktestPIT:
         self.cache_dir = Path(cache_dir)
         self._fca_tickers: dict[date, dict[tuple[str, str], tuple[str, dict]]] = {}
         self._motivos_cancelamento = None
-        self._codigos_cvm: dict[str, int] | None = None
+        self._codigos_fca: dict[tuple[str, str, date], set[str]] = {}
+        self._fca_cnpjs: dict[date, dict[str, list[tuple[str, str]]]] = {}
 
     def executar(
         self,
@@ -585,14 +589,19 @@ class BacktestPIT:
             if especie_esperada == ESPECIE_UNIT
             else None
         )
-        relacao = b3_proventos.proventos_ate(
-            self.conn,
-            emissor,
-            date.fromordinal(fim.toordinal() + 1),
-            por_publicacao=True,
-            ticker=ticker,  # decisão 43: o ISIN do ticker no pregão na identidade
-            cd_cvm=self._codigo_cvm(cnpj),
-            acoes_por_unit=composicao,
+        codigo_cvm = self._codigo_cvm(cnpj, ticker, inicio, fim_ativo)
+        relacao = (
+            {"abstencao": MOTIVO_CODIGO_CVM_SEM_VINCULO}
+            if codigo_cvm is None
+            else b3_proventos.proventos_ate(
+                self.conn,
+                emissor,
+                date.fromordinal(fim.toordinal() + 1),
+                por_publicacao=True,
+                ticker=ticker,  # decisão 43: o ISIN do ticker no pregão na identidade
+                cd_cvm=codigo_cvm,
+                acoes_por_unit=composicao,
+            )
         )
         proventos = []
         motivo = relacao.get("abstencao")
@@ -809,6 +818,7 @@ class BacktestPIT:
                 if inicio.isoformat() <= r["data"] < fim.isoformat()
             ],
             "isin": isin,
+            "codigo_cvm": codigo_cvm,
             "motivo": motivo,
             "estado_terminal": estado,
         }
@@ -844,23 +854,54 @@ class BacktestPIT:
             return None
         return montagem.parsear_acoes_por_unit(registro[1].get("Composicao_BDR_Unit"))
 
-    def _codigo_cvm(self, cnpj):
-        """Código CVM do CNPJ no cadastro (o do índice oficial); sem cadastro, `None`."""
-        if self._codigos_cvm is None:
-            from sentinela.data.referencia import montagem
+    def _codigo_cvm(self, cnpj, ticker, inicio, fim_ativo):
+        """BUG-4-33 (ficha F4-D01b): código CVM do ativo pelo FCA no último pregão até T.
 
-            colunas = set(getattr(self.cadastro, "columns", ()))
-            self._codigos_cvm = (
-                {
-                    c: codigo
-                    for c, (codigo, _) in montagem.cd_cvm_por_cnpj(
-                        self.cadastro
-                    ).items()
-                }
-                if {"CNPJ_CIA", "CD_CVM", "SIT", "DENOM_SOCIAL"} <= colunas
-                else {}
-            )
-        return self._codigos_cvm.get(cnpj)
+        O vínculo ticker → CNPJ é a referência mais nova do FCA que traz o ticker para o CNPJ,
+        entregue até o último pregão do ativo no horizonte (`fim_ativo`: T, ou o último negócio
+        da deslistada); o código é o declarado nessa entrega (`fca_entregas`). O mesmo vínculo
+        antes de D precisa dar o mesmo código. Sem vínculo, com código diferente na entrada, com
+        versões da referência em conflito ou com o ticker numa referência igual ou mais nova de
+        outro CNPJ (raiz reutilizada), `None`: o retorno abstém, sem ler os proventos.
+        """
+        if not cnpj:
+            return None
+        codigos = {
+            self._codigo_no_fca(cnpj, ticker, dia)
+            for dia in (fim_ativo, date.fromordinal(inicio.toordinal() - 1))
+        }
+        return int(codigos.pop()) if len(codigos) == 1 and None not in codigos else None
+
+    def _codigo_no_fca(self, cnpj, ticker, dia):
+        """Código CVM da entrega do FCA que liga o ticker ao CNPJ até o dia, ou `None`."""
+        registro = self._linha_fca(cnpj, ticker, dia)
+        if registro is None:
+            return None
+        referencia = registro[0]
+        if dia not in self._fca_cnpjs:
+            por_codigo: dict[str, list[tuple[str, str]]] = defaultdict(list)
+            for (outro, codigo), (ref, _) in self._fca_tickers[dia].items():
+                por_codigo[codigo].append((outro, ref))
+            self._fca_cnpjs[dia] = por_codigo
+        if any(
+            outro != cnpj and ref >= referencia
+            for outro, ref in self._fca_cnpjs[dia].get(ticker.upper(), ())
+        ):
+            return None
+        chave = (cnpj, referencia, dia)
+        if chave not in self._codigos_fca:
+            corte = date.fromordinal(dia.toordinal() + 1).isoformat()
+            self._codigos_fca[chave] = {
+                str(codigo or "").strip().lstrip("0")
+                for (codigo,) in self.conn.execute(
+                    "SELECT cd_cvm FROM fca_entregas WHERE cnpj = ? AND dt_refer = ? "
+                    "AND dt_receb < ?",
+                    (cnpj, referencia, corte),
+                )
+            }
+        codigos = self._codigos_fca[chave]
+        codigo = next(iter(codigos)) if len(codigos) == 1 else ""
+        return codigo if codigo.isdigit() else None
 
     def _estado_terminal(self, cnpj, ticker, fim, preco_final_disponivel):
         if not cnpj:

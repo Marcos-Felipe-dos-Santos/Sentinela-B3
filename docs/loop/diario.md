@@ -916,3 +916,40 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Testes:** antes, 5522 passed, 1 skipped, 24 xfailed; depois, 5531 passed, 1 skipped, 24 xfailed (`outputs/F4-C17/gate.txt`). Ruff verde; golden igual (6ad8308191a7c971…).
 - **Resíduos:** evidências em `outputs/F4-C17/`; cache do mutmut em `mutants/`. A medição do F4-C18 já está em `outputs/F4-C18/` (fora deste commit).
 - **Decisões que ficaram para o Marcos:** nenhuma.
+
+### F4-C18 — fix: take the return CVM code from the index in force at the horizon
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **Medição antes da correção (pedida pelo Marcos):** sobre os 1110 retornos com valor da sonda C3-SONDA, únicos por (ticker, D, T), a regra nova não tira nenhum (`outputs/F4-C18/medir.py`, `medicao.txt`, banco só para leitura).
+  - Os 1110 passam: queda de 0%, abaixo do limite de 30%.
+  - Entre eles há 5 deslistadas.
+- **O que foi feito:** BUG-4-33 (auditoria Codex 5; ficha F4-D01b, «Fontes, identidade e corte» e «Deslistada antes de T»). O código CVM do retorno deixou de vir do cadastro atual pelo CNPJ e agora vem do FCA. `BacktestPIT._codigo_cvm` e `_codigo_no_fca` fazem a resolução assim:
+  - A fonte é a entrega do FCA (`fca_entregas.cd_cvm`) da referência mais nova que traz o ticker para o CNPJ do ativo.
+  - Essa entrega precisa ter chegado até o último pregão do ativo no horizonte: T, ou o último negócio da deslistada.
+  - O código precisa ser o mesmo pelo vínculo de antes de D.
+  - O retorno abstém, sem ler os proventos (`MOTIVO_CODIGO_CVM_SEM_VINCULO`), quando não há vínculo, quando o código da entrada difere, quando versões da referência têm códigos em conflito, quando o código está ilegível e quando o ticker aparece numa referência igual ou mais nova de outro CNPJ (raiz reutilizada).
+  - A evidência do retorno passa a trazer o `codigo_cvm`.
+- **Dificuldades:**
+  - 93 testes antigos chamavam `_retornos` sem FCA, a maioria com banco falso. Pela regra nova, passaram a abster pelo código.
+  - O `_fca_sintetico` gravava sempre o código 099999.
+  - Rodei `ruff format` sem querer em `tests/` inteira.
+- **Como resolvi:**
+  - Testes antigos: os auxiliares (`_executar`, `_exec`, cenário do `executar`) e quatro regressões (3_36, 3_43, 3_45 e 4_03) passaram a substituir `_codigo_cvm` por um código fixo, como já faziam com `_estado_terminal`. As asserções não mudaram, salvo o contrato da chamada (`cd_cvm` agora é o do vínculo) e a evidência (campo `codigo_cvm`).
+  - O caso «código divergente» do BUG-4-27 agora entrega o FCA com o código 99999, em vez de trocar o cadastro. O controle da ação comum do BUG-4-32 ganhou o vínculo do TAEE3.
+  - O `_fca_sintetico` aceita o código da entrega como quinto campo opcional (padrão 099999).
+  - A formatação foi revertida com `git checkout` nos 31 arquivos fora do item e refeita à mão nos dois do item em que mudou o leiaute (3_43 e integração).
+  - A linha do item na fila lista todos os arquivos.
+- **Regressão (D27):** `tests/regressao/test_bug_4_33_codigo_cvm_sem_vinculo_no_horizonte.py`, pelos produtores reais (`coletar`, `gravar_proventos`, COTAHIST, carga do FCA e `_retornos`).
+  - Vermelho: 7 xfail estritos pelo motivo do bug, conferido com `--runxfail` (`outputs/F4-C18/vermelho.txt`).
+  - Casos do vermelho: o código do FCA em T vale contra o cadastro atual; o código do FCA diferente da coleta abstém; sem FCA, outro CNPJ, código da entrada diferente e raiz reutilizada abstêm; a deslistada recupera o código do último pregão.
+  - Verde: 17 passed. O controle da ON com vínculo, as bordas e a deslistada com o ticker reaproveitado depois do último pregão (pedido da revisão; mata o mutante `fim_ativo` → `fim`) entraram depois do vermelho: entrega na véspera de D e em D, entrega em T, outro CNPJ na mesma referência, versões em conflito, versão em T+1, código vazio e zero à esquerda.
+- **Mutação** (`outputs/F4-C18/mutacao.txt`, `mutacao-reforco.txt`, `mutacao-resultados.txt`):
+  - `_codigo_cvm`: 18/18.
+  - `_codigo_no_fca`: 48/58 (82,8%). Os 10 sobreviventes são equivalentes: SQL em caixa diferente; o padrão do `get` inalcançável, porque o ticker sempre está no índice quando há registro; textos não numéricos tratados como vazios; `lstrip` que o `int()` normaliza.
+  - `_retornos`: 580/601 (96,5%).
+- **Testes:** antes, 5531 passed, 1 skipped, 24 xfailed; depois, 5548 passed, 1 skipped, 24 xfailed (`outputs/F4-C18/gate.txt`). Ruff verde; golden igual.
+- **Resíduos:** evidências e medição em `outputs/F4-C18/`; cache do mutmut em `mutants/`.
+- **Decisões que ficaram para o Marcos:** decisão provisória registrada em `docs/loop/pendencias.md`: o vínculo usa a referência mais nova do FCA com o ticker (como `_linha_fca`), e não o índice montado em T (que recusa referência sem linhas pelo BUG-3-24, aplica a tabela de correções e tira o código do cadastro atual); efeito medido zero na sonda C3.
+- **Para o Marcos revisar:**
+  - O código vem da entrega do FCA, a fonte datada, e não do cadastro atual (que é o que o índice em D usa hoje).
+  - A cobertura medida é a dos retornos da sonda C3. A sonda do F4-D15 mede a da fase.

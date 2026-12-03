@@ -375,14 +375,16 @@ TSTE = "11.111.111/0001-11"
 
 
 def _fca_sintetico(conn, tmp_path, entregas, valores, ano=2026):
-    """entregas: (cnpj, referência, versão, recebimento); valores: dicts sobre uma linha base."""
+    """entregas: (cnpj, referência, versão, recebimento[, código CVM]); valores: dicts sobre
+    uma linha base. Sem o código CVM da entrega, vale 099999."""
     base = dict.fromkeys(CAB_VALORES.split(";"), "")
     linhas_v = []
     for v in valores:
         linha = base | {"Nome_Empresarial": "TESTE S.A.", "Mercado": "Bolsa"} | v
         linhas_v.append(";".join(linha[c] for c in CAB_VALORES.split(";")))
     linhas_e = [
-        f"{c};{r};{v};TESTE S.A.;099999;FCA;{v};{d};x" for c, r, v, d in entregas
+        f"{c};{r};{v};TESTE S.A.;{(*cd, '099999')[0]};FCA;{v};{d};x"
+        for c, r, v, d, *cd in entregas
     ]
     caminho = tmp_path / f"fca_cia_aberta_{ano}.zip"
     with zipfile.ZipFile(caminho, "w") as zf:
