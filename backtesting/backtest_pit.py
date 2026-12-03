@@ -637,7 +637,10 @@ class BacktestPIT:
                     except (AttributeError, KeyError, TypeError, ValueError):
                         motivo = "provento sem valor, unidade ou data ex demonstrados"
                         break
-                    if cotado <= 0 or valor < 0:
+                    # BUG-4-37: lote e valor finitos (lote infinito zeraria a parcela)
+                    if not (math.isfinite(cotado) and math.isfinite(valor)) or (
+                        cotado <= 0 or valor < 0
+                    ):
                         motivo = "provento bruto ou unidade inválidos"
                         break
                     if inicio < ex <= fim_ativo:

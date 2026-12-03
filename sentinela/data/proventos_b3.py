@@ -209,7 +209,8 @@ def _unit_confere(evento: Mapping, lidos: list[tuple], acoes_por_unit: object) -
     Para a mesma data com e natureza, cada componente da composição precisa de exatamente uma
     linha na relação (sem ela, ou com duas, a distribuição não é identificada); a soma, em
     decimal e sem arredondar parcelas, e o valor CDAM arredondados a quatro casas (empate para
-    cima, DD-06) precisam ser iguais.
+    cima, DD-06) precisam ser iguais. BUG-4-37: cada linha entra pelo valor por ação, o valor
+    dividido pelo lote (`quotedPerShares`) finito e positivo; lote inválido impede a prova.
     """
     componentes = _componentes(None, True, acoes_por_unit)
     valor_unit = _decimal(evento.get("rate"))
@@ -219,12 +220,18 @@ def _unit_confere(evento: Mapping, lidos: list[tuple], acoes_por_unit: object) -
     soma = Decimal(0)
     for classe, quantidade in componentes.items():
         valores = [
-            v for d, v, e, n in lidos if d == data_com and e == classe and n == natureza
+            (v, lote)
+            for d, v, e, n, lote in lidos
+            if d == data_com and e == classe and n == natureza
         ]
-        valor = _decimal(valores[0]) if len(valores) == 1 else None
-        if valor is None:
+        valor, lote = (
+            (_decimal(valores[0][0]), _decimal(valores[0][1]))
+            if len(valores) == 1
+            else (None, None)
+        )
+        if valor is None or lote is None or lote <= 0:
             return False
-        soma += valor * quantidade
+        soma += valor / lote * quantidade
     return soma.quantize(
         CASAS_COMPLEMENTO, rounding=ROUND_HALF_UP
     ) == valor_unit.quantize(CASAS_COMPLEMENTO, rounding=ROUND_HALF_UP)
@@ -242,7 +249,7 @@ def _unit_pareada(evento: Mapping, lidos: list[tuple], acoes_por_unit: object) -
         and e == ESPECIE_UNIT
         and n == natureza
         and mesmo_valor(v, evento.get("rate"))
-        for d, v, e, n in lidos
+        for d, v, e, n, _ in lidos
     ) or _unit_confere(evento, lidos, acoes_por_unit)
 
 
@@ -319,6 +326,7 @@ def conferir_emissor(
                 registro.get("valueCash"),
                 especie,
                 registro.get("corporateAction"),
+                registro.get("quotedPerShares"),
             )
         )
     complemento = tuple(complemento)
@@ -338,7 +346,7 @@ def conferir_emissor(
             if especie_do_isin(evento.get("isinCode")) == ESPECIE_UNIT
             else any(
                 d == data_com and mesmo_valor(v, evento.get("rate"))
-                for d, v, _, _ in lidos
+                for d, v, *_ in lidos
             )
         ):
             algum_na_relacao = True

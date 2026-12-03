@@ -1025,3 +1025,30 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Na coleta válida antiga, sem complemento guardado (anterior à migração 011), a função volta antes da conferência das espécies, e a unit com componente sem ISIN ainda passa.
   - A coleta válida sem complemento guardado, com o ISIN do ticker demonstrado só pela raiz, ou sem CODISI do ticker antes de D, passa a abster.
 - **Para o Marcos revisar:** com a releitura também na coleta válida, o par genérico do CDAM recusado no F4-C16 passa a valer também para coletas antigas já gravadas, sempre que o retorno ou o Bazin histórico passa o código e o ticker.
+
+### F4-C22 — fix: reject unit dividends with an invalid share lot
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-37 (auditoria Codex 5; ficha F4-D01b, D3).
+  - Na conferência, a linha lida da relação passou a levar o lote (`quotedPerShares`).
+  - Na D3 (`_unit_confere`), cada componente entra pelo valor por ação: o valor dividido pelo lote, que precisa ser finito e positivo. Lote nulo, negativo, ilegível ou não finito impede a prova.
+  - O par genérico das outras espécies e o par UNT do CDAM continuam comparando o valor como antes.
+  - No retorno (`_retornos`), lote ou valor não finito abstém com «provento bruto ou unidade inválidos». Antes, o lote infinito zerava a parcela, e o `NaN` só caía mais tarde, por outro motivo.
+- **Dificuldades:** nenhuma; a tupla lida ganhou um quinto campo, e os desempacotamentos foram ajustados.
+- **Regressão (D27):** `tests/regressao/test_bug_4_37_lote_invalido_no_provento_de_unit.py`.
+  - Vermelho: 10 xfail estritos, motivos conferidos com `--runxfail` (`outputs/F4-C22/vermelho.txt`):
+    - PN por lote de mil (R$ 600,00 por mil = R$ 0,60 por ação) não provava a soma de R$ 2,20;
+    - lotes 0, −1, vazio, nulo, NaN, Infinity e ilegível na PN não impediam a D3;
+    - pelo produtor real (`coletar`, `gravar_proventos`, COTAHIST, FCA e `_retornos`), lote Infinity passava e lote NaN abstinha por outro motivo.
+  - Controle: lote unitário continua passando.
+  - Verde: 12 passed, com o caso de valor não finito no retorno acrescentado na revisão 1 (PODE COMMITAR).
+  - Formato do lote no banco: só "1" e "1000" (sem ponto de milhar), então o retorno e a D3 leem o lote do mesmo jeito.
+- **Mutação** (`outputs/F4-C22/mutacao.txt`, `mutacao-resultados.txt`):
+  - `_unit_confere`: 64/64.
+  - `_unit_pareada`: 30/30.
+  - `conferir_emissor`: 129/131 (os dois sobreviventes de antes).
+  - `_retornos`: 594/618 (96,1%).
+- **Testes:** antes, 5561 passed, 1 skipped, 24 xfailed; depois, 5573 passed, 1 skipped, 24 xfailed (`outputs/F4-C22/gate.txt`). Ruff verde; golden igual.
+- **Resíduos:** evidências em `outputs/F4-C22/`; cache do mutmut em `mutants/`.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:** o par genérico (DD-06) segue comparando o `valueCash` com o `rate` do complemento sem o lote, como antes. Linhas antigas cotadas por mil ações (2703 no banco) só pareiam pela D3.
