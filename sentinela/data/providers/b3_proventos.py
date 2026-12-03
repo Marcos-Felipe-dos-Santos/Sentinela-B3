@@ -507,6 +507,7 @@ def _identidade_com_o_pregao(
     ticker: str | None,
     dia: date,
     acoes_por_unit: object = None,
+    codigo_conferido: bool = False,
 ) -> str | None:
     """Decisão 43 (DD-74): a decisão 33 inteira de novo, com o ISIN do ticker no pregão.
 
@@ -517,6 +518,9 @@ def _identidade_com_o_pregao(
     dia ou depois, ainda fora da relação, não decide. Sem ISIN novo e sem complemento
     guardado, fica o motivo gravado. F4-D04 (ficha F4-D01b, D3): com a composição documentada
     da unit (`acoes_por_unit`), o provento da unit confere também pela soma das componentes.
+    F4-D06 (ficha F4-D01b, C2): com o código CVM da coleta conferido e o ISIN do ticker no
+    pregão comprovado da companhia, a regra (a) vale só para a espécie dele (e as componentes
+    documentadas, na unit).
     """
     isin = isin_no_pregao(conn, ticker, dia) if ticker else None
     (isins_json,) = conn.execute(
@@ -548,7 +552,22 @@ def _identidade_com_o_pregao(
         (*isins, isin) if novo else isins,
         corte=dia,
         acoes_por_unit=acoes_por_unit,
+        especies_exigidas=_especies_exigidas(
+            isin if codigo_conferido and (novo or isin in isins) else None,
+            acoes_por_unit,
+        ),
     )
+
+
+def _especies_exigidas(isin: str | None, acoes_por_unit: object) -> set[str] | None:
+    """Espécie do ISIN do ticker e, na unit, as componentes documentadas; sem prova, `None`."""
+    especie = proventos_b3.especie_do_isin(isin) if isin else None
+    if especie != proventos_b3.ESPECIE_UNIT:
+        return None if especie is None else {especie}
+    componentes = proventos_b3._componentes(None, True, acoes_por_unit)
+    if isinstance(componentes, proventos_b3.Abstencao):
+        return None
+    return {especie, *componentes}
 
 
 def proventos_ate(
@@ -608,7 +627,14 @@ def proventos_ate(
         }
     if identidade is not None:
         identidade = _identidade_com_o_pregao(
-            conn, emissor, instante, identidade, ticker, dia, acoes_por_unit
+            conn,
+            emissor,
+            instante,
+            identidade,
+            ticker,
+            dia,
+            acoes_por_unit,
+            codigo_conferido=cd_cvm is not None,
         )
     if identidade is not None:
         return {"abstencao": f"{MOTIVO_PROVENTO_IDENTIDADE}: {identidade}"}

@@ -236,6 +236,7 @@ def conferir_emissor(
     isins: Iterable[str],
     corte: date | None = None,
     acoes_por_unit: object = None,
+    especies_exigidas: Iterable[str] | None = None,
 ) -> str | None:
     """Motivo da abstenção se a relação não é comprovadamente do emissor; senão `None`.
 
@@ -253,17 +254,34 @@ def conferir_emissor(
     F4-D04 (ficha F4-D01b, D3): o ISIN `CDAM` é da espécie UNT; o provento da unit no
     complemento confere com a linha UNT da relação ou, sem ela, pela soma das componentes da
     composição documentada (`acoes_por_unit`, do FCA no corte), com igualdade exata.
+
+    F4-D06 (ficha F4-D01b, C2): `especies_exigidas` (a espécie analisada e, na unit, as
+    componentes), passadas só com o código CVM da coleta conferido, restringem a regra (a): cada
+    uma precisa de ISIN da companhia, e espécie histórica alheia à análise não bloqueia. Espécie
+    ilegível continua bloqueando. Sem elas, vale a regra (a) para toda espécie da relação.
     """
     isins = tuple(isins)
     if not isins:
         return f"{MOTIVO_IDENTIDADE}: GetDetail sem ISIN da companhia"
     especies = {especie_do_isin(isin) for isin in isins} - {None}
+    exigidas = None if especies_exigidas is None else set(especies_exigidas)
+    faltantes = sorted(exigidas - especies) if exigidas is not None else []
+    if faltantes:
+        return (
+            f"{MOTIVO_IDENTIDADE}: espécie {faltantes[0]} analisada sem ISIN da "
+            "companhia no GetDetail"
+        )
     lidos = []
     for registro in registros:
         if not isinstance(registro, Mapping):
             return f"{MOTIVO_IDENTIDADE}: registro da relação ilegível"
         especie = registro.get("typeStock")
-        if especie not in especies:
+        if especie not in especies and (
+            exigidas is None
+            or especie in exigidas
+            or _texto(especie) is None
+            or _texto(especie) != especie  # espécie com espaço não é normalizada aqui
+        ):
             return (
                 f"{MOTIVO_IDENTIDADE}: espécie {especie} da relação sem ISIN da "
                 "companhia no GetDetail"
