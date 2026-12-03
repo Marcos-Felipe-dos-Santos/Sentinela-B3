@@ -384,6 +384,7 @@ def test_deslistagem_rende_cdi_de_l_a_t_e_benchmarks_de_d_a_t(monkeypatch):
         "cdi": CDI[1:4],
         "isin": "BRABEVACNOR1",
         "codigo_cvm": CODIGO_CVM,
+        "fca_composicao": None,  # BUG-4-34: só a unit lê a composição no FCA
         "motivo": None,
         "estado_terminal": estado,
     }

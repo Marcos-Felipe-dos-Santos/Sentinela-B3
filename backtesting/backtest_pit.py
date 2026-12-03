@@ -279,6 +279,7 @@ class BacktestPIT:
         self._motivos_cancelamento = None
         self._codigos_fca: dict[tuple[str, str, date], set[str]] = {}
         self._fca_cnpjs: dict[date, dict[str, list[tuple[str, str]]]] = {}
+        self._fca_referencias: dict[date, dict] = {}
 
     def executar(
         self,
@@ -584,10 +585,10 @@ class BacktestPIT:
         # F4-D04 (ficha F4-D01b, D3): a unit soma os proventos das ações componentes da
         # composição documentada no FCA até T, cada uma uma vez (a linha UNT é outra
         # representação da mesma distribuição e não entra na soma).
-        composicao = (
+        composicao, fca_composicao = (
             self._composicao_unit(cnpj, ticker, fim)
             if especie_esperada == ESPECIE_UNIT
-            else None
+            else (None, None)
         )
         codigo_cvm = self._codigo_cvm(cnpj, ticker, inicio, fim_ativo)
         relacao = (
@@ -819,6 +820,7 @@ class BacktestPIT:
             ],
             "isin": isin,
             "codigo_cvm": codigo_cvm,
+            "fca_composicao": fca_composicao,
             "motivo": motivo,
             "estado_terminal": estado,
         }
@@ -846,13 +848,64 @@ class BacktestPIT:
         return self._fca_tickers[fim].get((cnpj, ticker.upper()))
 
     def _composicao_unit(self, cnpj, ticker, fim):
-        """Composição da unit no FCA mais recente entregue até T (ficha F4-D01b, D3)."""
-        from sentinela.data.referencia import montagem
+        """BUG-4-34 (ficha F4-D01b, D3): composição da unit pelo FCA vigente em T.
 
-        registro = self._linha_fca(cnpj, ticker, fim) if cnpj else None
-        if registro is None:
-            return None
-        return montagem.parsear_acoes_por_unit(registro[1].get("Composicao_BDR_Unit"))
+        Entre as referências do CNPJ entregues até T (inclusive), vale a mais nova que traz o
+        ticker; se a referência mais nova de todas está sem valores mobiliários guardados, ou se
+        a escolhida traz o ticker com composições diferentes, `(None, None)`: sem recuar para
+        uma referência antiga. Devolve a composição e o FCA usado (CNPJ, referência, versão e
+        entrega), que vai para a evidência do retorno.
+        """
+        from sentinela.data.referencia import montagem, universo
+
+        if not cnpj:
+            return None, None
+        if fim not in self._fca_referencias:
+            corte = date.fromordinal(fim.toordinal() + 1).isoformat()
+            self._fca_referencias[fim] = universo._fca_por_referencia(self.conn, corte)
+        do_cnpj = sorted(
+            (referencia, linhas)
+            for (cnpj_linha, referencia), linhas in self._fca_referencias[fim].items()
+            if cnpj_linha == cnpj
+        )
+        if not do_cnpj or not do_cnpj[-1][1]:
+            return None, None
+        com_ticker = [
+            (referencia, doticker)
+            for referencia, linhas in do_cnpj
+            if (
+                doticker := [
+                    linha
+                    for linha in linhas or ()
+                    if (linha.get("Codigo_Negociacao") or "").strip().upper()
+                    == ticker.upper()
+                ]
+            )
+        ]
+        if not com_ticker:
+            return None, None
+        referencia, linhas = com_ticker[-1]
+        if (
+            len({(linha.get("Composicao_BDR_Unit") or "").strip() for linha in linhas})
+            != 1
+        ):
+            return None, None
+        versao = int(linhas[0].get("Versao"))
+        entrega = self.conn.execute(
+            "SELECT dt_receb FROM fca_entregas WHERE cnpj = ? AND dt_refer = ? "
+            "AND versao = ?",
+            (cnpj, referencia, versao),
+        ).fetchone()
+        fca = {
+            "cnpj": cnpj,
+            "referencia": referencia,
+            "versao": versao,
+            "entrega": entrega[0] if entrega else None,
+        }
+        return (
+            montagem.parsear_acoes_por_unit(linhas[0].get("Composicao_BDR_Unit")),
+            fca,
+        )
 
     def _codigo_cvm(self, cnpj, ticker, inicio, fim_ativo):
         """BUG-4-33 (ficha F4-D01b): código CVM do ativo pelo FCA no último pregão até T.

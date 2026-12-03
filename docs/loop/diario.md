@@ -953,3 +953,27 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Para o Marcos revisar:**
   - O código vem da entrega do FCA, a fonte datada, e não do cadastro atual (que é o que o índice em D usa hoje).
   - A cobertura medida é a dos retornos da sonda C3. A sonda do F4-D15 mede a da fase.
+
+### F4-C19 — fix: read the unit composition only from the FCA in force at the horizon
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-34 (auditoria Codex 5; ficha F4-D01b, D3). `BacktestPIT._composicao_unit` passou a ler a composição da unit só no FCA vigente em T:
+  - entram as referências do CNPJ entregues até T, inclusive;
+  - vale a mais nova que traz o ticker;
+  - se a referência mais nova de todas está sem valores mobiliários guardados, abstém (`MOTIVO_UNIT`), sem recuar para uma composição antiga;
+  - se a referência escolhida traz o ticker com composições diferentes, também abstém.
+  - A evidência do retorno ganhou `fca_composicao` (CNPJ, referência, versão e entrega). Para ação comum, o campo é `None`.
+  - O estado terminal e o código CVM continuam pelo `_linha_fca`.
+- **Dificuldades:** o teste da evidência completa em `tests/test_backtest_pit_retornos.py` compara o dicionário inteiro.
+- **Como resolvi:** acrescentei o campo novo (`None`) à evidência esperada e listei o arquivo na linha do item. A asserção não perdeu força.
+- **Regressão (D27):** `tests/regressao/test_bug_4_34_composicao_unit_fca_nao_vigente.py`, pelos produtores reais (`coletar`, `gravar_proventos`, COTAHIST, carga do FCA e `_retornos`).
+  - Vermelho: 4 xfail estritos, motivos conferidos com `--runxfail` (`outputs/F4-C19/vermelho.txt`).
+  - Casos do vermelho: entrega em T vale; entrega em T+1 não vale (fica a antiga, 1 ON + 1 PN, com o valor conferido à parte); vigente sem valores mobiliários abstém; composição conflitante abstém. Os dois primeiros falhavam só pela falta do FCA na evidência.
+  - Verde: 4 passed.
+- **Mutação** (`outputs/F4-C19/mutacao.txt`, `mutacao-retornos.txt`, `mutacao-resultados.txt`):
+  - `_composicao_unit`: 67/73 (91,8%). Os sobreviventes são equivalentes: SQL em caixa diferente, texto padrão de código vazio e a entrega sempre encontrada para a versão escolhida.
+  - `_retornos`: 582/603 (96,5%).
+- **Testes:** antes, 5548 passed, 1 skipped, 24 xfailed; depois, 5552 passed, 1 skipped, 24 xfailed (`outputs/F4-C19/gate.txt`). Ruff verde; golden igual.
+- **Resíduos:** evidências em `outputs/F4-C19/`; cache do mutmut em `mutants/`.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:** a referência mais nova que tem valores mobiliários mas omite o ticker continua levando à referência anterior com o ticker. É o que o GOAL diz ("referência mais nova com o ticker"); a auditoria citou o caso como risco.
