@@ -500,7 +500,13 @@ def isin_no_pregao(conn, ticker: str, dia: date) -> str | None:
 
 
 def _identidade_com_o_pregao(
-    conn, emissor: str, coleta: str, identidade: str, ticker: str | None, dia: date
+    conn,
+    emissor: str,
+    coleta: str,
+    identidade: str,
+    ticker: str | None,
+    dia: date,
+    acoes_por_unit: object = None,
 ) -> str | None:
     """Decisão 43 (DD-74): a decisão 33 inteira de novo, com o ISIN do ticker no pregão.
 
@@ -509,7 +515,8 @@ def _identidade_com_o_pregao(
     relação e o complemento da própria coleta. Decisão 51 (BUG-3-61): a conferência refeita
     usa o corte do dia (`conferir_emissor(..., corte=dia)`), e o anúncio do complemento no
     dia ou depois, ainda fora da relação, não decide. Sem ISIN novo e sem complemento
-    guardado, fica o motivo gravado.
+    guardado, fica o motivo gravado. F4-D04 (ficha F4-D01b, D3): com a composição documentada
+    da unit (`acoes_por_unit`), o provento da unit confere também pela soma das componentes.
     """
     isin = isin_no_pregao(conn, ticker, dia) if ticker else None
     (isins_json,) = conn.execute(
@@ -540,6 +547,7 @@ def _identidade_com_o_pregao(
         json.loads(complemento[0]),
         (*isins, isin) if novo else isins,
         corte=dia,
+        acoes_por_unit=acoes_por_unit,
     )
 
 
@@ -550,6 +558,8 @@ def proventos_ate(
     *,
     por_publicacao: bool = False,
     ticker: str | None = None,
+    cd_cvm: int | str | None = None,
+    acoes_por_unit: object = None,
 ) -> dict:
     """Proventos em dinheiro conhecidos antes do dia local de D, com a data ex demonstrada.
 
@@ -565,6 +575,10 @@ def proventos_ate(
 
     `ticker` (decisão 43): com identidade não comprovada na coleta, a conferência é refeita
     com o ISIN do ticker no último pregão antes do dia (`_identidade_com_o_pregao`).
+
+    `cd_cvm` (F4-D04; ficha F4-D01b, "Fontes, identidade e corte"): o código CVM do ativo no
+    índice oficial na data; a coleta escolhida feita por outro código abstém. `acoes_por_unit`:
+    a composição documentada da unit para a conferência pela soma das componentes (D3).
     """
     if isinstance(dia, datetime) or not isinstance(dia, date):
         raise TypeError("proventos_ate recebe o dia local de D (date), não um instante")
@@ -572,7 +586,7 @@ def proventos_ate(
     anteriores = [
         linha
         for linha in conn.execute(
-            "SELECT coleta, total, registros, identidade FROM proventos_coletas "
+            "SELECT coleta, total, registros, identidade, cd_cvm FROM proventos_coletas "
             "WHERE emissor = ?",
             (emissor,),
         )
@@ -586,10 +600,15 @@ def proventos_ate(
     )
     if coleta is None:
         return {"abstencao": MOTIVO_PROVENTO_SEM_COLETA}
-    instante, total, registros, identidade = coleta
+    instante, total, registros, identidade, codigo = coleta
+    if cd_cvm is not None and str(codigo).lstrip("0") != str(cd_cvm).lstrip("0"):
+        return {
+            "abstencao": f"{MOTIVO_PROVENTO_IDENTIDADE}: código CVM da coleta "
+            f"{str(codigo).lstrip('0')} diverge do ativo {str(cd_cvm).lstrip('0')}"
+        }
     if identidade is not None:
         identidade = _identidade_com_o_pregao(
-            conn, emissor, instante, identidade, ticker, dia
+            conn, emissor, instante, identidade, ticker, dia, acoes_por_unit
         )
     if identidade is not None:
         return {"abstencao": f"{MOTIVO_PROVENTO_IDENTIDADE}: {identidade}"}
@@ -692,7 +711,9 @@ def relacao_ate(
     pela data com). `isins_emissor` são os de `isins_do_emissor`, que o fator da base exige
     de cada evento usado (BUG-3-60).
     """
-    lidos = proventos_ate(conn, emissor, dia, por_publicacao=True, ticker=ticker)
+    lidos = proventos_ate(
+        conn, emissor, dia, por_publicacao=True, ticker=ticker, cd_cvm=cd_cvm
+    )
     if "abstencao" in lidos:
         return {"abstencao": lidos["abstencao"]}
     coleta = lidos["coleta"]

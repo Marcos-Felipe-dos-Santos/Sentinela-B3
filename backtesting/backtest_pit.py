@@ -20,14 +20,18 @@ from statistics import median
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from sentinela.data import proventos_b3
 from sentinela.data.pit.serie_ajustada import (
     MOTIVO_OUTRA_ESPECIE,
     ajustar,
     evento_emite_mesmo_papel,
 )
-from sentinela.data.proventos_b3 import ESPECIE_DO_ISIN, NATUREZAS
+from sentinela.data.proventos_b3 import ESPECIE_UNIT, NATUREZAS, especie_do_isin
 
 AVISO_EXPLORATORIO = "possível reapresentação posterior não observável"
+# F4-D04 (ficha F4-D01b, D3): componente ausente abstém; o evento só na componente não some.
+MOTIVO_UNIT_SEM_COMPONENTES = "provento da unit sem todas as componentes na relação"
+MOTIVO_EVENTO_DE_COMPONENTE = "evento em ações de componente da unit sem reconciliação"
 HORIZONTES = (12, 24, 36)
 
 
@@ -269,6 +273,7 @@ class BacktestPIT:
         self.cache_dir = Path(cache_dir)
         self._fca_tickers: dict[date, dict[tuple[str, str], tuple[str, dict]]] = {}
         self._motivos_cancelamento = None
+        self._codigos_cvm: dict[str, int] | None = None
 
     def executar(
         self,
@@ -568,28 +573,47 @@ class BacktestPIT:
         corte_com = fim_ativo
 
         emissor = ticker[:4]
+        especie_esperada = (
+            especie_do_isin(isin) if isinstance(isin, str) and len(isin) == 12 else None
+        )
+        # F4-D04 (ficha F4-D01b, D3): a unit soma os proventos das ações componentes da
+        # composição documentada no FCA até T, cada uma uma vez (a linha UNT é outra
+        # representação da mesma distribuição e não entra na soma).
+        composicao = (
+            self._composicao_unit(cnpj, ticker, fim)
+            if especie_esperada == ESPECIE_UNIT
+            else None
+        )
         relacao = b3_proventos.proventos_ate(
             self.conn,
             emissor,
             date.fromordinal(fim.toordinal() + 1),
             por_publicacao=True,
             ticker=ticker,  # decisão 43: o ISIN do ticker no pregão na identidade
+            cd_cvm=self._codigo_cvm(cnpj),
+            acoes_por_unit=composicao,
         )
         proventos = []
         motivo = relacao.get("abstencao")
+        componentes = (
+            proventos_b3._componentes(None, True, composicao)
+            if especie_esperada == ESPECIE_UNIT
+            else {especie_esperada: 1}
+        )
+        if motivo is None and isinstance(componentes, proventos_b3.Abstencao):
+            motivo = componentes.motivo
         if motivo is None:
-            especie_esperada = (
-                ESPECIE_DO_ISIN.get(isin[6:11])
-                if isinstance(isin, str) and len(isin) == 12
-                else None
-            )
             # Sem registros nem ISIN não há provento a associar; os eventos
             # continuam exigindo sua própria prova abaixo (BUG-3-33).
             if especie_esperada is None and (isin is not None or relacao["proventos"]):
                 motivo = "espécie do ticker não mapeada para proventos brutos"
             else:
+                unidades, presentes = set(), defaultdict(set)
                 for item in relacao["proventos"]:
-                    if item.get("especie") != especie_esperada:
+                    quantidade = componentes.get(item.get("especie"))
+                    if quantidade is None:
+                        if item.get("especie") == ESPECIE_UNIT == especie_esperada:
+                            unidades.add((item.get("data_ex"), item.get("natureza")))
                         continue
                     try:
                         valor = float(
@@ -609,12 +633,24 @@ class BacktestPIT:
                         if item.get("natureza") not in NATUREZAS:
                             motivo = "natureza de provento não prevista na ficha"
                             break
-                        proventos.append({"data_ex": ex, "valor": valor / cotado})
+                        proventos.append(
+                            {"data_ex": ex, "valor": quantidade * valor / cotado}
+                        )
+                        presentes[(item["data_ex"], item["natureza"])].add(
+                            item["especie"]
+                        )
+                if motivo is None and any(
+                    inicio < date.fromisoformat(ex) <= fim_ativo
+                    and presentes[(ex, natureza)] != set(componentes)
+                    for ex, natureza in unidades
+                ):
+                    motivo = MOTIVO_UNIT_SEM_COMPONENTES
                 for item in relacao.get("sem_prova", []):
                     especie_declarada = str(item.get("especie") or "").strip()
                     if especie_esperada is not None and especie_declarada not in (
                         "",
                         especie_esperada,
+                        *componentes,
                     ):
                         continue
                     data_com = item.get("data_com")
@@ -632,9 +668,22 @@ class BacktestPIT:
                 self.conn, emissor, date.fromordinal(fim.toordinal() + 1)
             )
             eventos, motivo_evento = [], None
+
+            def da_componente(isin_evento: str) -> bool:
+                """Evento no ISIN de uma componente da unit, da mesma raiz (F4-D04)."""
+                return (
+                    especie_esperada == ESPECIE_UNIT
+                    and isin_evento[2:6] == isin[2:6]
+                    and especie_do_isin(isin_evento) in componentes
+                )
+
             for evento in eventos_lidos["sem_prova"]:
                 isin_declarado = str(evento.get("isin") or "").strip()
-                if isin is not None and isin_declarado not in ("", isin):
+                if (
+                    isin is not None
+                    and isin_declarado not in ("", isin)
+                    and not da_componente(isin_declarado)
+                ):
                     continue
                 try:
                     data_com = date.fromisoformat(evento["data_com"])
@@ -647,7 +696,11 @@ class BacktestPIT:
                 ex = evento.get("data_ex")
                 if ex is None:
                     isin_declarado = str(evento.get("isin") or "").strip()
-                    if isin is not None and isin_declarado not in ("", isin):
+                    if (
+                        isin is not None
+                        and isin_declarado not in ("", isin)
+                        and not da_componente(isin_declarado)
+                    ):
                         continue
                     try:
                         data_com = date.fromisoformat(evento["data_com"])
@@ -670,6 +723,9 @@ class BacktestPIT:
                     )
                     break
                 if evento.get("isin") != isin:
+                    if da_componente(str(evento.get("isin") or "")):
+                        motivo_evento = MOTIVO_EVENTO_DE_COMPONENTE
+                        break
                     if evento.get("isin") is None:
                         motivo_evento = (
                             "evento em ações sem ISIN para associar ao ticker"
@@ -750,13 +806,8 @@ class BacktestPIT:
         }
         return retorno, precos.get(inicio), retorno_ibov, retorno_cdi, evidencia
 
-    def _estado_terminal(self, cnpj, ticker, fim, preco_final_disponivel):
-        if not cnpj:
-            return {
-                "deslistagem": None,
-                "suspensao_confirmada": False,
-                "motivo_deslistagem": None,
-            }
+    def _linha_fca(self, cnpj, ticker, fim):
+        """(referência, linha `valor_mobiliario`) do FCA mais recente entregue até T."""
         from sentinela.data.referencia import universo
 
         if fim not in self._fca_tickers:
@@ -774,7 +825,43 @@ class BacktestPIT:
                     if anterior is None or referencia > anterior[0]:
                         por_ticker[chave] = (referencia, linha)
             self._fca_tickers[fim] = por_ticker
-        registro = self._fca_tickers[fim].get((cnpj, ticker.upper()))
+        return self._fca_tickers[fim].get((cnpj, ticker.upper()))
+
+    def _composicao_unit(self, cnpj, ticker, fim):
+        """Composição da unit no FCA mais recente entregue até T (ficha F4-D01b, D3)."""
+        from sentinela.data.referencia import montagem
+
+        registro = self._linha_fca(cnpj, ticker, fim) if cnpj else None
+        if registro is None:
+            return None
+        return montagem.parsear_acoes_por_unit(registro[1].get("Composicao_BDR_Unit"))
+
+    def _codigo_cvm(self, cnpj):
+        """Código CVM do CNPJ no cadastro (o do índice oficial); sem cadastro, `None`."""
+        if self._codigos_cvm is None:
+            from sentinela.data.referencia import montagem
+
+            colunas = set(getattr(self.cadastro, "columns", ()))
+            self._codigos_cvm = (
+                {
+                    c: codigo
+                    for c, (codigo, _) in montagem.cd_cvm_por_cnpj(
+                        self.cadastro
+                    ).items()
+                }
+                if {"CNPJ_CIA", "CD_CVM", "SIT", "DENOM_SOCIAL"} <= colunas
+                else {}
+            )
+        return self._codigos_cvm.get(cnpj)
+
+    def _estado_terminal(self, cnpj, ticker, fim, preco_final_disponivel):
+        if not cnpj:
+            return {
+                "deslistagem": None,
+                "suspensao_confirmada": False,
+                "motivo_deslistagem": None,
+            }
+        registro = self._linha_fca(cnpj, ticker, fim)
         if registro is None:
             return {
                 "deslistagem": None,

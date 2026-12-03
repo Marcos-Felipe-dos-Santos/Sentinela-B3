@@ -179,7 +179,8 @@ def test_provento_zero_e_valido_e_nao_altera_o_retorno(monkeypatch):
 
 def test_especie_sem_mapeamento_abstem_com_motivo(monkeypatch):
     _Fontes(monkeypatch)
-    retorno, *_ = _executar(monkeypatch, BASE, ticker="ABEV11", isin="BRABEVCDAM11")
+    # F4-D04: o ISIN da unit (CDAM) passou a ser UNT; ACNPZ segue sem espécie mapeada.
+    retorno, *_ = _executar(monkeypatch, BASE, ticker="ABEV3", isin="BRABEVACNPZ1")
     assert retorno["abstencao"] == "espécie do ticker não mapeada para proventos brutos"
 
 
@@ -210,7 +211,13 @@ def test_fontes_de_proventos_e_eventos_sao_lidas_ate_t_inclusive(monkeypatch):
     (_, args_p, kwargs_p), (_, args_e, _) = fontes.chamadas
     # decisão 43 (F3-8d-fix): o ticker vai junto, para o ISIN do pregão na identidade
     assert args_p[1:] == ("ABEV", DEPOIS)
-    assert kwargs_p == {"por_publicacao": True, "ticker": "ABEV3"}
+    # F4-D04: o código CVM do ativo (sem cadastro, nenhum) e, só para unit, a composição
+    assert kwargs_p == {
+        "por_publicacao": True,
+        "ticker": "ABEV3",
+        "cd_cvm": None,
+        "acoes_por_unit": None,
+    }
     assert args_e[1:] == ("ABEV", DEPOIS)
 
 

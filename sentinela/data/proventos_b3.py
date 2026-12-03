@@ -62,7 +62,11 @@ ESPECIE_DO_ISIN = {
     "ACNPF": "PNF",
     "ACNPG": "PNG",
     "ACNPH": "PNH",
+    # F4-D04 (decisão 53, causa C3; ficha F4-D01b): o certificado de depósito da unit traz
+    # `CDAM` nas posições 7 a 10 do ISIN, seguido do número de emissão (BRTAEECDAM10).
+    "CDAM": "UNT",
 }
+ESPECIE_UNIT = "UNT"
 # Decisão 33 (b): o complemento traz 11 casas e a relação, em geral, 4; o valor confere se
 # |relação − complemento arredondado a 4 casas| ≤ 0,00005. Empate arredonda para cima.
 CASAS_COMPLEMENTO = Decimal("0.0001")
@@ -192,11 +196,46 @@ def mesmo_valor(relacao: object, complemento: object) -> bool:
     return abs(r - arredondado) <= TOLERANCIA_COMPLEMENTO
 
 
+def especie_do_isin(isin: object) -> str | None:
+    """Espécie pelo ISIN da B3 (`ESPECIE_DO_ISIN`): ação pelas posições 7 a 11, unit (`CDAM`)
+    pelas posições 7 a 10; desconhecida, `None`."""
+    texto = str(isin or "")
+    return ESPECIE_DO_ISIN.get(texto[6:11]) or ESPECIE_DO_ISIN.get(texto[6:10])
+
+
+def _unit_confere(evento: Mapping, lidos: list[tuple], acoes_por_unit: object) -> bool:
+    """D3 da ficha F4-D01b: o provento da unit pela soma das componentes documentadas.
+
+    Para a mesma data com e natureza, cada componente da composição precisa de exatamente uma
+    linha na relação (sem ela, ou com duas, a distribuição não é identificada); a soma, em
+    decimal e sem arredondar parcelas, e o valor CDAM arredondados a quatro casas (empate para
+    cima, DD-06) precisam ser iguais.
+    """
+    componentes = _componentes(None, True, acoes_por_unit)
+    valor_unit = _decimal(evento.get("rate"))
+    if isinstance(componentes, Abstencao) or valor_unit is None:
+        return False
+    data_com, natureza = ler_data(evento.get("lastDatePrior")), evento.get("label")
+    soma = Decimal(0)
+    for classe, quantidade in componentes.items():
+        valores = [
+            v for d, v, e, n in lidos if d == data_com and e == classe and n == natureza
+        ]
+        valor = _decimal(valores[0]) if len(valores) == 1 else None
+        if valor is None:
+            return False
+        soma += valor * quantidade
+    return soma.quantize(
+        CASAS_COMPLEMENTO, rounding=ROUND_HALF_UP
+    ) == valor_unit.quantize(CASAS_COMPLEMENTO, rounding=ROUND_HALF_UP)
+
+
 def conferir_emissor(
     registros: Iterable[object],
     complemento: Iterable[object],
     isins: Iterable[str],
     corte: date | None = None,
+    acoes_por_unit: object = None,
 ) -> str | None:
     """Motivo da abstenção se a relação não é comprovadamente do emissor; senão `None`.
 
@@ -210,11 +249,15 @@ def conferir_emissor(
     do complemento anunciado (`approvedOn`) no corte ou depois e ausente da relação não
     decide a identidade numa data anterior ao anúncio; o de aprovação ilegível segue
     comparado. DD-90: ao menos um provento do complemento precisa estar na relação.
+
+    F4-D04 (ficha F4-D01b, D3): o ISIN `CDAM` é da espécie UNT; o provento da unit no
+    complemento confere com a linha UNT da relação ou, sem ela, pela soma das componentes da
+    composição documentada (`acoes_por_unit`, do FCA no corte), com igualdade exata.
     """
     isins = tuple(isins)
     if not isins:
         return f"{MOTIVO_IDENTIDADE}: GetDetail sem ISIN da companhia"
-    especies = {ESPECIE_DO_ISIN.get(str(isin)[6:11]) for isin in isins} - {None}
+    especies = {especie_do_isin(isin) for isin in isins} - {None}
     lidos = []
     for registro in registros:
         if not isinstance(registro, Mapping):
@@ -226,7 +269,12 @@ def conferir_emissor(
                 "companhia no GetDetail"
             )
         lidos.append(
-            (ler_data(registro.get("lastDatePriorEx")), registro.get("valueCash"))
+            (
+                ler_data(registro.get("lastDatePriorEx")),
+                registro.get("valueCash"),
+                especie,
+                registro.get("corporateAction"),
+            )
         )
     complemento = tuple(complemento)
     if not complemento:
@@ -238,7 +286,12 @@ def conferir_emissor(
         data_com = ler_data(evento.get("lastDatePrior"))
         if data_com is None or _decimal(evento.get("rate")) is None:
             return f"{MOTIVO_IDENTIDADE}: provento do complemento ilegível"
-        if any(d == data_com and mesmo_valor(v, evento.get("rate")) for d, v in lidos):
+        if any(
+            d == data_com and mesmo_valor(v, evento.get("rate")) for d, v, _, _ in lidos
+        ) or (
+            especie_do_isin(evento.get("isinCode")) == ESPECIE_UNIT
+            and _unit_confere(evento, lidos, acoes_por_unit)
+        ):
             algum_na_relacao = True
             continue
         anuncio = ler_data(evento.get("approvedOn"))
