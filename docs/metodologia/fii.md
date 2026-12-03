@@ -214,8 +214,34 @@ continua usando o critério de eventos oficiais da B3 (§3a).
   `calendario_anual`), com a definição e a cobertura de
   [calendario-proventos-3.md, §2](../decisoes/calendario-proventos-3.md):
   pregão esperado é a data com pelo menos um negócio no mercado à vista
-  (`tipo_mercado = 010`) em qualquer ativo, e o ano só conta coberto pela
-  carga cuja geração alcança o fim do intervalo e é anterior ao corte.
+  (`tipo_mercado = 010`) em qualquer ativo.
+  **Corte das cargas (decisão do Marcos de 03/12/2026, bloqueio da
+  rodada 4 do Codex).** Só vale carga do COTAHIST (`cargas_cotahist`) com
+  data de geração **anterior a D**. As cargas elegíveis são filtradas
+  **antes** de montar os pregões: a escolha anual de `calendario_anual`
+  (a de geração mais nova) corre só entre elas, nunca entre todas para
+  filtrar depois, o que perderia uma carga anterior elegível. Carga com
+  geração em D ou depois nunca prova cobertura nem fornece pregão ou
+  fechamento, nem quando é a única que guarda o intervalo. Os pregões e os
+  fechamentos do intervalo vêm só de linhas de `precos` cujo `hash_sha256`
+  é o de uma carga elegível, em datas até a geração dela. O banco é só de
+  inserção e guarda o hash da carga que inseriu a linha; a linha que uma
+  carga posterior a D inseriu antes não prova que a elegível a continha, e
+  não é usada, nem quando a elegível registrou zero conflitos. Data que só
+  tenha linhas de carga não elegível não é pregão provado; se o intervalo
+  depender dela, abster com o motivo do calendário. O intervalo vai da
+  âncora (o último fechamento elegível até o fim da competência) ao
+  **último pregão anterior a D** entre esses pregões:
+  D fica fora (o pregão de D só se completa depois do fechamento, como em
+  `b3_cotahist.cotacoes_ate`) e dia sem sessão não conta. O ano só conta
+  coberto quando a geração da carga elegível alcança esse último pregão
+  (decisão 44 aplicada ao fim do intervalo). Limite herdado da decisão 44:
+  se a carga elegível parou antes de um pregão real anterior a D, o banco,
+  sem carga posterior, não distingue esse caso; o fechamento usado é o do
+  último pregão provado e a proveniência mostra a geração da carga. A
+  interface de hoje (`calendario_do_banco(conn, inicio, fim)`) não recebe
+  o corte: o F4-D02 passa D ao produtor do calendário e aplica o filtro
+  dentro dele, não no consumidor.
   Sem essa cobertura, abster com o motivo do calendário. Usar o
   último fechamento elegível até o fim da competência como âncora.
   Exigir preço válido e negociação em cada pregão esperado do intervalo
@@ -293,8 +319,18 @@ ausente ou acima dessa idade impede o próprio P/VP.
    trio falhar, abster. É a mesma classe de erro dos BUG-4-23 e BUG-4-25.
    Testar emissão com PL compatível e o evento de 5 para 4 com PL estável e
    motivo próprio; sem `k_PL` aprovado, o teste de emissão exige abstenção
-   pelo padrão desta ficha. Validar a cobertura do COTAHIST até D, o limiar de preço com
-   pregões de março de 2020 e o caminho de hoje com complemento da B3.
+   pelo padrão desta ficha. Validar a cobertura do COTAHIST até o último pregão
+   anterior a D, o limiar de preço com pregões de março de 2020 e o caminho de hoje
+   com complemento da B3. Pelo produtor real do calendário (banco único com
+   `precos` e `cargas_cotahist`), três casos do corte das cargas: carga com
+   geração anterior a D suficiente passa; carga com geração em D ou depois como
+   única prova abstém com o motivo do calendário; as duas coexistindo usam só a
+   anterior (pregões, fechamentos e proveniência dela): com a anterior carregada
+   primeiro, passa; com a posterior carregada primeiro, as linhas que ela inseriu
+   não são usadas e o intervalo que dependa delas abstém.
+   O item reporta as abstenções causadas pela tolerância zero de pregões, por
+   fundo e data, com o número de pregões faltantes e a causa (falta de negócio
+   do fundo, falta de cobertura da carga ou preço inválido).
 2. Testar separadamente o fundo de papel abstido na lente, com base
    comprovada e P/VP mantido, e o caso de base indeterminada, com abstenção
    do próprio P/VP e motivo específico. No F4-A07b, conferir ausência de faixas e
@@ -306,7 +342,14 @@ ausente ou acima dessa idade impede o próprio P/VP.
    cada guarda intermediária e o valor por cálculo independente, conforme a fila.
 4. No F4-D15, medir a ocorrência do limite conhecido (bonificação com PL
    crescente aceita como emissão), conforme o parágrafo do limite acima.
-   Não há teste de veto desse caso no F4-D02.
+   Não há teste de veto desse caso no F4-D02. Registrar o denominador (as
+   continuidades com `q > 0` aceitas), a cobertura da fonte de eventos (fundos
+   e meses com eventos de cota da B3 disponíveis na data da sonda, para não
+   ler falta de cobertura como ausência de evento) e a regra de associação: a
+   bonificação coincide com a continuidade do fundo quando a data em que as
+   cotas novas passam a existir cai no mês da competência em que `q > 0`.
+   Sem `k_PL` aprovado, registrar o zero estrutural, que não vale como
+   ausência do risco.
 5. Aprovar a ficha e os parâmetros por escrito após auditoria FICHA por outra
    família. O F4-A07b, o F4-D02 e o F4-D03 dependem dessa aprovação.
 
