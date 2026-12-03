@@ -173,3 +173,26 @@ pode editar `database.py` somente para validar `adicionar_posicao` e tratar erro
 - **D3 · Proventos.** CDAM no complemento pode ser provado pelas componentes da unit com composição documentada e igualdade exata na precisão da DD-06, sem exigir linha UNT. Divergência abstém e as representações entram uma só vez. C4 exige vínculo oficial histórico entre ISIN e código CVM, com controle de raiz reciclada. Para deslistada, provar o código no último pregão e conferir a continuidade desde a entrada. Fontes e oráculos no [F4-D01b](identidade-proventos-4.md).
 - **D4 · FRE.** Ligar apenas com referencial de LPA demonstrável ou convergência de todas as classes. A unidade declarada prevalece e a inferência é conferência. Divergência abstém. A conferência de escala é distinta da prova de base acionária. Juntas e aceites na [ficha por ação](../metodologia/por-acao.md).
 - **D5 · Individuais.** A exceção da decisão 55, quando aprovada e entregue, prevalece sobre o consolidado exigido na tabela e na matriz bancárias. ROE requer prova de perímetro também na abertura e no exercício. Perda da última controlada no período abstém a lente. Distinguir roteamento de banco de elegibilidade, incluindo a guarda da DVA. Regra e controles na [ficha de bancos](../metodologia/bancos.md).
+
+## Decisões do Marcos de 03/12/2026 sobre as fichas do bloco 1
+
+- **Fichas aprovadas como estão em `c0df8ef`:** F4-D01b (identidade dos proventos), F4-D01c (FRE)
+  e F4-D01d (individuais e bancos), depois da auditoria FICHA do Codex (rodada 1) e do Claude no
+  chat (rodada 2, sem bloqueador). Os `[DECISÃO]` das três fichas ficam resolvidos; o F4-D04, o
+  F4-D12 e o F4-D14 podem começar.
+- **Ressalva do F4-D05 (C4).** Antes de codificar o C4, o executor diz se existe no projeto
+  resposta histórica do GetDetail da B3 arquivada e datada. Se não existir, o C4 abstém sempre e o
+  ganho esperado do item é zero, registrado no diário.
+- **F4-C15 aprovado** (auditoria Codex, rodada 4: sem achado).
+- **Ficha FII 1.4 ainda não aprovada.** Bloqueio da rodada 4 do Codex
+  (`outputs/auditorias/auditoria-fase-4-codex-4-relatorio.md`, fora do git), decidido assim: só
+  vale carga COTAHIST com geração anterior a D; as cargas elegíveis são filtradas **antes** de
+  montar os pregões; o intervalo termina no último pregão anterior a D (D excluído; dia sem sessão
+  não conta); carga posterior a D nunca prova cobertura nem fornece pregão ou fechamento. Aceite
+  pelo produtor real em três casos: carga anterior suficiente (passa), carga posterior como única
+  prova (abstém) e as duas coexistindo (usa só a anterior). Valem também as ressalvas do mesmo
+  relatório: o aceite do F4-D02 na fila se alinha à ficha (teto de +192 enquanto o `k_PL` não for
+  aprovado; relatório de abstenções por lacuna) e o do F4-D15 registra o denominador de
+  continuidades aceitas, a cobertura da fonte de eventos e a regra que associa a data da
+  bonificação à competência, com o zero estrutural sem `k_PL`. A ficha volta ao Codex só pelo
+  diff; o loop segue sem esperar e para no F4-A07b.

@@ -752,3 +752,15 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Gate:** `python scripts/gate.py --item F4-C15` (`outputs/F4-C15/gate.txt`): 5450 passed, 1 skipped, 24 xfailed; Ruff CI e completo verdes; diff limpo; golden igual (SHA-256 6ad8308191a7c971…); nada fora da linha do item.
 - **Testes:** antes, 4 failed, 5442 passed, 1 skipped, 24 xfailed; depois, 5450 passed (os 4 do E2E voltam e entram os 4 da regressão).
 - **Resíduos:** o `I001` (ordem dos imports) de `tests/test_analise_de_hoje_e2e.py` já existia no HEAD e fica fora deste item. As leituras de `date.today()` em `market_engine.py`, `cvm_provider.py` e `cvm_fii_provider.py` só valem com `as_of` nulo, e o E2E passa `as_of`; o `time.time()` de `proveniencia._limpar_copias_antigas` compara com o `mtime` real das cópias da própria execução. Nenhum dos dois afeta o cenário hoje.
+
+
+### Aprovações do Marcos de 03/12/2026 — docs: record the approval of the block 1 sheets
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** sucesso
+- **O que foi feito:** registradas em `docs/decisoes/decisoes-fase4.md` as decisões do Marcos de 03/12/2026: fichas F4-D01b, F4-D01c e F4-D01d aprovadas como estão em `c0df8ef` (auditoria FICHA do Codex, rodada 1, e do Claude no chat, rodada 2, sem bloqueador); ressalva do F4-D05 (antes do C4, dizer se há resposta histórica do GetDetail arquivada e datada; sem ela, C4 abstém sempre e ganho zero); F4-C15 aprovado (Codex rodada 4 sem achado); ficha FII 1.4 não aprovada, com a decisão sobre o corte do COTAHIST que fecha o bloqueio da rodada 4. Os três `[DECISÃO]` de ficha marcados `[x]` na fila; o da FII 1.4 segue aberto.
+- **Dificuldades:** o `scripts/fila.py proximo` devolve 3 no `[DECISÃO]` da FII 1.4, que fica antes do F4-D04 na ordem do arquivo; pela fila, esse `[DECISÃO]` só condiciona F4-A07b, F4-D02 e F4-D03.
+- **Como resolvi:** a ordem de execução segue a da fila a partir do F4-D04 (instrução do Marcos); a parada da FII 1.4 acontece ao chegar no F4-A07b.
+- **Testes:** só documentação; gate do item.
+- **Resíduos:** nenhum.
+- **Decisões que ficaram para o Marcos:** ficha FII 1.4 (volta ao Codex só pelo diff); `k_PL`; tolerância de pregões.
+- **Para o Marcos revisar:** a redação da decisão do corte do COTAHIST em decisoes-fase4.md.
