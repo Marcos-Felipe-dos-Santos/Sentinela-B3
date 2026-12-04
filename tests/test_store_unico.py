@@ -112,6 +112,7 @@ def test_migracao_sem_perda_e_leitura_pelas_classes(tmp_path):
             11,
             12,
             13,
+            14,
         ]
     # os bancos antigos ficam no disco, intactos
     assert all(p.is_file() for p in origens.values())
@@ -272,6 +273,7 @@ def test_caminho_padrao_sem_banco_nenhum_cria_pelo_esquema(tmp_path, monkeypatch
             11,
             12,
             13,
+            14,
         ]
 
 

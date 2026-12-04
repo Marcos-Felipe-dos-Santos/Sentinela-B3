@@ -119,7 +119,13 @@ def test_migracao_013_copia_as_linhas_e_mantem_so_insercao(tmp_path):
         consulta = "SELECT * FROM eventos_societarios ORDER BY emissor, linha_sha256"
         antes = banco.execute(consulta).fetchall()
         assert len(antes) == 2
-        assert migracoes.aplicar(banco) == [13]
+        # F4-D12b: aplica só até a 013, para a 014 em diante não mudar o que este teste mede
+        ate_013 = tmp_path / "ate-013"
+        ate_013.mkdir()
+        for numero, arquivo in migracoes.listar():
+            if numero <= 13:
+                shutil.copy(arquivo, ate_013 / arquivo.name)
+        assert migracoes.aplicar(banco, ate_013) == [13]
         assert banco.execute(consulta).fetchall() == antes
         chave = [
             linha[1]

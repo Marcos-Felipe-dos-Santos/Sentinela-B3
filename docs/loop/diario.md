@@ -1492,3 +1492,34 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Testes:** BUG-4-39 com 14 passed, BUG-3-61 verde. Suíte: 5779 → 5790 passed, 1 skipped, 29 → 25 xfailed (os quatro xfail do BUG-4-39 viraram casos verdes da regra vigente); golden igual.
 - **Mutação:** não se aplica (sem código de produção alterado).
 - **Decisões que ficaram para o Marcos:** nenhuma.
+
+### F4-D12b — carga do FRE no banco ponto-no-tempo
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - Migração `014_cargas_fre.sql`:
+    - `fre_entregas`: índice do FRE com todas as versões, `DT_RECEB` e `LINK_DOC`;
+    - `fre_linhas`: linhas do item 3.1 (`informacao_financeira`) em JSON, com o código da conta;
+    - as duas com fonte, coleta e SHA-256 do arquivo, e com gatilhos de só inserção;
+    - `cargas_arquivo` refeita para aceitar o tipo `FRE`, com as mesmas colunas e gatilhos e as linhas copiadas.
+  - `carga_cvm.carregar(..., tipo="FRE")` segue as regras do FCA: idempotência pelo hash, só inserção, conflito registrado, linha ilegível recusada com o motivo e a marca do L1. As outras seções do FRE ficam em `ignorados`.
+  - O `backfill_fase3` ganhou a etapa `FRE:<ano>`, com a URL dos dados abertos, e a releitura.
+  - Dois testes listam as migrações à mão (`tests/test_store_unico.py`) e ganharam a 014, como no F4-C29. A regressão do BUG-4-41 passou a aplicar só até a 013 o que ela mede da 013. As asserções não mudaram.
+- **Banco real:**
+  - Backup verificado em `outputs/f4-d12b-backup/20261204T212204110565Z/` (cópia e restauração iguais, SHA-256 `ee64c2caaab7…`, igual ao do F4-D17). `conferir_backup` foi checado antes da migração.
+  - Uma primeira tentativa, sem `TMPDIR`, falhou na restauração de teste no `/tmp`, com "database or disk is full". A pasta `20261204T211525916352Z/` ficou: é arquivo não rastreado, e a remoção cabe ao Marcos.
+  - Carga dos FRE guardados de 2011 a 2021 (`outputs/f3-8k/fre/`), com o SHA-256 conferido contra `sha256.txt` e a coleta de 16/11/2026. Resultado em `outputs/F4-D12b/carga.json`:
+    - linhas por ano (2011→2021): 10953, 12625, 12669, 12464, 12107, 12191, 12412, 12566, 12656, 14069, 15778;
+    - entregas por ano: 4110, 4239, 4456, 4119, 4209, 4304, 4324, 4435, 4498, 4237, 5050;
+    - total: 140490 linhas, 16285 da conta `f`, 47981 entregas;
+    - 0 recusadas, 0 sem entrega, `DT_RECEB` sempre no formato AAAA-MM-DD.
+  - Reexecução sem duplicar: a segunda carga de cada arquivo deu `ja_carregado`; a releitura de 2016 só contou repetidas; 0 chaves duplicadas.
+  - Seis conflitos no índice (1 em 2015, 4 em 2016, 1 em 2020). A mesma chave `(cnpj, dt_refer, versao)` aparece como "FRE" e "FRE NOVO", com outro documento. Fica a primeira, e o caso vai para `conflitos_carga`. As linhas dos dois documentos ficam. Reserva em `pendencias.md`.
+- **Testes:** `tests/test_carga_fre.py` com 15 casos (índice e linhas, idempotência, conflito, recusas com arquivo, linha e motivo, versão ilegível, marca da última versão, só inserção, migração 014 sobre a 013, ZIP de outro tipo e etapa do backfill). Suíte: 5790 → 5805 passed, 1 skipped, 25 xfailed; golden igual.
+- **Mutação** (`outputs/F4-D12b/mutar.py`):
+  - `carga_cvm` inteiro: 1025 de 1075 (95,3%);
+  - depois dos casos novos, `_carregar_fre`: 116 de 116;
+  - os 34 sobreviventes restantes estão em funções anteriores ao item.
+- **Resíduos:** `outputs/F4-D12b/` e `outputs/f4-d12b-backup/`, fora do git.
+- **Decisões que ficaram para o Marcos:** nenhuma nova.

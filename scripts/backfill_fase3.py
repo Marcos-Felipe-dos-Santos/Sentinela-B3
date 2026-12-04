@@ -1,7 +1,7 @@
 """Backfill ponto-no-tempo da Fase 3 (F3-7b, DD-54; decisões 7, 10, 38 e 39).
 
 Executa no banco único, sobre o intervalo confirmado na parada 2 (2010 em diante, L1), as
-cargas já implementadas: CVM (FCA, DFP, ITR e Informe de FII, F3-3b), COTAHIST anual (F3-4a),
+cargas já implementadas: CVM (FCA, DFP, ITR e Informe de FII, F3-3b; FRE, F4-D12b), COTAHIST anual (F3-4a),
 séries da taxa real (F3-1c), CDI e Ibovespa (F3-7a), eventos em ações e proventos em dinheiro
 da B3 (F3-4b e F3-7a) e a geração do universo (F3-5). Cada carga já é idempotente pelo hash;
 o estado (`estado.json`) guarda as etapas concluídas e a execução seguinte as pula, então uma
@@ -54,6 +54,7 @@ ANO_INICIAL = 2010
 CVM = "https://dados.cvm.gov.br/dados"
 URLS = {
     "FCA": CVM + "/CIA_ABERTA/DOC/FCA/DADOS/fca_cia_aberta_{ano}.zip",
+    "FRE": CVM + "/CIA_ABERTA/DOC/FRE/DADOS/fre_cia_aberta_{ano}.zip",  # F4-D12b
     "DFP": CVM + "/CIA_ABERTA/DOC/DFP/DADOS/dfp_cia_aberta_{ano}.zip",
     "ITR": CVM + "/CIA_ABERTA/DOC/ITR/DADOS/itr_cia_aberta_{ano}.zip",
     "FII_INFORME": CVM + "/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_{ano}.zip",
@@ -283,13 +284,15 @@ class Backfill:
 
     def executar(self, companhias: list[int]) -> list[dict]:
         anos = range(self.de, self.ate + 1)
-        for familia in ("FCA", "DFP", "ITR", "FII_INFORME", "COTAHIST"):
+        for familia in ("FCA", "FRE", "DFP", "ITR", "FII_INFORME", "COTAHIST"):
             for ano in anos:
                 if ano >= PRIMEIRO_ANO.get(familia, self.de):
                     self.etapa(
                         f"{familia}:{ano}", lambda f=familia, a=ano: self._zip(f, a)
                     )
-        for familia in ("FCA", "DFP", "ITR", "FII_INFORME") if self.reler else ():
+        for familia in (
+            ("FCA", "FRE", "DFP", "ITR", "FII_INFORME") if self.reler else ()
+        ):
             for ano in anos:
                 if ano >= PRIMEIRO_ANO.get(familia, self.de):
                     self.etapa(

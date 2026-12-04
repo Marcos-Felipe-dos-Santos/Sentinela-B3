@@ -7,6 +7,9 @@
   documento validada por `units.Escala` e o valor como declarado, sem aplicar a escala) e a
   composição do capital (`composicao_capital`, quantidades como declaradas);
 - FCA: o índice de entregas (`fca_entregas`) e as linhas de cada parte (`fca_linhas`);
+- FRE (F4-D12b, ficha F4-D01c): o índice de entregas (`fre_entregas`, com o link do documento)
+  e as linhas do item 3.1, `informacao_financeira` (`fre_linhas`, com o código da conta); as
+  demais seções do FRE ficam em `ignorados`;
 - Informe mensal de FII: as linhas do geral, do complemento e do ativo/passivo
   (`fii_informe_linhas`), com a `Data_Entrega` do geral.
 
@@ -53,7 +56,7 @@ from pathlib import Path
 from sentinela.data import proveniencia
 from sentinela.domain.units import Escala
 
-TIPOS = ("DFP", "ITR", "FCA", "FII_INFORME")
+TIPOS = ("DFP", "ITR", "FCA", "FII_INFORME", "FRE")
 ORDENS = ("ÚLTIMO", "PENÚLTIMO")
 PARTES_FII = ("geral", "complemento", "ativo_passivo")
 LIMITE_REGISTROS = 100
@@ -230,6 +233,25 @@ _FCA_LINHAS = _Tabela(
     ("cnpj", "dt_refer", "versao", "parte", "linha_sha256"),
     ("linha_json",),
 )
+_FRE_ENTREGAS = _Tabela(
+    "fre_entregas",
+    ("cnpj", "dt_refer", "versao"),
+    (
+        "cd_cvm",
+        "denominacao",
+        "categoria",
+        "id_documento",
+        "dt_receb",
+        "link_documento",
+        "valores_na_fonte",
+    ),
+    ("valores_na_fonte",),
+)
+_FRE_LINHAS = _Tabela(
+    "fre_linhas",
+    ("cnpj", "dt_refer", "versao", "linha_sha256"),
+    ("codigo_conta", "linha_json"),
+)
 _FII_LINHAS = _Tabela(
     "fii_informe_linhas",
     ("cnpj", "dt_refer", "versao", "parte", "linha_sha256"),
@@ -381,8 +403,13 @@ def _conta(linha: dict, tipo: str, demonstracao: str) -> tuple[tuple, tuple]:
     return chave, dados
 
 
-def _carregar_indice(conn, zf, nome, tabela, prefixo, conteudo, prov, resumo):
-    """Índice de entregas: todas as versões, com `valores_na_fonte` pelo conteúdo."""
+def _carregar_indice(
+    conn, zf, nome, tabela, prefixo, conteudo, prov, resumo, *, com_link=False
+):
+    """Índice de entregas: todas as versões, com `valores_na_fonte` pelo conteúdo.
+
+    `com_link` grava também o `LINK_DOC` (o índice do FRE, F4-D12b).
+    """
     indice: dict[tuple, set] = defaultdict(set)
     for numero, linha in _linhas(zf, nome):
         try:
@@ -396,6 +423,7 @@ def _carregar_indice(conn, zf, nome, tabela, prefixo, conteudo, prov, resumo):
                 _texto(linha, "CATEG_DOC") or None,
                 _texto(linha, "ID_DOC") or None,
                 _texto(linha, "DT_RECEB", obrigatorio=True),
+                *((_texto(linha, "LINK_DOC") or None,) if com_link else ()),
                 int(versao in conteudo.get((cnpj, dt_refer), ())),
             )
         except LinhaRecusada as motivo:
@@ -436,6 +464,37 @@ def _carregar_fca(conn, zf, prov: tuple, resumo: Resumo) -> bool:
                 conteudo[(cnpj, dt_refer)].add(int(versao))
     indice = _carregar_indice(
         conn, zf, nome_indice, _FCA_ENTREGAS, (), conteudo, prov, resumo
+    )
+    return _so_ultima(conteudo, indice)
+
+
+def _carregar_fre(conn, zf, prov: tuple, resumo: Resumo) -> bool:
+    """FRE: o índice e as linhas do item 3.1 (`informacao_financeira`), como declaradas."""
+    nome_indice = _unico(zf, r"fre_cia_aberta_\d{4}\.csv")
+    secao = re.compile(r"fre_cia_aberta_informacao_financeira_\d{4}\.csv")
+    conteudo: dict[tuple, set] = defaultdict(set)
+    for nome in sorted(zf.namelist()):
+        if not secao.fullmatch(nome):
+            if nome != nome_indice:
+                resumo.ignorados.append(nome)
+            continue
+        for numero, linha in _linhas(zf, nome):
+            try:
+                _sem_colunas_a_mais(linha)
+                cnpj = _texto(linha, "CNPJ_Companhia", obrigatorio=True)
+                dt_refer = _texto(linha, "Data_Referencia", obrigatorio=True)
+                versao = _texto(linha, "Versao", obrigatorio=True)
+                conta = _texto(linha, "Codigo_Conta", obrigatorio=True)
+            except LinhaRecusada as motivo:
+                resumo._recusa(nome, numero, str(motivo))
+                continue
+            hash_linha, texto = _linha_json(linha)
+            chave = (cnpj, dt_refer, versao, hash_linha)
+            _FRE_LINHAS.gravar(conn, resumo, chave, (conta, texto), prov)
+            if versao.isascii() and versao.isdigit():
+                conteudo[(cnpj, dt_refer)].add(int(versao))
+    indice = _carregar_indice(
+        conn, zf, nome_indice, _FRE_ENTREGAS, (), conteudo, prov, resumo, com_link=True
     )
     return _so_ultima(conteudo, indice)
 
@@ -500,7 +559,7 @@ def carregar(
     coleta: str,
     reler: bool = False,
 ) -> Resumo:
-    """Carrega o ZIP oficial no banco (migrações 004, 005 e 010 aplicadas), num `SAVEPOINT`.
+    """Carrega o ZIP oficial no banco (migrações 004, 005, 010 e, para o FRE, 014 aplicadas), num `SAVEPOINT`.
 
     `fonte` é a URL de origem e `coleta` o instante do download (ISO 8601), gravados em cada
     linha com o hash do arquivo. Arquivo já carregado devolve `ja_carregado`, sem ler o ZIP;
@@ -541,6 +600,8 @@ def _carregar_arquivo(
             so_ultima = _carregar_cia(conn, zf, tipo, prov, resumo)
         elif tipo == "FCA":
             so_ultima = _carregar_fca(conn, zf, prov, resumo)
+        elif tipo == "FRE":
+            so_ultima = _carregar_fre(conn, zf, prov, resumo)
         else:
             so_ultima = _carregar_fii(conn, zf, prov, resumo)
         resumo.so_ultima_versao = so_ultima
