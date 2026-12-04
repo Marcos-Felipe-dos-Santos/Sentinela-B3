@@ -533,7 +533,8 @@ def _identidade_com_o_pregao(
     GetDetail (não só pela raiz do pregão), o complemento válido e vazio não reprova.
     BUG-4-38 (C2): sobre a coleta válida (`coleta_valida`, conferida aqui de novo porque o
     código CVM foi conferido), o ISIN do ticker antes de D precisa ser da companhia; sem isso,
-    a espécie analisada não tem ISIN próprio demonstrado e a leitura abstém.
+    a espécie analisada não tem ISIN próprio demonstrado e a leitura abstém. BUG-4-42: na
+    coleta válida sem complemento guardado, as espécies exigidas também são conferidas.
     """
     isin = isin_no_pregao(conn, ticker, dia) if ticker else None
     (isins_json,) = conn.execute(
@@ -554,7 +555,21 @@ def _identidade_com_o_pregao(
         (emissor, coleta),
     ).fetchone()
     if complemento is None:
-        return MOTIVO_COMPLEMENTO_NAO_GUARDADO if novo else identidade
+        if novo:
+            return MOTIVO_COMPLEMENTO_NAO_GUARDADO
+        # BUG-4-42: na coleta válida legada (sem complemento guardado, anterior à migração
+        # 011), a espécie analisada e as componentes exigidas da unit também precisam de ISIN
+        # da companhia no GetDetail, como na conferência com complemento.
+        exigidas = (
+            _especies_exigidas(isin, acoes_por_unit) if coleta_valida else None
+        ) or set()
+        faltantes = sorted(exigidas - {proventos_b3.especie_do_isin(i) for i in isins})
+        if faltantes:
+            return (
+                f"{proventos_b3.MOTIVO_IDENTIDADE}: espécie {faltantes[0]} analisada sem "
+                "ISIN da companhia no GetDetail"
+            )
+        return identidade
     registros = [
         json.loads(texto)
         for (texto,) in conn.execute(
