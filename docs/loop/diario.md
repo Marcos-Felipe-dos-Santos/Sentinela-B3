@@ -1176,3 +1176,13 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - O retorno total não lança exceção com esses lotes, porque calcula em `float`. Na D3 o CDAM fica sem prova, e a leitura abstém antes do retorno quando não há linha UNT. Nos dados reais, `quotedPerShares` só vale `1` (16.693 linhas) ou `1000` (2.703) (`outputs/F4-C31/lotes.txt`).
 - **Mutação** (`_unit_confere`; `outputs/F4-C31/mutacao.log`): **67 mortos de 69 = 97,1%**. Os 2 sobreviventes são equivalentes: `lote < 0` (com lote zero, a divisão lança `DivisionByZero`, que a guarda captura) e `sum` sem o `Decimal(0)` inicial.
 - **Gate** (`outputs/F4-C31/gate.txt`): 5613 passed, 1 skipped, 24 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
+
+### F4-C32 — test: register the future-only dividend pair as a strict xfail
+- **Data:** 2026-12-03
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - A regressão do BUG-4-39 sai do rascunho do F4-C24 e entra versionada em `tests/regressao/test_bug_4_39_par_so_futuro.py` (auditoria Codex 6; decisão (c) do Marcos de 03/12/2026 segue vigente).
+  - Os 4 casos do bug ficam xfail estritos: par só no corte, depois do corte ou os dois, pela conferência, e o par só futuro pelos produtores reais (`coletar`, `gravar_proventos`, COTAHIST, `proventos_ate`). Os 3 controles passam: futuro com anterior, só anterior e sem corte.
+  - Estado em `outputs/F4-C32/estado.txt`. O README de regressões registra o BUG-4-39 como aberto, com o F4-C24 em `[!]`. Produção sem mudança.
+- **Gate** (`outputs/F4-C32/gate.txt`): 5616 passed, 1 skipped, **28 xfailed** (24 + os 4 do BUG-4-39); Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
