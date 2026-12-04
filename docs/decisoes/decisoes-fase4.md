@@ -232,3 +232,34 @@ fora do git) sobre o diff `5204a63..504317b`.
   D08, D09 e D10 (um `test:`); listas de arquivos da fila alinhadas à entrega (D04, D09, D10)
   e o registro de que o F4-D10 usou fixture sintética da Taesa em vez do recorte do BBDC (um
   `docs:`). Depois, a fila segue no F4-D11 até o F4-D14, com prazo em 10/12/2026.
+
+## Decisões do Marcos de 03/12/2026 sobre a auditoria Codex 6 do bloco 1
+
+Respostas à auditoria Codex 6 (`outputs/auditorias/auditoria-fase-4-codex-6-relatorio.md`, fora
+do git) sobre o diff `504317b..6c6cc4a`. As correções entram antes do F4-C25, cada uma como
+`fix:` com D27 (regressão xfail estrita no nome indicado pelo relatório), produtor real, mutação
+≥ 80% nas funções tocadas, golden igual e revisão (fila F4-C27 a F4-C32).
+
+- **(1) F4-C18 ratificado.** O código CVM do retorno vem do FCA datado: a entrega da referência
+  mais nova com o ticker até o último pregão do horizonte, conferida com a entrada. O índice
+  oficial montado no corte não é condição do retorno. Os 259 tickers da sonda C3 ausentes do
+  índice no corte comparado vão para as pendências do bloco 2 (identificar a causa de cada
+  ausência). O teste do BUG-4-33 ganha um CODISI novo entre o último pregão e T: o retorno sai
+  calculado com a identidade antiga ou abstém explicitamente sem prova (F4-C27).
+- **(2) BUG-4-40 (C19).** Versão mais nova da mesma referência entregue até T sem linhas
+  guardadas abstém; a composição nunca recua para a versão superada. A v1 só vale se a v2 chegou
+  depois de T. Referência nova que omite o ticker também abstém (F4-C28).
+- **(3) BUG-4-41 (C20).** O mesmo evento gravado pelos dois códigos CVM da raiz, nas duas
+  ordens, mantém o evento da própria componente (abstenção); o controle com declaração só
+  alheia preserva o retorno. A correção é pela chave de deduplicação com o código CVM, com
+  migração do banco só depois de backup verificado (política §3). Se a migração não couber
+  até 10/12, a saída conservadora é abster quando o mesmo evento estiver gravado por outro
+  código da mesma raiz, com a limitação declarada no F4-D16 (F4-C29).
+- **(4) BUG-4-42 (C21).** Unit de coleta legada (anterior à migração 011) com componente sem
+  ISIN próprio abstém, como na coleta com complemento (F4-C30).
+- **(5) BUG-4-43 (C22).** Lote que torna inválida a aritmética da D3 (por exemplo, `1e-100`)
+  abstém explicitamente, sem exceção; o controle de R$ 600 por mil ações continua (F4-C31).
+- **(6)** O aceite do F4-D02 nomeia os quatro casos de carga do COTAHIST.
+- **Sem mudança na decisão (c).** O F4-C24 continua `[!]`. Como a decisão segue vigente e o
+  defeito está aberto, a regressão do BUG-4-39 é versionada como xfail estrita (F4-C32,
+  `test:`), sem correção.

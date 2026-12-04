@@ -1101,3 +1101,14 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - (c) aplicar a regra só à análise de hoje e ao Bazin, não ao retorno;
   - (d) outra.
 - **Resíduos:** evidências em `outputs/F4-C24/`.
+
+### Registro — decisões do Marcos de 03/12/2026 sobre a auditoria Codex 6
+
+- **Data:** 2026-12-03
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** registro (`docs:`), sem item da fila.
+- **O que foi feito:**
+  - Decisões (1) a (6) da auditoria Codex 6 em `docs/decisoes/decisoes-fase4.md`: F4-C18 ratificado (código CVM pelo FCA datado), BUG-4-40 a BUG-4-43 e os quatro casos de carga do F4-D02.
+  - Fila: F4-C27 (reforço do teste do BUG-4-33), F4-C28 a F4-C31 (BUG-4-40 a BUG-4-43) e F4-C32 (BUG-4-39 versionado como xfail estrita, com o F4-C24 em `[!]`), antes do F4-C25; nota de ratificação no F4-C18; aceite do F4-D02 com os casos (i) a (iv).
+  - Pendências: os 259 tickers ausentes do índice no corte comparado vão para o bloco 2; as notas de revisão do F4-C18 a F4-C22 recebem o destino.
+- **Ordem a seguir:** F4-C27 a F4-C32, F4-C25, F4-C26, F4-D11, F4-D17, F4-D12, F4-D13 e F4-D14; prazo em 10/12/2026.
