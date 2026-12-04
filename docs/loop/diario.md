@@ -1330,3 +1330,11 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Suíte: 5670 passed, 1 skipped, 28 xfailed, com o golden igual (`tests/test_equivalencia_motores.py` na suíte e o gate). A contagem do F4-C36 (5669) já incluía os dois casos do F4-C37 passando, sem marca xfail; por isso os xfailed ficam em 28.
 - **Mutação:** o mutmut não instrumenta `scripts/` (está em `also_copy`). Fiz mutação manual (`outputs/F4-C37/mutacao-manual.txt`): sem a checagem de ambiguidade, os dois casos da regressão falham; com `max` trocado por `min` na referência, o teste da referência mais nova falha.
 - **Decisões que ficaram para o Marcos:** nenhuma.
+
+### F4-C39 — test: prove that two declarations of one event yield one factor
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:** decisão (6) do Marcos de 04/12/2026 (auditoria Codex 7, ressalva do F4-C29). Teste integrado (`tests/test_fator_declaracoes_por_codigo_cvm.py`) pelos produtores reais: a mesma bonificação de 10% é gravada pelos dois códigos CVM da raiz TAEE, nas duas ordens. O `relacao_ate` devolve duas linhas, uma por declaração (migração 013). O `fatores_da_relacao` dá um único fator, 1,1 e não 1,21, com um só evento na evidência do par 2025→2026. Os documentos da DFP são sintéticos (100 ações até 2025 e 110 em 2026).
+- **Testes:** 2 passed; suíte com 5672 passed, 1 skipped, 28 xfailed; golden igual.
+- **Decisões que ficaram para o Marcos:** nenhuma. A deduplicação no consumidor de fatores fica provada; a normalização `020250`/`20250` na gravação segue nas pendências do bloco 2.
