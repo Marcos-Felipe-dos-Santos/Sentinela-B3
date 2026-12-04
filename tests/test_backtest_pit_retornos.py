@@ -223,6 +223,7 @@ def test_fontes_de_proventos_e_eventos_sao_lidas_ate_t_inclusive(monkeypatch):
         "ticker": "ABEV3",
         "cd_cvm": CODIGO_CVM,
         "acoes_por_unit": None,
+        "cnpj": "cnpj",  # F4-D11 (decisão 54): o CNPJ do ativo para a raiz ligada
     }
     assert args_e[1:] == ("ABEV", DEPOIS)
 

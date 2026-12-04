@@ -175,6 +175,7 @@ def test_bloco_passa_ticker_codigo_e_composicao_e_monta_os_pregoes(
         "ticker": "TAEE11",
         "cd_cvm": CD_CVM,
         "acoes_por_unit": {"ON": 1, "PN": 2},
+        "cnpj": None,  # F4-D11 (decisão 54): o CNPJ do índice, ausente neste cenário
     }
     # os pregões da data ex até o último fechamento encerrado antes de D
     assert pregoes.call_args.args == (conn, [{"r": 1}], date(2026, 10, 30))

@@ -1237,3 +1237,26 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - **F4-D10** (`504317b`): a regra mudou em `proventos_b3.conferir_emissor`, não no provedor. A lista troca `b3_proventos.py` por `sentinela/data/proventos_b3.py` e inclui `test_bug_4_30_complemento_com_data_futura.py` e `test_bug_3_61_identidade_ate_o_corte.py`.
   - O aceite do F4-D10 registra que a regressão usou uma fixture sintética da Taesa no formato do JCP mensal, e não o recorte do BBDC.
   - Listas conferidas com `git show --stat` de cada commit.
+
+### F4-D11 — feat: link renamed tickers to stored dividend collections by CVM code
+- **Data:** 2026-12-03
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - Decisão 54 (L6-A). Novo `b3_proventos._emissor_da_coleta`: quando a raiz do ticker não tem coleta, e o código CVM e o CNPJ do ativo foram informados, vale a outra raiz com coleta do mesmo código. A ligação exige uma única raiz com esse código, e as entregas do FCA anteriores a D com esse código precisam ser todas do CNPJ do ativo. Sem isso, nada é ligado, e não há coleta nova.
+  - `proventos_ate`, `relacao_ate` e `eventos_ate` recebem `cnpj` (e o `eventos_ate`, também `cd_cvm`) e leem a raiz ligada. Na releitura da identidade (`_identidade_com_o_pregao`, `raiz_ligada`), o ISIN do pregão com a raiz antiga (`BRCCROACNOR2`) é aceito como do mesmo emissor que o do GetDetail com a raiz nova (`BRMOTVACNOR7`).
+  - O retorno (`BacktestPIT._retornos`) passa o CNPJ do ativo à leitura dos proventos e dos eventos. O Bazin histórico (`MotorHistorico._buscar_proventos_b3`) passa o CNPJ do índice em D. `sentinela/data/proventos_b3.py` não precisou mudar.
+  - Testes (`tests/test_raiz_ligada_por_codigo_cvm.py`, pelos produtores reais), com a CCRO3 e a coleta gravada sob MOTV (código 18821):
+    - a leitura liga e devolve o provento;
+    - código diferente, CNPJ diferente, sem CNPJ e sem código abstêm como "sem coleta";
+    - o código do FCA em dois CNPJs, o FCA entregue em D e duas raízes com o mesmo código também abstêm;
+    - com coleta sob a raiz do ticker, ela vale;
+    - a relação, o complemento e os eventos vêm da raiz ligada;
+    - o e2e é o bloco Bazin do motor histórico;
+    - o código `018820` é normalizado só nos zeros à esquerda.
+  - A raiz do ticker com coleta de outro código (raiz reciclada) não liga: abstém pelo código divergente (caso da revisão). A série ajustada (`serie_ajustada.serie_do_banco`) não recebe a ligação (pendência).
+  - Três asserções de contrato da chamada ganharam o `cnpj`, sem outra mudança: `tests/test_backtest_pit_retornos.py`, `tests/test_historico_unidades.py` e o teste do BUG-4-36.
+- **Medição** (`outputs/F4-D11/medir.py`, `medicao.txt`, banco só para leitura): das observações da sonda C3 abstidas por "sem coleta", a raiz ligada alcança **295, 285 e 275 retornos** (12, 24 e 36 meses) e **51, 50 e 49 Bazin**, exatamente o ganho esperado do levantamento. A conta é da ligação; o valor final ainda passa pela identidade e pelas outras regras (a sonda final, F4-D15, mede).
+- **Mutação** (`outputs/F4-D11/mutacao.log` e `mutacao-2.log`): **394 mortos de 444 = 88,7%** no conjunto. Por função: `_emissor_da_coleta` 38/49 (os 11 sobreviventes são equivalentes: 6 de caixa do SQL, `lstrip("XX0XX")` e `"XXXX"` sobre código numérico, e `and not cnpj`, que sem código também não liga), `_identidade_com_o_pregao` 102/116, `eventos_ate` 116/125 e `relacao_ate` 138/154.
+- **Gate** (`outputs/F4-D11/gate.txt`): 5653 passed, 1 skipped, 28 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual. O aviso de arquivos fora da linha foi resolvido nomeando os testes na linha do item.
+- **Limitação, para o F4-D16:** com a raiz ligada, o retorno ignora os eventos em ações declarados no ISIN da raiz nova, porque o ticker tem o ISIN antigo e os eventos de outro ISIN são pulados. Na janela, a ação negocia com a raiz antiga.

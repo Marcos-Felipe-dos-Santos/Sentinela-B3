@@ -281,6 +281,7 @@ def test_proventos_pelo_leitor_historico(conn, tmp_path, monkeypatch):
         "ticker": "AMER3",
         "cd_cvm": "22357",
         "acoes_por_unit": None,
+        "cnpj": None,  # F4-D11 (decisão 54): o CNPJ do índice, ausente neste cenário
     }
     assert dados["proventos_b3"] == {"abstencao": sem_coleta}
     lido.return_value = {"registros": [], "total": 0, "coleta": "c"}

@@ -603,6 +603,7 @@ class BacktestPIT:
                 ticker=ticker,  # decisão 43: o ISIN do ticker no pregão na identidade
                 cd_cvm=codigo_cvm,
                 acoes_por_unit=composicao,
+                cnpj=cnpj,  # decisão 54: coleta sob a raiz nova pelo código CVM e pelo CNPJ
             )
         )
         proventos = []
@@ -687,7 +688,11 @@ class BacktestPIT:
             retorno = _abstencao(motivo)
         else:
             eventos_lidos = b3_proventos.eventos_ate(
-                self.conn, emissor, date.fromordinal(fim.toordinal() + 1)
+                self.conn,
+                emissor,
+                date.fromordinal(fim.toordinal() + 1),
+                cd_cvm=codigo_cvm,
+                cnpj=cnpj,  # decisão 54: os eventos da mesma raiz ligada da relação
             )
             eventos, motivo_evento = [], None
 

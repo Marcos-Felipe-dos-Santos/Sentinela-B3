@@ -298,6 +298,8 @@ class MotorHistorico(MarketEngine):
             cd_cvm=dados.get("cd_cvm"),
             # BUG-4-36: a composição do índice em D, para a prova do CDAM pela D3
             acoes_por_unit=dados.get("acoes_por_unit"),
+            # decisão 54: coleta sob a raiz nova pelo código CVM e pelo CNPJ do índice
+            cnpj=dados.get("cnpj"),
         )
         if "abstencao" in relacao:
             dados["proventos_b3"] = {"abstencao": relacao["abstencao"]}

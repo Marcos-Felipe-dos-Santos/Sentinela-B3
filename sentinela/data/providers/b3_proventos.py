@@ -313,7 +313,14 @@ def _data_ex(conn, data_com: str, dia: date) -> str | None:
     return posterior
 
 
-def eventos_ate(conn, emissor: str, dia: date) -> dict:
+def eventos_ate(
+    conn,
+    emissor: str,
+    dia: date,
+    *,
+    cd_cvm: int | str | None = None,
+    cnpj: str | None = None,
+) -> dict:
     """Eventos em ações do emissor conhecidos antes do dia local de D (F3-4b, DD-48).
 
     Vale o evento aprovado antes do dia de D. Vão para `sem_prova`, com o motivo, os de
@@ -329,6 +336,9 @@ def eventos_ate(conn, emissor: str, dia: date) -> dict:
     """
     if isinstance(dia, datetime) or not isinstance(dia, date):
         raise TypeError("eventos_ate recebe o dia local de D (date), não um instante")
+    # decisão 54 (F4-D11): sem coleta sob a raiz do ticker, os eventos da raiz nova ligada pelo
+    # código CVM e pelo CNPJ (`_emissor_da_coleta`)
+    emissor = _emissor_da_coleta(conn, emissor, dia, cd_cvm, cnpj)
     por_evento: dict[tuple, list[dict]] = {}
     sem_prova = []
     for (
@@ -517,6 +527,7 @@ def _identidade_com_o_pregao(
     acoes_por_unit: object = None,
     codigo_conferido: bool = False,
     coleta_valida: bool = False,
+    raiz_ligada: bool = False,
 ) -> str | None:
     """Decisão 43 (DD-74): a decisão 33 inteira de novo, com o ISIN do ticker no pregão.
 
@@ -542,8 +553,12 @@ def _identidade_com_o_pregao(
         (emissor, coleta),
     ).fetchone()
     isins = tuple(json.loads(isins_json))
+    # decisão 54 (`raiz_ligada`): a coleta é da raiz nova ligada pelo código CVM e pelo CNPJ;
+    # o ISIN do pregão com a raiz antiga é do mesmo emissor
     novo = not (
-        isin is None or isin in isins or isin[2:6] not in {i[2:6] for i in isins}
+        isin is None
+        or isin in isins
+        or (isin[2:6] not in {i[2:6] for i in isins} and not raiz_ligada)
     )
     if coleta_valida and not (isin is not None and (novo or isin in isins)):
         return (
@@ -606,6 +621,45 @@ def _especies_exigidas(isin: str | None, acoes_por_unit: object) -> set[str] | N
     return {especie, *componentes}
 
 
+def _emissor_da_coleta(
+    conn, emissor: str, dia: date, cd_cvm: int | str | None, cnpj: str | None
+) -> str:
+    """Decisão 54 (L6-A, F4-D11): a raiz cujas coletas valem para o ativo.
+
+    Com coleta gravada sob a raiz do ticker, é ela. Sem nenhuma, e com o código CVM e o CNPJ
+    do ativo informados, vale a outra raiz com coleta do mesmo código (ticker que mudou de raiz
+    sem trocar de companhia), só se for uma única raiz e se as entregas do FCA anteriores a D
+    com esse código forem todas do CNPJ do ativo. Sem isso, nada é ligado (fica a raiz do
+    ticker, sem coleta). Sem coleta nova.
+    """
+    if cd_cvm is None or not cnpj:
+        return emissor
+    if conn.execute(
+        "SELECT 1 FROM proventos_coletas WHERE emissor = ? LIMIT 1", (emissor,)
+    ).fetchone():
+        return emissor
+    codigo = str(cd_cvm).strip().lstrip("0")
+    outras = {
+        raiz
+        for raiz, cd in conn.execute(
+            "SELECT DISTINCT emissor, cd_cvm FROM proventos_coletas WHERE emissor != ?",
+            (emissor,),
+        )
+        if str(cd).strip().lstrip("0") == codigo
+    }
+    cnpjs = {
+        cnpj_fca
+        for cnpj_fca, cd in conn.execute(
+            "SELECT DISTINCT cnpj, cd_cvm FROM fca_entregas WHERE dt_receb < ?",
+            (dia.isoformat(),),
+        )
+        if str(cd or "").strip().lstrip("0") == codigo
+    }
+    if len(outras) == 1 and cnpjs == {cnpj}:
+        return next(iter(outras))
+    return emissor
+
+
 def proventos_ate(
     conn,
     emissor: str,
@@ -615,6 +669,7 @@ def proventos_ate(
     ticker: str | None = None,
     cd_cvm: int | str | None = None,
     acoes_por_unit: object = None,
+    cnpj: str | None = None,
 ) -> dict:
     """Proventos em dinheiro conhecidos antes do dia local de D, com a data ex demonstrada.
 
@@ -635,9 +690,15 @@ def proventos_ate(
     `cd_cvm` (F4-D04; ficha F4-D01b, "Fontes, identidade e corte"): o código CVM do ativo no
     índice oficial na data; a coleta escolhida feita por outro código abstém. `acoes_por_unit`:
     a composição documentada da unit para a conferência pela soma das componentes (D3).
+
+    `cnpj` (decisão 54, F4-D11): sem coleta sob a raiz do ticker, a coleta gravada sob outra
+    raiz com o mesmo código CVM e CNPJ (`_emissor_da_coleta`); nela, o ISIN do pregão com a
+    raiz antiga é aceito como do mesmo emissor que o do GetDetail com a raiz nova.
     """
     if isinstance(dia, datetime) or not isinstance(dia, date):
         raise TypeError("proventos_ate recebe o dia local de D (date), não um instante")
+    raiz_do_ticker = emissor
+    emissor = _emissor_da_coleta(conn, emissor, dia, cd_cvm, cnpj)
     texto = dia.isoformat()
     anteriores = [
         linha
@@ -685,6 +746,7 @@ def proventos_ate(
             acoes_por_unit,
             codigo_conferido=cd_cvm is not None,
             coleta_valida=coleta_valida,
+            raiz_ligada=emissor != raiz_do_ticker,
         )
     if identidade is not None:
         return {"abstencao": f"{MOTIVO_PROVENTO_IDENTIDADE}: {identidade}"}
@@ -774,6 +836,7 @@ def relacao_ate(
     ticker: str | None = None,
     cd_cvm: int | str | None = None,
     acoes_por_unit: object = None,
+    cnpj: str | None = None,
 ) -> dict:
     """A relação da B3 como a cascata a entrega ao Bazin, pela coleta do `proventos_ate`.
 
@@ -787,7 +850,8 @@ def relacao_ate(
     aprovados em D ou depois (BUG-3-52); o de aprovação ilegível fica (a série o pesa
     pela data com). `isins_emissor` são os de `isins_do_emissor`, que o fator da base exige
     de cada evento usado (BUG-3-60). `acoes_por_unit` (BUG-4-36): a composição documentada
-    da unit, para a prova do provento CDAM pela soma das componentes (D3).
+    da unit, para a prova do provento CDAM pela soma das componentes (D3). `cnpj` (decisão 54,
+    F4-D11): a raiz nova ligada pelo código CVM e pelo CNPJ, como no `proventos_ate`.
     """
     lidos = proventos_ate(
         conn,
@@ -797,9 +861,11 @@ def relacao_ate(
         ticker=ticker,
         cd_cvm=cd_cvm,
         acoes_por_unit=acoes_por_unit,
+        cnpj=cnpj,
     )
     if "abstencao" in lidos:
         return {"abstencao": lidos["abstencao"]}
+    emissor = _emissor_da_coleta(conn, emissor, dia, cd_cvm, cnpj)
     coleta = lidos["coleta"]
     complemento = conn.execute(
         "SELECT dinheiro_json FROM proventos_complemento WHERE emissor = ? AND coleta = ?",
