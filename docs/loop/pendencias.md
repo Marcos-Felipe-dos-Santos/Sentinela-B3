@@ -363,3 +363,4 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - Um ZIP do FRE sem a seção `informacao_financeira` carrega só o índice, sem recusa. Os de 2011 a 2021 no banco real têm a seção. O F4-D12c confere a seção por ano antes de ler a conta `f`.
   - O backfill pede o FRE desde 2010 (`ANO_INICIAL`), mas a carga real usou 2011 a 2021. A etapa `FRE:2010` deve ser conferida no próximo backfill.
   - A etapa do backfill só tem teste de presença; o caminho de carga é coberto pelos testes diretos de `carga_cvm`.
+- 2026-12-04 · revisão do F4-C44 → limpeza · claude-code · desde o BUG-4-52, `test_provedor_zip_sem_composicao_devolve_vazio` (`tests/test_market_engine_acoes_cvm.py`) só passa porque a DRE do ZIP é inválida, e o nome contradiz a regra nova; renomear num item de limpeza. Um CSV de composição ilegível também passa a sair como "sem Composição do Capital", com a mesma abstenção de ações e VPA.

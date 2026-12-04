@@ -1523,3 +1523,20 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - os 34 sobreviventes restantes estão em funções anteriores ao item.
 - **Resíduos:** `outputs/F4-D12b/` e `outputs/f4-d12b-backup/`, fora do git.
 - **Decisões que ficaram para o Marcos:** nenhuma nova.
+
+### F4-C44 — LPA divulgado mantido sem Composição do Capital (BUG-4-52)
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - Achado no F4-D12c pelo produtor real. A DFP aberta de 2019 da fixture `tests/fixtures/pit_cvm` foi carregada no banco e lida pelo `CVMProviderEm`. O exercício saía com `lpa_basico_por_classe` vazio, embora a DRE da versão 2 traga 3.99.01.01 ON = −0,6794.
+  - A causa: `_dados_por_acao` lia a DRE e a Composição do Capital no mesmo `try`, e a falta do CSV da composição descartava também as linhas 3.99.
+  - O banco real, lido só para leitura, tem composição só desde 2020 (DFP 2020 a 2026, ITR 2020 a 2026). Logo, todo exercício de 2010 a 2019 do backtest perdia o LPA divulgado. Sem a correção, a ligação do FRE (F4-D12c) abstinha sempre por falta de LPA.
+  - D27: `tests/regressao/test_bug_4_52_lpa_perdido_sem_composicao.py` com xfail estrito, 2 xfailed. Sem a marca, falhava com `KeyError: 'CD_CONTA'` e LPA `{}` (`outputs/F4-C44/vermelho.txt`).
+  - A correção põe só a leitura da composição num `try` próprio. A falta dela vira quadro vazio, e o motivo segue `MOTIVO_SEM_COMPOSICAO`. A DRE ilegível continua devolvendo os dois vazios, como fixa `test_dre_sem_as_colunas_esperadas_devolve_vazio`, sem mudança de teste existente.
+  - Trabalho do F4-D12c parado num patch em `outputs/F4-D12c/ligacao.patch`, reaplicável, para este item entrar antes.
+- **Testes:** regressão com 2 passed: o ZIP oficial e o `[e2e]` pelo banco e `CVMProviderEm`. Suíte: 5805 → 5807 passed, 1 skipped, 25 xfailed; golden igual.
+- **Efeito visível:** no backtest, uma janela com exercício de 2010 a 2019 parava antes por falta de LPA. Agora para em `fatores_da_base` com "ações do exercício X: sem Composição do Capital no documento do lucro", até a ligação do FRE (F4-D12c). Nenhum valor novo aparece sem base acionária.
+- **Mutação** (`outputs/F4-C44/mutar.py`): `_dados_por_acao` com 54 de 57 (94,7%). As três sobreviventes estão em linhas anteriores ao item: a chave do cache e o `drop` do `reset_index`.
+- **Resíduos:** `outputs/F4-C44/` e `outputs/F4-D12c/ligacao.patch`, fora do git.
+- **Decisões que ficaram para o Marcos:** nenhuma.

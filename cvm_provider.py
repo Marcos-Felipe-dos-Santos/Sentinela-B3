@@ -477,7 +477,6 @@ class CVMProvider:
                 return _cache_por_acao[chave]
         try:
             dre = self._read_raw(zip_path, "DRE_con")
-            cc = self._read_raw(zip_path, "composicao_capital")
             if "ORDEM_EXERC" in dre.columns:
                 dre = dre[dre["ORDEM_EXERC"] == "ÚLTIMO"]
             linhas_399 = dre[dre["CD_CONTA"].astype(str).str.startswith("3.99")][
@@ -485,6 +484,12 @@ class CVMProvider:
             ].reset_index(drop=True)
         except (OSError, KeyError, ValueError, zipfile.BadZipFile):
             return vazio
+        # BUG-4-52: a DFP sem Composição do Capital (as abertas de 2010 a 2019) mantém o LPA
+        # divulgado da DRE; a falta só abstém as ações e o VPA, com o motivo próprio.
+        try:
+            cc = self._read_raw(zip_path, "composicao_capital")
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            cc = pd.DataFrame()
         with _cache_trava:
             _cache_por_acao[chave] = (linhas_399, cc)
             while len(_cache_por_acao) > _CACHE_POR_ACAO_MAX:
