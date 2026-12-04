@@ -1317,3 +1317,16 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Suíte: 5669 passed, 1 skipped, 28 xfailed (inclui os 2 do F4-C37, fora deste commit). Golden igual (`tests/test_equivalencia_motores.py` na suíte; gate abaixo).
 - **Mutação** (`outputs/F4-C36/mutacao.log`; refeita na revisão, `mutacao-r2.log`): `_retornos` 623/646 = 96,4% na primeira versão e 635/660 = 96,2% depois da revisão. Nas linhas novas sobram dois mutantes. O padrão `"XXXX"` é equivalente. O `len(outro) == 12 or True` não é: `especie_do_isin` não confere o tamanho, e um ISIN malformado da mesma espécie seria pulado pelo código e abstido pelo mutante (pendência do bloco 2).
 - **Decisões que ficaram para o Marcos:** nenhuma. O ganho do F4-D11 no retorno cai onde houver evento sob o ISIN novo; a medição é do F4-D15.
+
+### F4-C37 — fix: refuse a ticker with more than one CNPJ in the FCA reference
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:** BUG-4-47, decisão (3) do Marcos de 04/12/2026 (auditoria Codex 7, bloqueio do F4-D17). `scripts/coletar_proventos_b3.vinculo_pelo_fca` junta todos os CNPJs que trazem o ticker em cada referência do FCA. Com mais de um na referência mais nova, devolve `None`. A coleta registra "sem vínculo único no FCA" para o ticker, sem chamar a B3 e sem gravar.
+- **Testes:**
+  - Regressão BUG-4-47 (`tests/regressao/test_bug_4_47_ticker_ambiguo_no_fca.py`), com o banco das migrações e a carga real do FCA. Dois CNPJs trazem a ENBR3 na referência 2022, com os códigos 123 e 456, nas duas ordens de gravação. Antes, o vínculo saía 123 ou 456 conforme a ordem (`outputs/F4-C37/vermelho.txt`, 2 xfail). Agora sai `None`, o resultado é o erro por ticker, nenhuma chamada à B3 é feita e as cinco tabelas de coleta e eventos ficam vazias.
+  - Os 7 testes do F4-D17 seguem verdes.
+  - Revisão 1: entrou o caso da ambiguidade só numa referência antiga (dois CNPJs em 2021 e um em 2022), que vincula pela 2022, porque só a referência mais nova conta.
+  - Suíte: 5670 passed, 1 skipped, 28 xfailed, com o golden igual (`tests/test_equivalencia_motores.py` na suíte e o gate). A contagem do F4-C36 (5669) já incluía os dois casos do F4-C37 passando, sem marca xfail; por isso os xfailed ficam em 28.
+- **Mutação:** o mutmut não instrumenta `scripts/` (está em `also_copy`). Fiz mutação manual (`outputs/F4-C37/mutacao-manual.txt`): sem a checagem de ambiguidade, os dois casos da regressão falham; com `max` trocado por `min` na referência, o teste da referência mais nova falha.
+- **Decisões que ficaram para o Marcos:** nenhuma.

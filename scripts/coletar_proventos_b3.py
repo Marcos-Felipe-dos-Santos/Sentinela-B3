@@ -41,16 +41,24 @@ TICKERS = ("AESB3", "CESP6", "ENBR3", "JBSS3", "OIBR3")
 
 
 def vinculo_pelo_fca(conn, ticker: str) -> dict | None:
-    """CNPJ, referência e código CVM da entrega do FCA mais nova que traz o ticker."""
-    melhor = None
+    """CNPJ, referência e código CVM da entrega do FCA mais nova que traz o ticker.
+
+    Com mais de um CNPJ trazendo o ticker na referência mais nova, não há vínculo único e nada
+    é coletado, qualquer que seja a ordem de leitura (BUG-4-47).
+    """
+    por_referencia: dict[str, set[str]] = {}
     for cnpj, referencia, texto in conn.execute(
         "SELECT cnpj, dt_refer, linha_json FROM fca_linhas WHERE parte = 'valor_mobiliario'"
     ):
         codigo = (json.loads(texto).get("Codigo_Negociacao") or "").strip().upper()
-        if codigo == ticker and (melhor is None or referencia > melhor[1]):
-            melhor = (cnpj, referencia)
-    if melhor is None:
+        if codigo == ticker:
+            por_referencia.setdefault(referencia, set()).add(cnpj)
+    if not por_referencia:
         return None
+    referencia = max(por_referencia)
+    if len(por_referencia[referencia]) != 1:
+        return None
+    melhor = (next(iter(por_referencia[referencia])), referencia)
     codigos = {
         str(cd or "").strip().lstrip("0")
         for (cd,) in conn.execute(
