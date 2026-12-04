@@ -8,6 +8,8 @@ regressão. Pelos produtores reais, com o auxiliar do C5.
 
 from test_b3_identidade_emissor import IDENTIDADE
 from test_identidade_c5_preferenciais_historicas import (
+    ANTES,
+    _gravar_alheia,
     _ler,
     conn,  # noqa: F401
 )
@@ -35,3 +37,13 @@ def test_pn_sem_isin_da_companhia_continua_abstendo(conn, tmp_path):  # noqa: F8
         "abstencao": f"{b3_proventos.MOTIVO_PROVENTO_IDENTIDADE}: {IDENTIDADE}: espécie "
         "PN da relação sem ISIN da companhia no GetDetail"
     }
+
+
+def test_raiz_reciclada_coletada_antes_nao_muda_a_pn(conn, tmp_path):  # noqa: F811
+    """F4-C25: outro código CVM com a raiz TAEE e o nome TAESA, coletado antes."""
+    _gravar_alheia(conn, ANTES)
+    _, lidos = _ler(conn, tmp_path, (PN,), "PN", PN, ["ON"])
+    assert "abstencao" not in lidos, lidos
+    assert [(p["especie"], p["valor_bruto"]) for p in lidos["proventos"]] == [
+        ("PN", "0,50")
+    ]

@@ -1197,3 +1197,14 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Com a guarda, os 13 testes do diário do F4-C29 falharam. A correção foi `monkeypatch.chdir(tmp_path)` antes de criar o `MarketEngine`, na fixture `motor` do BUG-4-10 (que `test_proveniencia_dois_instantes.py` reaproveita, por isso esse arquivo não mudou) e no teste do BUG-3-58. Nenhuma asserção mudou.
   - Produção sem mudança, sem mutação a medir (só testes). O `sentinela_store.db` não foi tocado pelo gate: a data de modificação continua 2026-12-03 22:28:32 (a da migração 013).
 - **Gate** (`outputs/F4-C33/gate.txt`, antes dos dois casos da revisão): 5626 passed, 1 skipped, 28 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
+
+### F4-C25 — test: add recycled-root controls to the analysed-species and supplement cases
+- **Data:** 2026-12-03
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - Ressalva da auditoria Codex 5, decidida pelo Marcos em 03/12/2026. Os cenários do F4-D07, D08, D09 e D10 ganham um segundo emissor com a mesma raiz TAEE, o mesmo nome de pregão (TAESA) e um ISIN legível da mesma raiz com outro corpo (`BRTAEEBCNOR7`), mas com outro código CVM (99999) e outro valor (R$ 9,99). Ele é gravado pelos produtores reais (`_gravar_alheia` em `tests/test_identidade_c5_preferenciais_historicas.py`, reaproveitado nos outros três arquivos).
+  - Com a coleta alheia anterior à do ativo, a identidade e os valores não mudam: PNB R$ 0,50 (C5), PN R$ 0,50 (C6), ON com complemento vazio aceito (C1, BUG-4-29) e JCP de 02/03/2026 com o futuro fora da comparação (C7, BUG-4-30).
+  - **BUG-4-45, achado na revisão:** com a coleta alheia posterior à do ativo, `proventos_ate` toma a coleta mais recente da raiz e abstém por código CVM divergente. A coleta válida do ativo é ignorada, e o alheio muda o resultado, contra a ficha F4-D01b (C8). Fica como regressão xfail estrita nos quatro cenários (`tests/regressao/test_bug_4_45_coleta_alheia_mais_recente.py`, vermelho em `outputs/F4-C25/vermelho-bug-4-45.txt`). A correção vai para o F4-C34, na fila antes do F4-C26. A primeira versão do item fixava a abstenção como comportamento correto. A revisão recusou, com razão, e a versão foi refeita.
+  - Produção sem mudança. Só testes, sem mutação a medir.
+- **Gate** (`outputs/F4-C25/gate.txt`, versão final): 5632 passed, 1 skipped, 32 xfailed (28 + os 4 do BUG-4-45); Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.

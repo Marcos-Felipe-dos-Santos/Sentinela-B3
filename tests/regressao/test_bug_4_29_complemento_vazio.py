@@ -13,6 +13,8 @@ Pelos produtores reais: `coletar`, `gravar_proventos`, COTAHIST e `proventos_ate
 
 from test_b3_identidade_emissor import IDENTIDADE
 from test_identidade_c5_preferenciais_historicas import (
+    ANTES,
+    _gravar_alheia,
     _ler,
     conn,  # noqa: F401
 )
@@ -64,3 +66,14 @@ def test_complemento_nao_vazio_segue_a_dd_90(conn, tmp_path):  # noqa: F811
     ]
     _, lidos = _ler(conn, tmp_path, (ON,), "ON", ON, [], complemento=outro)
     assert lidos["abstencao"].endswith("ausente da relação")
+
+
+def test_raiz_reciclada_coletada_antes_nao_muda_o_complemento_vazio(conn, tmp_path):  # noqa: F811
+    """F4-C25: outro código CVM com a raiz TAEE e o nome TAESA, com complemento não vazio e
+    coletado antes; vale a coleta do ativo, com o complemento vazio aceito."""
+    _gravar_alheia(conn, ANTES)
+    _, lidos = _ler(conn, tmp_path, (ON,), "ON", ON, [], complemento=[])
+    assert "abstencao" not in lidos, lidos
+    assert [(p["especie"], p["valor_bruto"]) for p in lidos["proventos"]] == [
+        ("ON", "0,50")
+    ]

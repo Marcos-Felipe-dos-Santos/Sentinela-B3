@@ -24,6 +24,7 @@ from regressao.test_bug_4_27_unit_cdam_identidade_e_retorno import (
 )
 from test_b3_identidade_emissor import IDENTIDADE
 from test_cotahist import _linha
+from test_identidade_c5_preferenciais_historicas import ANTES, _gravar_alheia
 
 from sentinela.data.providers import b3_cotahist, b3_proventos
 
@@ -128,3 +129,14 @@ def test_aprovacao_ilegivel_so_segue_comparada_antes_do_corte(
         assert "abstencao" not in lidos, lidos
     else:
         assert lidos["abstencao"].endswith(f"{JCP} {data_com} ausente da relação")
+
+
+def test_raiz_reciclada_coletada_antes_nao_muda_o_corte(conn, tmp_path):  # noqa: F811
+    """F4-C25: outro código CVM com a raiz TAEE e o nome TAESA, coletado antes; o JCP futuro do
+    ativo continua fora da comparação e a coleta dele é a usada."""
+    _gravar_alheia(conn, ANTES)
+    _, lidos = _ler(conn, tmp_path, [_jcp("03/11/2026", "15/06/2026")])
+    assert "abstencao" not in lidos, lidos
+    assert [(p["data_com"], p["valor_bruto"]) for p in lidos["proventos"]] == [
+        ("2026-03-02", "0,02")
+    ]
