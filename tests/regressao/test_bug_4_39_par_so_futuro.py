@@ -1,18 +1,17 @@
-"""BUG-4-39 (F4-C24; decisão (c) do Marcos de 03/12/2026; ficha F4-D01b, C7): par só futuro.
+"""BUG-4-39 (F4-C24; decisão do Marcos de 04/12/2026, opção (ii); ficha F4-D01b, C7): par só futuro.
 
 Com o corte da decisão 51, o F4-D10 tirou da comparação o provento do complemento sem par e com
 data com no corte ou depois, mas o pareamento vinha antes dessa guarda: um par com data com
-futura ainda contava como a evidência da DD-90. Uma coleta cujo único par era futuro (JCP mensal
-declarado com data com depois de T) provava a identidade sem nenhum fluxo conhecido até T.
+futura podia contar como a evidência da DD-90 (auditoria Codex 5).
 
-Regra (decisão (c) do Marcos de 03/12/2026): com corte, a DD-90 exige ao menos um par com data
-com antes do corte (até T no retorno); par só futuro não prova identidade e a coleta abstém por
-"nenhum provento do complemento na relação"; com um par anterior, passa. Sem corte (a conferência
-da coleta), vale a regra vigente. Pela conferência e pelos produtores reais (`coletar`,
-`gravar_proventos`, COTAHIST e `proventos_ate`).
-
-Aberto: o F4-C24 está em `[!]` (a regra derruba 903 dos 1110 retornos com valor da sonda C3) à
-espera da decisão do Marcos; até lá, os casos do bug ficam xfail estritos (F4-C32).
+Regra (opção (ii) do Marcos de 04/12/2026, que substitui a decisão (c) de 03/12 e a opção (b)):
+o "conhecido até T" vale para o provento do complemento, não para o par. Com corte, todo
+provento do complemento conhecido até T (data com e aprovação antes do corte) precisa de par na
+relação, senão abstém, como na regra vigente ("ausente da relação"); o anunciado no corte ou
+depois fica fora da prova. Sem nenhum conhecido até T, um par futuro prova, mesmo anunciado
+depois de T. A leitura coincide com a regra vigente, sem código novo; o
+BUG-3-61 e o seu teste protegido ficam intactos. Pela conferência e pelos produtores reais
+(`coletar`, `gravar_proventos`, COTAHIST e `proventos_ate`).
 """
 
 import zipfile
@@ -32,7 +31,6 @@ from test_cotahist import _linha
 from sentinela.data import proventos_b3
 from sentinela.data.providers import b3_cotahist, b3_proventos
 
-NENHUM = f"{IDENTIDADE}: nenhum provento do complemento na relação"
 CORTE = date(2026, 7, 1)
 
 
@@ -60,16 +58,50 @@ NO_CORTE = _par("01/07/2026")
 ANTERIOR = _par("15/06/2026", "01/06/2026", "0,40")
 
 
-@pytest.mark.xfail(
-    strict=True, reason="BUG-4-39 · par só futuro prova a DD-90 · corrige: F4-C24"
-)
-@pytest.mark.parametrize("pares", [[FUTURO], [NO_CORTE], [FUTURO, NO_CORTE]],
-                         ids=["depois-do-corte", "no-corte", "os-dois"])  # fmt: skip
-def test_par_so_com_data_com_no_corte_ou_depois_nao_prova(pares):
+PARES_FUTUROS = pytest.mark.parametrize(
+    "pares", [[FUTURO], [NO_CORTE], [FUTURO, NO_CORTE]],
+    ids=["depois-do-corte", "no-corte", "os-dois"],
+)  # fmt: skip
+# o único par anunciado depois do corte: o caso dos retornos da sonda C3
+ANUNCIADO_DEPOIS = _par("03/11/2026", "15/07/2026")
+# conhecido até T: data com e aprovação antes do corte, sem par na relação
+CONHECIDO_SEM_PAR = _par("20/06/2026", "10/06/2026", "0,30")[1]
+# data com antes do corte, mas anunciado no corte: não conhecido até T
+ANUNCIADO_NO_CORTE = _par("20/06/2026", "01/07/2026", "0,30")[1]
+
+
+@PARES_FUTUROS
+def test_par_so_futuro_prova_quando_nada_e_conhecido_ate_t(pares):
+    """Opção (ii): sem provento do complemento conhecido até T, o par futuro prova."""
     registros, complemento = zip(*pares, strict=True)
     assert (
         proventos_b3.conferir_emissor(registros, complemento, (ON,), corte=CORTE)
-        == NENHUM
+        is None
+    )
+
+
+@PARES_FUTUROS
+def test_par_so_futuro_com_anuncio_no_corte_ainda_prova(pares):
+    """O anúncio no dia do corte não era conhecido até T (BUG-3-61): fica fora da prova."""
+    registros, complemento = zip(*pares, strict=True)
+    assert (
+        proventos_b3.conferir_emissor(
+            registros, (*complemento, ANUNCIADO_NO_CORTE), (ON,), corte=CORTE
+        )
+        is None
+    )
+
+
+@PARES_FUTUROS
+def test_conhecido_ate_t_sem_par_abstem_mesmo_com_par_futuro(pares):
+    """O provento conhecido até T sem par na relação abstém, como na regra vigente."""
+    registros, complemento = zip(*pares, strict=True)
+    motivo = proventos_b3.conferir_emissor(
+        registros, (*complemento, CONHECIDO_SEM_PAR), (ON,), corte=CORTE
+    )
+    assert (
+        motivo
+        == f"{IDENTIDADE}: provento do complemento JRS CAP PROPRIO 20/06/2026 ausente da relação"
     )
 
 
@@ -90,10 +122,8 @@ def test_par_antes_do_corte_ou_sem_corte_prova(pares, corte):
     )
 
 
-@pytest.mark.xfail(
-    strict=True, reason="BUG-4-39 · par só futuro prova a DD-90 · corrige: F4-C24"
-)
-def test_par_so_futuro_abstem_pelo_produtor(conn, tmp_path):  # noqa: F811
+def test_par_so_futuro_prova_pelo_produtor(conn, tmp_path):  # noqa: F811
+    """Opção (ii), pelos produtores reais: o par só futuro, sem nada conhecido até T, prova."""
     registro, evento = FUTURO
     relacao = b3_proventos.coletar(
         CD_CVM,
@@ -113,6 +143,14 @@ def test_par_so_futuro_abstem_pelo_produtor(conn, tmp_path):  # noqa: F811
     lidos = b3_proventos.proventos_ate(
         conn, "TAEE", CORTE, por_publicacao=True, ticker="TAEE3", cd_cvm=CD_CVM
     )
-    assert lidos == {
-        "abstencao": f"{b3_proventos.MOTIVO_PROVENTO_IDENTIDADE}: {NENHUM}"
-    }
+    assert "abstencao" not in lidos, lidos
+    assert lidos.get("proventos") is not None, lidos
+
+
+def test_par_unico_anunciado_depois_do_corte_prova():
+    """Opção (ii): o par não precisa ser conhecido até T; sem nada conhecido até T, ele prova."""
+    registros, complemento = zip(ANUNCIADO_DEPOIS, strict=True)
+    assert (
+        proventos_b3.conferir_emissor(registros, complemento, (ON,), corte=CORTE)
+        is None
+    )

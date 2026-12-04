@@ -1473,3 +1473,22 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - A linha do BUG-4-49 no README da regressão foi atualizada.
 - **Resíduos:** `outputs/F4-C43/`, fora do git.
 - **Decisões que ficaram para o Marcos:** ratificar a DD-105.
+
+### F4-C24 — fechado pela opção (ii)
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - Decisão do Marcos de 04/12/2026 sobre o `[!]`: opção (ii). O "conhecido até T" vale para o provento do complemento que dispara a exigência, não para o próprio par: sem nada conhecido até T, um par futuro prova, mesmo anunciado depois de T. Registrada em `decisoes-fase4.md`.
+  - A regressão `tests/regressao/test_bug_4_39_par_so_futuro.py` foi regravada para essa leitura, sem marca xfail:
+    - o par só futuro prova quando nada do complemento é conhecido até T;
+    - ainda prova com um anúncio no dia do corte, que não era conhecido até T (BUG-3-61);
+    - o provento conhecido até T sem par abstém como "ausente da relação", mesmo com par futuro;
+    - o único par anunciado depois do corte (o caso da sonda C3) prova;
+    - pelos produtores reais, o par só futuro não abstém e devolve os proventos;
+    - os controles de par antes do corte e sem corte continuam.
+  - Sem código novo, e o teste protegido do BUG-3-61 não foi tocado. No README da regressão, o BUG-4-39 fica fechado sem mudança de código.
+- **Revisão 1:** a decisão e o docstring foram reescritos para não sugerir que o par precisa ser conhecido até T; entrou o caso do único par anunciado depois do corte; o commit é `test:`, porque não há código de produção.
+- **Testes:** BUG-4-39 com 14 passed, BUG-3-61 verde. Suíte: 5779 → 5790 passed, 1 skipped, 29 → 25 xfailed (os quatro xfail do BUG-4-39 viraram casos verdes da regra vigente); golden igual.
+- **Mutação:** não se aplica (sem código de produção alterado).
+- **Decisões que ficaram para o Marcos:** nenhuma.

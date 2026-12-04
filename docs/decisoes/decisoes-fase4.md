@@ -321,3 +321,15 @@ revisão e commit:
 - **Regra para auditorias futuras.** Um novo achado da família "evento em raiz reciclada" vira
   limitação declarada no F4-D16 (regra 3 da decisão 49), sem nova rodada de correção.
 - As ressalvas do relatório vão para `pendencias.md`.
+
+## Decisão do Marcos de 04/12/2026 sobre o `[!]` do F4-C24
+
+- **Opção (ii)** ("par conhecido até T", nas palavras do Marcos; a leitura "conhecido até T" da
+  pergunta em `pendencias.md`, que coincide com a regra vigente). O "conhecido até T" vale para
+  o provento do complemento que dispara a exigência, não para o próprio par: com corte, todo
+  provento do complemento conhecido até T (data com e aprovação antes do corte) precisa de par
+  na relação, senão abstém ("ausente da relação"); o anunciado no corte ou depois fica fora da
+  prova. Sem nenhum provento conhecido até T, vale a DD-90 vigente, e um par futuro prova,
+  mesmo anunciado depois de T. Substitui a decisão (c) de 03/12 e a opção (b) da manhã de 04/12.
+- O BUG-3-61 e o seu teste protegido ficam intactos. A regressão do BUG-4-39 é regravada para
+  essa leitura, só com casos verdes, sem código novo; o F4-C24 fecha.
