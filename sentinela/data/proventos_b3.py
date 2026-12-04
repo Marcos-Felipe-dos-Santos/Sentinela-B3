@@ -40,7 +40,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, DecimalException, InvalidOperation
 from zoneinfo import ZoneInfo
 
 FUSO = ZoneInfo("America/Sao_Paulo")
@@ -210,14 +210,15 @@ def _unit_confere(evento: Mapping, lidos: list[tuple], acoes_por_unit: object) -
     linha na relação (sem ela, ou com duas, a distribuição não é identificada); a soma, em
     decimal e sem arredondar parcelas, e o valor CDAM arredondados a quatro casas (empate para
     cima, DD-06) precisam ser iguais. BUG-4-37: cada linha entra pelo valor por ação, o valor
-    dividido pelo lote (`quotedPerShares`) finito e positivo; lote inválido impede a prova.
+    dividido pelo lote (`quotedPerShares`) finito e positivo; lote inválido impede a prova, e
+    também o lote que torna a aritmética decimal inválida (BUG-4-43).
     """
     componentes = _componentes(None, True, acoes_por_unit)
     valor_unit = _decimal(evento.get("rate"))
     if isinstance(componentes, Abstencao) or valor_unit is None:
         return False
     data_com, natureza = ler_data(evento.get("lastDatePrior")), evento.get("label")
-    soma = Decimal(0)
+    parcelas = []
     for classe, quantidade in componentes.items():
         valores = [
             (v, lote)
@@ -231,10 +232,20 @@ def _unit_confere(evento: Mapping, lidos: list[tuple], acoes_por_unit: object) -
         )
         if valor is None or lote is None or lote <= 0:
             return False
-        soma += valor / lote * quantidade
-    return soma.quantize(
-        CASAS_COMPLEMENTO, rounding=ROUND_HALF_UP
-    ) == valor_unit.quantize(CASAS_COMPLEMENTO, rounding=ROUND_HALF_UP)
+        parcelas.append((valor, lote, quantidade))
+    # BUG-4-43: lote finito que leva o valor por ação além da precisão ou do expoente decimal
+    # (por exemplo, `1e-100`) torna a soma ou o arredondamento inválidos; a prova não se faz e
+    # a leitura abstém.
+    try:
+        soma = sum(
+            (valor / lote * quantidade for valor, lote, quantidade in parcelas),
+            Decimal(0),
+        )
+        return soma.quantize(
+            CASAS_COMPLEMENTO, rounding=ROUND_HALF_UP
+        ) == valor_unit.quantize(CASAS_COMPLEMENTO, rounding=ROUND_HALF_UP)
+    except DecimalException:
+        return False
 
 
 def _unit_pareada(evento: Mapping, lidos: list[tuple], acoes_por_unit: object) -> bool:

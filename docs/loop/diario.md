@@ -1165,3 +1165,14 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Casos: unit legada e com complemento sem a PN abstêm; com as componentes provadas passam nos dois tipos de coleta; sem composição vale a regra de base; a legada reprovada mantém o motivo gravado (este caso entrou para matar o mutante `coleta_valida or True`).
 - **Mutação** (`_identidade_com_o_pregao`; `outputs/F4-C30/mutacao.log` e `mutacao-2.log`): **100 mortos de 113 = 88,5%**. Os 13 sobreviventes são equivalentes: caixa do SQL, padrões dos parâmetros que o chamador sempre informa e `ticker or True` (sem ticker, o `isin_no_pregao` não acha código).
 - **Gate** (`outputs/F4-C30/gate.txt`): 5607 passed, 1 skipped, 24 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
+
+### F4-C31 — fix: abstain when the share lot breaks the D3 arithmetic
+- **Data:** 2026-12-03
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - D27 do BUG-4-43 (decisão (5) do Marcos de 03/12/2026, auditoria Codex 6). A regressão `tests/regressao/test_bug_4_43_lote_finito_interrompe_conferencia_d3.py` começou com xfail estrito. Vermelho (`outputs/F4-C31/vermelho.txt`): `decimal.InvalidOperation` na conferência D3 com os lotes `1e-100`, `1E-30` e `0,0000000000000000000000000000001`, e também pela leitura `proventos_ate` (relação só com as componentes, CDAM provado só pela D3). O controle de R$ 600,00 por mil ações passava.
+  - Correção em `proventos_b3._unit_confere`: as parcelas (valor ÷ lote × quantidade) são somadas e arredondadas dentro de uma guarda de `DecimalException`. Lote que leva a aritmética além da precisão ou do expoente decimal impede a prova, e a leitura abstém com "provento do complemento ... ausente da relação". O caso `1E-1000000`, que estoura (`Overflow`) no produto valor ÷ lote × quantidade dentro da soma, e não no arredondamento, entrou junto com a correção.
+  - O retorno total não lança exceção com esses lotes, porque calcula em `float`. Na D3 o CDAM fica sem prova, e a leitura abstém antes do retorno quando não há linha UNT. Nos dados reais, `quotedPerShares` só vale `1` (16.693 linhas) ou `1000` (2.703) (`outputs/F4-C31/lotes.txt`).
+- **Mutação** (`_unit_confere`; `outputs/F4-C31/mutacao.log`): **67 mortos de 69 = 97,1%**. Os 2 sobreviventes são equivalentes: `lote < 0` (com lote zero, a divisão lança `DivisionByZero`, que a guarda captura) e `sum` sem o `Decimal(0)` inicial.
+- **Gate** (`outputs/F4-C31/gate.txt`): 5613 passed, 1 skipped, 24 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
