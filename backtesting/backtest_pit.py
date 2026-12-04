@@ -280,6 +280,7 @@ class BacktestPIT:
         self._codigos_fca: dict[tuple[str, str, date], set[str]] = {}
         self._fca_cnpjs: dict[date, dict[str, list[tuple[str, str]]]] = {}
         self._fca_referencias: dict[date, dict] = {}
+        self._fca_ultimas_versoes: dict[date, dict] = {}
 
     def executar(
         self,
@@ -854,13 +855,14 @@ class BacktestPIT:
         return self._fca_tickers[fim].get((cnpj, ticker.upper()))
 
     def _composicao_unit(self, cnpj, ticker, fim):
-        """BUG-4-34 (ficha F4-D01b, D3): composição da unit pelo FCA vigente em T.
+        """BUG-4-34 e BUG-4-40 (ficha F4-D01b, D3): composição da unit pelo FCA vigente em T.
 
-        Entre as referências do CNPJ entregues até T (inclusive), vale a mais nova que traz o
-        ticker; se a referência mais nova de todas está sem valores mobiliários guardados, ou se
-        a escolhida traz o ticker com composições diferentes, `(None, None)`: sem recuar para
-        uma referência antiga. Devolve a composição e o FCA usado (CNPJ, referência, versão e
-        entrega), que vai para a evidência do retorno.
+        Vale a última versão entregue até T (inclusive) da referência mais nova do CNPJ. Se essa
+        versão está sem valores mobiliários guardados (mesmo com uma versão anterior guardada),
+        se a referência omite o ticker ou se o traz com composições diferentes, `(None, None)`:
+        sem recuar para uma versão ou referência superada (decisão do Marcos de 03/12/2026).
+        Devolve a composição e o FCA usado (CNPJ, referência, versão e entrega), que vai para a
+        evidência do retorno.
         """
         from sentinela.data.referencia import montagem, universo
 
@@ -869,34 +871,30 @@ class BacktestPIT:
         if fim not in self._fca_referencias:
             corte = date.fromordinal(fim.toordinal() + 1).isoformat()
             self._fca_referencias[fim] = universo._fca_por_referencia(self.conn, corte)
+            self._fca_ultimas_versoes[fim] = self._ultimas_versoes_fca(corte)
         do_cnpj = sorted(
             (referencia, linhas)
             for (cnpj_linha, referencia), linhas in self._fca_referencias[fim].items()
             if cnpj_linha == cnpj
         )
-        if not do_cnpj or not do_cnpj[-1][1]:
+        if not do_cnpj:
             return None, None
-        com_ticker = [
-            (referencia, doticker)
-            for referencia, linhas in do_cnpj
-            if (
-                doticker := [
-                    linha
-                    for linha in linhas or ()
-                    if (linha.get("Codigo_Negociacao") or "").strip().upper()
-                    == ticker.upper()
-                ]
-            )
+        referencia, todas = do_cnpj[-1]
+        linhas = [
+            linha
+            for linha in todas or ()
+            if (linha.get("Codigo_Negociacao") or "").strip().upper() == ticker.upper()
         ]
-        if not com_ticker:
+        if not linhas:
             return None, None
-        referencia, linhas = com_ticker[-1]
         if (
             len({(linha.get("Composicao_BDR_Unit") or "").strip() for linha in linhas})
             != 1
         ):
             return None, None
         versao = int(linhas[0].get("Versao"))
+        if versao != self._fca_ultimas_versoes[fim].get((cnpj, referencia)):
+            return None, None
         entrega = self.conn.execute(
             "SELECT dt_receb FROM fca_entregas WHERE cnpj = ? AND dt_refer = ? "
             "AND versao = ?",
@@ -912,6 +910,22 @@ class BacktestPIT:
             montagem.parsear_acoes_por_unit(linhas[0].get("Composicao_BDR_Unit")),
             fca,
         )
+
+    def _ultimas_versoes_fca(self, corte):
+        """(CNPJ, referência) → maior versão do FCA entregue antes do corte, com a DD-58."""
+        from sentinela.data.referencia import universo
+
+        em_duvida = universo._fca_entregue_depois(self.conn, corte)
+        ultimas: dict[tuple[str, str], int] = {}
+        for cnpj, referencia, versao in self.conn.execute(
+            "SELECT cnpj, dt_refer, versao FROM fca_entregas WHERE dt_receb < ?",
+            (corte,),
+        ):
+            if (cnpj, referencia, versao) not in em_duvida:
+                ultimas[(cnpj, referencia)] = max(
+                    versao, ultimas.get((cnpj, referencia), versao)
+                )
+        return ultimas
 
     def _codigo_cvm(self, cnpj, ticker, inicio, fim_ativo):
         """BUG-4-33 (ficha F4-D01b): código CVM do ativo pelo FCA no último pregão até T.

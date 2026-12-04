@@ -1123,3 +1123,15 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - O primeiro rascunho reaproveitava o COTAHIST do cenário base, que tem o pregão de T no ISIN antigo. Ali a leitura passava pela identidade antiga. O teste final usa um COTAHIST próprio, com o ISIN antigo até a data ex.
   - Produção sem mudança. Não apareceu defeito, então o item fica `test:`.
 - **Gate** (`outputs/F4-C27/gate.txt`): 5586 passed, 1 skipped, 24 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
+
+### F4-C28 — fix: never fall back to a superseded FCA version for the unit composition
+- **Data:** 2026-12-03
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - D27 do BUG-4-40 (decisão (2) do Marcos de 03/12/2026, auditoria Codex 6). A regressão `tests/regressao/test_bug_4_40_composicao_de_versao_superada.py` começou com xfail estrito. Vermelho (`outputs/F4-C28/vermelho.txt`): 3 xfail, e o retorno saía calculado com a composição 1 ON + 1 PN da versão ou referência superada; os 3 controles passavam.
+  - Correção em `BacktestPIT._composicao_unit`: vale só a referência mais nova do CNPJ entregue até T. A versão das linhas precisa ser a maior versão entregue até T dessa referência (`_ultimas_versoes_fca`, com a mesma exclusão da DD-58 de `_fca_por_referencia`). A v2 sem linhas guardadas abstém. A referência nova sem o ticker também abstém. `universo._fca_por_referencia` não mudou, e o índice também não.
+  - Casos: v2 sem linhas antes de T e em T, v2 carregada antes da v1, e referência nova sem o ticker abstêm. A v2 em T+1 usa a v1. A v2 com linhas e a referência nova com o ticker passam, e a evidência traz a versão usada.
+- **Medição** (`outputs/F4-C28/medir.py`, `medicao.txt`, banco só para leitura): dos 1110 retornos com valor da sonda C3, nenhum é de unit. O efeito na sonda é zero.
+- **Mutação** (`_composicao_unit`, `_ultimas_versoes_fca`; `outputs/F4-C28/mutacao.log` e `mutacao-2.log`): **86 mortos de 95 = 90,5%**. O caso "v2 carregada antes da v1" entrou para matar o `max` das versões. Dos 9 sobreviventes, 8 são equivalentes: 6 de caixa do SQL, o padrão `"XXXX"` do código vazio e a entrega sempre presente. O nono não é equivalente: o conflito da DD-58 entre as versões não é exercitado no cenário (pendência registrada). O caso "v2 carregada antes da v1" entrou depois da correção e não teve vermelho próprio; pelo código antigo também falharia.
+- **Gate** (`outputs/F4-C28/gate.txt`): 5593 passed, 1 skipped, 24 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
