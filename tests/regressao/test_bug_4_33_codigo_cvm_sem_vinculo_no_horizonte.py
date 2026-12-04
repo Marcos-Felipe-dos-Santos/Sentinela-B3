@@ -26,6 +26,7 @@ from regressao.test_bug_4_27_unit_cdam_identidade_e_retorno import (
     EX,
     ON,
     REFERENCIA,
+    UNIT,
     D,
     T,
     _cadastro,
@@ -40,6 +41,7 @@ from test_cotahist import _linha
 from test_universo_pit import _fca_sintetico
 
 from backtesting.backtest_pit import MOTIVO_CODIGO_CVM_SEM_VINCULO, BacktestPIT
+from sentinela.data import proventos_b3
 from sentinela.data.providers import b3_cotahist, b3_proventos
 
 # TAEE3 com os mesmos preços da unit: dividendo e JCP de uma ON reinvestidos a R$ 39
@@ -328,3 +330,64 @@ def test_deslistada_com_ticker_reaproveitado_depois_do_ultimo_pregao(conn, tmp_p
     assert evidencia["estado_terminal"]["deslistagem"] == date(2026, 9, 30)
     assert evidencia["codigo_cvm"] == CD_CVM
     assert evidencia["motivo"] is None
+
+
+NOVO_ISIN = "BRNOVACDAM18"  # CODISI de outro emissor que reaproveita o código TAEE11
+
+
+@pytest.mark.parametrize("novos", [[date(2026, 10, 15)], [date(2026, 10, 15), T]],
+                         ids=["entre-o-ultimo-pregao-e-t", "tambem-em-t"])  # fmt: skip
+def test_codisi_novo_entre_o_ultimo_pregao_e_t_nao_troca_a_identidade(
+    conn,  # noqa: F811
+    tmp_path,
+    novos,
+):
+    """F4-C27 (auditoria Codex 6, decisão do Marcos de 03/12/2026): a deslistada tem o código
+    do último pregão (EX), mas o leitor busca o CODISI do pregão mais recente antes de T+1.
+    Com o código TAEE11 negociado por outro emissor (CODISI novo) depois do último pregão, o
+    retorno sai com a identidade antiga ou abstém com motivo explícito; nunca com a nova."""
+    _gravar_coleta(conn, _registros(), _complemento())
+    antigos = {date(2026, 6, 29): 40, D: 40, date(2026, 8, 14): 40, EX: 39}
+    linhas = [(dia, UNIT, preco) for dia, preco in antigos.items()]
+    linhas += [(dia, NOVO_ISIN, 10) for dia in novos]
+    caminho = tmp_path / "COTAHIST_TAEE11.ZIP"
+    with zipfile.ZipFile(caminho, "w") as zf:
+        zf.writestr(
+            "COTAHIST.TXT",
+            "\n".join(
+                _linha(
+                    DATA=dia.strftime("%Y%m%d"),
+                    CODNEG="TAEE11",
+                    ESPECI="UNT N2",
+                    CODISI=isin,
+                    PREULT=f"{preco * 100:013d}",
+                )
+                for dia, isin, preco in linhas
+            ).encode("latin-1"),
+        )
+    b3_cotahist.carregar(conn, caminho, fonte="b3", coleta=COLETA.isoformat())
+    _fca_sintetico(
+        conn,
+        tmp_path,
+        [
+            (CNPJ, "2026-01-01", "1", "2026-02-01", str(CD_CVM)),
+            (OUTRO_CNPJ, "2026-09-01", "1", "2026-09-15", "66666"),
+        ],
+        [
+            _linha_fca(CNPJ, "2026-01-01", Data_Fim_Negociacao="2026-08-17"),
+            _linha_fca(OUTRO_CNPJ, "2026-09-01"),
+        ],
+    )
+    executor = BacktestPIT(
+        conn, _cadastro(), hoje=date(2026, 12, 3), cache_dir=tmp_path / "c"
+    )
+    retorno, *_, evidencia = executor._retornos(
+        "TAEE11", CNPJ, D, T, [], {"IBOV": [], "CDI": []}, b3_proventos
+    )
+    assert evidencia["estado_terminal"]["deslistagem"] == EX
+    assert evidencia["codigo_cvm"] == CD_CVM
+    assert evidencia["motivo"] == (
+        f"{b3_proventos.MOTIVO_PROVENTO_IDENTIDADE}: {proventos_b3.MOTIVO_IDENTIDADE}: "
+        "ISIN do ticker TAEE11 não demonstrado da companhia antes de D"
+    ), evidencia["motivo"]
+    assert retorno["retorno"] is None
