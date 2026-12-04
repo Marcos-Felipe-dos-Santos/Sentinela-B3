@@ -1226,3 +1226,14 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Efeito no banco real: nenhum. Nenhuma das 329 raízes com coleta tem mais de um código CVM (`outputs/F4-C29/medicao-raizes.txt`).
 - **Mutação** (`proventos_ate`; `outputs/F4-C34/mutacao.log` e `mutacao-2.log`): **161 mortos de 186 = 86,6%**. Os sobreviventes são caixa do SQL, `lstrip(None)` e `lstrip("XX0XX")` sobre o código inteiro do ativo (equivalentes) e o fuso no ramo sem `por_publicacao`.
 - **Gate** (`outputs/F4-C34/gate.txt`, antes dos dois casos da revisão): 5640 passed, 1 skipped, 28 xfailed (os 4 do BUG-4-45 passaram a PASS); Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
+
+### F4-C26 — docs: align the block 1 file lists with what was delivered
+- **Data:** 2026-12-03
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:** ressalva da auditoria Codex 5, decidida pelo Marcos em 03/12/2026.
+  - **F4-D04** (`acdbeb5`): a lista passa a incluir `sentinela/data/providers/b3_proventos.py`, o nome da regressão (`test_bug_4_27_unit_cdam_identidade_e_retorno.py`) e `tests/test_backtest_pit_retornos.py`.
+  - **F4-D09** (`9a81679`): entram `sentinela/data/providers/b3_proventos.py`, `test_bug_4_29_complemento_vazio.py` e `tests/test_identidade_c5_preferenciais_historicas.py`.
+  - **F4-D10** (`504317b`): a regra mudou em `proventos_b3.conferir_emissor`, não no provedor. A lista troca `b3_proventos.py` por `sentinela/data/proventos_b3.py` e inclui `test_bug_4_30_complemento_com_data_futura.py` e `test_bug_3_61_identidade_ate_o_corte.py`.
+  - O aceite do F4-D10 registra que a regressão usou uma fixture sintética da Taesa no formato do JCP mensal, e não o recorte do BBDC.
+  - Listas conferidas com `git show --stat` de cada commit.
