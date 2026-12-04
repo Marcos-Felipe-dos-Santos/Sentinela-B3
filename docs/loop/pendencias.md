@@ -345,3 +345,8 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - a linha consolidada sem prova fora do conflito.
 - 2026-12-04 · F4-D12c · Marcos (auditoria Codex 8) · a proveniência completa do FRE (coleta, SHA-256 e linhas documentais de LPA usadas na conferência) é aceite do F4-D12c.
 - 2026-12-04 · bloco 2 · Marcos (auditoria Codex 8) · normalização do código CVM com zero à esquerda (`020250`/`20250`) na gravação e na leitura dos eventos.
+- 2026-12-04 · F4-C41 → F4-D12c · claude-code · ressalvas médias da revisão do F4-C41: o texto de `MOTIVO_QUANTIDADE` não cita o estouro na escala mil (acrescentar "ou fora da faixa aritmética" e rever os testes que comparam a constante); `selecionar` também usa `_quantidade` na chave do conflito, então dois valores rejeitados escritos de jeitos diferentes abstêm por conflito na seleção, e não por quantidade na conferência.
+- 2026-12-04 · F4-C42 → bloco 2 · claude-code · ressalvas da revisão do F4-C42, junto da normalização do zero à esquerda:
+  - `eventos_ate` tira o `None` do `cd_cvms`, então um declarante ilegível ao lado de um alheio vira "só de outro";
+  - `da_componente` lê os declarantes sem normalizar e sem cair para o `cd_cvm` com `cd_cvms == []`;
+  - faltam casos para `cd_cvms: []` e para `cd_cvm: ""`.

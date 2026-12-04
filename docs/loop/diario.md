@@ -1425,3 +1425,22 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Mutação** (`outputs/F4-C41/mutar.py`): `_quantidade` 14 de 16 (87,5%) e `conferir` 68 de 70 (97,1%). As 4 sobreviventes são equivalentes: `<= inf` é barrado pelo produto finito, `< 0` pelo `0 <` seguinte, e há dois defaults de texto ilegível.
 - **Resíduos:** `outputs/F4-C41/`, fora do git (inclui `correcao.patch`, que guardou a correção enquanto o gate do F4-C40 rodava).
 - **Decisões que ficaram para o Marcos:** nenhuma.
+
+### F4-C42 — fix: keep the return when a same-class event belongs only to another emitter
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:** BUG-4-49, decisão (c) do Marcos de 04/12/2026 (auditoria Codex 8, ressalva do F4-C36).
+  - Em `BacktestPIT._retornos`, `sob_outro_isin` agora exige que o evento não seja exclusivamente de outro emissor.
+  - Os declarantes vêm de `cd_cvms`, ou do `cd_cvm` quando não há `cd_cvms`, comparados sem zeros à esquerda. Se há declarantes e o código CVM do ativo não está entre eles, o evento é de outro emissor da raiz: é ignorado, e o retorno sai como o do controle sem evento.
+  - A declaração da própria companhia (também com zero à esquerda ou entre vários declarantes) continua abstendo pelo BUG-4-46. Sem declarante, nada prova que o evento é alheio, e ele também continua abstendo.
+  - Vale nos três caminhos: data ex, sem data ex e sem prova.
+- **Testes:** regressão `tests/regressao/test_bug_4_49_evento_alheio_da_mesma_especie.py`.
+  - Quatro casos do evento só de outro emissor eram xfail estritos antes da correção: data ex, `cd_cvms` com dois alheios, sem data ex e sem prova. Vermelho em `outputs/F4-C42/vermelho.txt`: abstenção por outro ISIN ou por falta de data ex.
+  - O retorno é comparado com o do controle sem evento, calculado num banco próprio.
+  - Quatro controles da própria companhia ou sem declarante continuam abstendo. O BUG-4-46 segue verde.
+  - Suíte: 5754 → 5762 passed, 1 skipped, 29 xfailed; golden igual.
+- **Mutação** (`outputs/F4-C42/mutar.py`, `_retornos`): 657 de 687 (95,6%). As sobreviventes no código novo são trocas no `lstrip("0")` (`lstrip(None)`, `lstrip("XX0XX")`, `rstrip("0")`), equivalentes com o código CVM inteiro do teste, sem zeros nas pontas.
+- **Pendências:** as ressalvas médias da revisão do F4-C41 foram para `pendencias.md`, destino F4-D12c.
+- **Resíduos:** `outputs/F4-C42/`, fora do git.
+- **Decisões que ficaram para o Marcos:** nenhuma.
