@@ -368,6 +368,10 @@ def eventos_ate(
             continue
         # BUG-4-41: um evento só, com os códigos CVM que o declararam
         mesmos = [todos[0] | {"cd_cvms": sorted({e["cd_cvm"] for e in todos} - {None})}]
+        if any(e["cd_cvm"] is None for e in todos):
+            # BUG-4-49 (auditoria Codex 9): declaração sem código legível; a exclusividade dos
+            # declarantes listados não fica demonstrada
+            mesmos[0]["declarante_indeterminado"] = True
         if data_com >= dia.isoformat():
             vistos.append(
                 mesmos[0] | {"data_ex": None, "motivo_data_ex": MOTIVO_NAO_EFETIVADO}

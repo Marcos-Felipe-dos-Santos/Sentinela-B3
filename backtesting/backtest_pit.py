@@ -719,16 +719,22 @@ class BacktestPIT:
                 04/12/2026): sem vínculo oficial entre os ISINs, não é descartado em silêncio."""
                 outro = str(evento.get("isin") or "").strip()
                 especie = especie_do_isin(outro) if len(outro) == 12 else None
-                # BUG-4-49 (decisão (c) do Marcos de 04/12/2026): o evento declarado só por
-                # outro emissor da mesma raiz não é da companhia; sem declarante, não se prova
-                declarantes = {
-                    str(c).strip().lstrip("0")
-                    for c in (evento.get("cd_cvms") or [evento.get("cd_cvm")])
-                    if c is not None and str(c).strip()
-                }
+                # BUG-4-49 (decisão (c) do Marcos de 04/12/2026; auditoria Codex 9): o evento
+                # só é de outro emissor com a exclusividade demonstrada: declarantes presentes,
+                # todos legíveis e nenhum da companhia; ausente, vazio ou indeterminado abstém
+                brutos = (
+                    evento["cd_cvms"] if "cd_cvms" in evento else [evento.get("cd_cvm")]
+                )
+                declarantes = (
+                    ["" if c is None else str(c).strip().lstrip("0") for c in brutos]
+                    if isinstance(brutos, (list, tuple))
+                    else [""]  # lista malformada: não demonstra exclusividade
+                )
                 so_de_outro = (
                     codigo_cvm is not None
                     and bool(declarantes)
+                    and all(declarantes)
+                    and not evento.get("declarante_indeterminado")
                     and str(codigo_cvm).strip().lstrip("0") not in declarantes
                 )
                 return (

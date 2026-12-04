@@ -350,3 +350,10 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - `eventos_ate` tira o `None` do `cd_cvms`, então um declarante ilegível ao lado de um alheio vira "só de outro";
   - `da_componente` lê os declarantes sem normalizar e sem cair para o `cd_cvm` com `cd_cvms == []`;
   - faltam casos para `cd_cvms: []` e para `cd_cvm: ""`.
+- 2026-12-04 · auditoria Codex 9 · claude-code · ressalvas:
+  - Atendida no F4-C43: o item-pai F4-D12 estava `[x]` com o F4-D12b e o F4-D12c abertos. A linha dele agora diz que a marca é só da divisão, e a do F4-D12c explicita a proveniência completa do FRE (coleta, SHA-256 e linhas documentais de LPA).
+  - A extensão da referência no F4-C40 vira a DD-105 (política §1.3): a ficha já exige CNPJ, referência e versão na junta; a ratificar.
+  - O formato do `DT_RECEB` nos arquivos reais será conferido no F4-D12b.
+  - Os números de mutação do diário seguem sem verificação independente.
+- 2026-12-04 · regra do Marcos · um novo achado da família "evento em raiz reciclada" numa auditoria futura vira limitação declarada no F4-D16 (regra 3 da decisão 49), sem nova rodada de correção.
+- 2026-12-04 · F4-C43 → F4-D16 · claude-code · ressalva da revisão do F4-C43, pela regra do Marcos (família "evento em raiz reciclada" vira limitação declarada): `da_componente` não lê `declarante_indeterminado`. Um evento no ISIN de uma componente da unit, declarado por um código ilegível e por um alheio, sai com `cd_cvms=['99999']` e é ignorado. Também falta teste para o `cd_cvm` gravado como `"0"`, que já marca o evento como indeterminado.

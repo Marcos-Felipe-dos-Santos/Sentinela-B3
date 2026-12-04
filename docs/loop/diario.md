@@ -1444,3 +1444,32 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Pendências:** as ressalvas médias da revisão do F4-C41 foram para `pendencias.md`, destino F4-D12c.
 - **Resíduos:** `outputs/F4-C42/`, fora do git.
 - **Decisões que ficaram para o Marcos:** nenhuma.
+
+### Registro — auditoria Codex 9 e F4-C43
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+
+### F4-C43 — fix: ignore a same-class event only when every declarant is shown to be another emitter
+- **Status:** `[x]`
+- **O que foi feito:** bloqueio da auditoria Codex 9 no F4-C42 (BUG-4-49), pela instrução do Marcos de 04/12/2026.
+  - O mesmo evento declarado por um código CVM vazio e pelo alheio `99999` saía do `eventos_ate` com `cd_cvms=['99999']`: o desconhecido sumia na agregação, e a guarda do F4-C42 liberava o retorno.
+  - Correção no produtor: `eventos_ate` marca `declarante_indeterminado` quando alguma declaração do evento tem código ilegível.
+  - Correção no consumidor: em `_retornos`, `sob_outro_isin` só trata o evento como de outro emissor com a exclusividade demonstrada. Os declarantes vêm de `cd_cvms`, se a chave existe, senão de `cd_cvm`; precisam estar todos presentes e legíveis, sem a marca de indeterminado e sem o código da companhia. Ausente, vazio, ambíguo ou misto abstém.
+  - A decisão do Marcos, a regra de auditorias futuras (achado novo da família "evento em raiz reciclada" vira limitação no F4-D16) e as ressalvas foram para `decisoes-fase4.md` e `pendencias.md`. Entre as ressalvas está a DD-105, a referência no F4-C40, a ratificar.
+  - A linha do item-pai F4-D12 deixa explícito que o aceite segue aberto, e a do F4-D12c explicita a proveniência completa do FRE.
+- **Testes:** regressão do BUG-4-49 ampliada.
+  - Casos pela leitura real do SQLite (`gravar_eventos` → `eventos_ate` → `_retornos`): alheio mais desconhecido, com e sem data ex, nas duas ordens das declarações. Eram 4 xfail estritos.
+  - Na entrada: lista com código vazio e evento marcado indeterminado. Eram mais 2 xfail estritos.
+  - Vermelho em `outputs/F4-C43/vermelho.txt`: o retorno saía com valor ou sem abstenção.
+  - Controles pelo banco: um alheio ou dois alheios preservam o retorno do controle sem evento; misto com a própria companhia e só desconhecido abstêm, com e sem data ex.
+  - Sem data ex, a abstenção sai pelo motivo do produtor (`MOTIVO_SEM_CALENDARIO`).
+  - Suíte: 5762 → 5779 passed, 1 skipped, 29 xfailed; golden igual.
+- **Mutação** (`outputs/F4-C43/mutar.py`): `_retornos` 670 de 699 (95,9%) e `eventos_ate` 126 de 134 (94,0%). As sobreviventes no código novo são trocas do `lstrip("0")`, equivalentes com o código inteiro do teste.
+- **Revisão 1 (médios):**
+  - Uma lista de declarantes nula ou em texto agora abstém, com dois casos novos. O caso em texto falhava no código do F4-C42, que iterava os caracteres; o caso nulo já abstinha. A mutação não foi refeita para essa guarda.
+  - O motivo passou a ser exigido por caso: com data ex, `MOTIVO_EVENTO_SOB_OUTRO_ISIN`; sem data ex, `MOTIVO_SEM_CALENDARIO`.
+  - A pendência do F4-D12 foi marcada como atendida.
+  - O `da_componente` com declarante indeterminado vai para o F4-D16 como limitação, pela regra do Marcos.
+  - A linha do BUG-4-49 no README da regressão foi atualizada.
+- **Resíduos:** `outputs/F4-C43/`, fora do git.
+- **Decisões que ficaram para o Marcos:** ratificar a DD-105.

@@ -312,3 +312,12 @@ revisão e commit:
   companhia sob o ISIN novo sem vínculo oficial continua abstendo.
 - Pendências: a proveniência completa do FRE (coleta, SHA-256 e linhas documentais de LPA) é
   aceite do F4-D12c; a normalização de código CVM com zero à esquerda vai para o bloco 2.
+
+## Decisões do Marcos de 04/12/2026 sobre a auditoria Codex 9 (até `a12bf77`)
+
+- **Bloqueio no F4-C42 (BUG-4-49), corrigido no F4-C43 antes do F4-D12b.** O retorno só ignora o
+  evento quando a exclusividade do declarante alheio está demonstrada: `cd_cvm`/`cd_cvms`
+  presentes e todos de outro emissor. Declarante ausente, vazio, ambíguo ou misto abstém.
+- **Regra para auditorias futuras.** Um novo achado da família "evento em raiz reciclada" vira
+  limitação declarada no F4-D16 (regra 3 da decisão 49), sem nova rodada de correção.
+- As ressalvas do relatório vão para `pendencias.md`.
