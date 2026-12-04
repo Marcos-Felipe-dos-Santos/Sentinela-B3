@@ -343,3 +343,5 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - dois valores ilegíveis distintos no conflito (o mutante sobrevivente da reserva de texto não é equivalente: muda o motivo);
   - o formato do `DT_RECEB` do índice do FRE, a conferir no F4-D12b;
   - a linha consolidada sem prova fora do conflito.
+- 2026-12-04 · F4-D12c · Marcos (auditoria Codex 8) · a proveniência completa do FRE (coleta, SHA-256 e linhas documentais de LPA usadas na conferência) é aceite do F4-D12c.
+- 2026-12-04 · bloco 2 · Marcos (auditoria Codex 8) · normalização do código CVM com zero à esquerda (`020250`/`20250`) na gravação e na leitura dos eventos.

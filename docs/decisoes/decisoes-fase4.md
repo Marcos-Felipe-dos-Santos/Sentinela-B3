@@ -295,3 +295,20 @@ funções tocadas, golden igual e revisão (fila F4-C35 a F4-C39).
   complemento tem algum provento com data com até T; quando o complemento inteiro é posterior a
   T (sem fluxo conhecido até T para comparar), vale a regra vigente.
 - As demais ressalvas do relatório vão para as pendências do bloco 2.
+
+## Decisões do Marcos de 04/12/2026 sobre a auditoria Codex 8 (até `edcc7b6`)
+
+Relatório em `outputs/auditorias/auditoria-fase-4-codex-8-relatorio.md` (fora do git). Correções
+antes do F4-D12b, cada uma com D27 (regressão xfail estrita), mutação ≥ 80%, golden igual,
+revisão e commit:
+
+- **(a) BUG-4-50 (F4-C40).** Na seleção do FRE, ID do documento ou versão ausente abstém,
+  inclusive quando as duas fontes omitem o mesmo campo.
+- **(b) BUG-4-51 (F4-C41).** Quantidade `f` fora da faixa aritmética (por exemplo `1e309` e
+  `1e306`, com lucro de R$ 4 milhões e LPA de R$ 2) abstém explicitamente, sem quantidade e sem
+  exceção.
+- **(c) BUG-4-49 (F4-C42).** No retorno, evento exclusivamente de outro emissor da mesma raiz
+  (pelo `cd_cvm`/`cd_cvms`) preserva o retorno do controle sem evento; a declaração da própria
+  companhia sob o ISIN novo sem vínculo oficial continua abstendo.
+- Pendências: a proveniência completa do FRE (coleta, SHA-256 e linhas documentais de LPA) é
+  aceite do F4-D12c; a normalização de código CVM com zero à esquerda vai para o bloco 2.

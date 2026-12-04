@@ -1393,3 +1393,9 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Resíduos:** `outputs/F4-D12a/` (o `mutar.py` e os logs de mutação), fora do git.
 - **Para o Marcos revisar:** DD-103 (divisão) e DD-104 (referência mais nova entregue antes de D).
 - **Decisões que ficaram para o Marcos:** nenhuma; DD-103 e DD-104 em `pendencias.md` para a revisão cruzada.
+
+### Registro — decisões do Marcos de 04/12/2026 sobre a auditoria Codex 8
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** registro
+- **O que foi feito:** as correções (a), (b) e (c) entraram na fila como F4-C40 (BUG-4-50), F4-C41 (BUG-4-51) e F4-C42 (BUG-4-49), antes do F4-D12b. A proveniência completa do FRE ficou como aceite do F4-D12c, e a normalização do código CVM com zero à esquerda foi para o bloco 2. Decisões em `docs/decisoes/decisoes-fase4.md`.
