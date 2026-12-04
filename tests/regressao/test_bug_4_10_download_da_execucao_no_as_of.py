@@ -148,6 +148,8 @@ def motor(tmp_path, monkeypatch):
     monkeypatch.setattr(market_engine, "datetime", _Relogio)
     monkeypatch.setattr(cvm_download, "datetime", _Relogio)
     monkeypatch.setattr(requests, "get", _http())
+    # BUG-4-44: o banco padrão do motor fica na pasta temporária, não no repositório
+    monkeypatch.chdir(tmp_path)
     engine = MarketEngine()
     engine.cvm = CVMProvider(cache_dir=str(tmp_path / "cvm"))
     engine.cvm_fii = CVMFIIProvider(cache_dir=str(tmp_path / "cvm_fii"))

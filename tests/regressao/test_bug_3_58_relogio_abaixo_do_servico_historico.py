@@ -76,8 +76,10 @@ def test_relogio_do_sistema_nao_muda_a_analise_da_data_passada(
     )
 
 
-def test_analise_corrente_segue_o_relogio(monkeypatch):
+def test_analise_corrente_segue_o_relogio(tmp_path, monkeypatch):
     """D = hoje na cascata corrente: sem a marca da decisão 40, como antes."""
+    # BUG-4-44: o banco padrão do motor fica na pasta temporária, não no repositório
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
         market_engine, "_hoje_sp", lambda agora=None: date(2026, 11, 12)
     )

@@ -1186,3 +1186,14 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Os 4 casos do bug ficam xfail estritos: par só no corte, depois do corte ou os dois, pela conferência, e o par só futuro pelos produtores reais (`coletar`, `gravar_proventos`, COTAHIST, `proventos_ate`). Os 3 controles passam: futuro com anterior, só anterior e sem corte.
   - Estado em `outputs/F4-C32/estado.txt`. O README de regressões registra o BUG-4-39 como aberto, com o F4-C24 em `[!]`. Produção sem mudança.
 - **Gate** (`outputs/F4-C32/gate.txt`): 5616 passed, 1 skipped, **28 xfailed** (24 + os 4 do BUG-4-39); Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
+
+### F4-C33 — fix: keep the test suite away from the real database
+- **Data:** 2026-12-03
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - D27 do BUG-4-44 (achado no F4-C29). A regressão `tests/regressao/test_bug_4_44_suite_abre_o_banco_real.py` começou com xfail estrito (`outputs/F4-C33/vermelho.txt`): 9 xfail. Ela abre, só para leitura, os três bancos de `backup.PADRAO` na raiz do repositório, por caminho absoluto, relativo e URI. Sem a guarda, a abertura do `sentinela_store.db` e do `sentinela_v6.db` funcionava. No `sentinela.db`, que não existe, a falha vinha do `mode=ro`. O controle com banco temporário e `:memory:` passava. Depois da revisão, entraram dois casos pelo caminho simples, como na produção (`Path` e texto, sem URI), só no `sentinela_store.db`, que existe.
+  - Guarda em `tests/conftest.py`, no modelo da guarda de rede: um gancho de auditoria (`sys.addaudithook`) no `sqlite3.connect` recusa com `PermissionError` qualquer caminho que resolva para um banco da raiz do repositório. A tentativa fica registrada, derruba o teste (fixture autouse `_sem_banco_real`) e a sessão (`pytest_sessionfinish`). A própria regressão é a única exceção, porque abre o banco de propósito.
+  - Com a guarda, os 13 testes do diário do F4-C29 falharam. A correção foi `monkeypatch.chdir(tmp_path)` antes de criar o `MarketEngine`, na fixture `motor` do BUG-4-10 (que `test_proveniencia_dois_instantes.py` reaproveita, por isso esse arquivo não mudou) e no teste do BUG-3-58. Nenhuma asserção mudou.
+  - Produção sem mudança, sem mutação a medir (só testes). O `sentinela_store.db` não foi tocado pelo gate: a data de modificação continua 2026-12-03 22:28:32 (a da migração 013).
+- **Gate** (`outputs/F4-C33/gate.txt`, antes dos dois casos da revisão): 5626 passed, 1 skipped, 28 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.

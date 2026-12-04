@@ -84,6 +84,52 @@ def _sem_rede():
     assert not novas, f"Teste tentou acessar a rede: {novas}"
 
 
+# ── Guarda do banco real (BUG-4-44, F4-C33) ───────────────────────────────────
+# O `DatabaseManager` sem caminho abre o banco do diretório corrente, e `unico.caminho_padrao`
+# aplica as migrações pendentes. Abrir os bancos da raiz do repositório (os de
+# `backup.PADRAO`) vira falha, registrada como a tentativa de rede: derruba o teste e a sessão.
+_RAIZ_DO_REPOSITORIO = Path(__file__).resolve().parent.parent
+_BANCOS_REAIS = frozenset(
+    _RAIZ_DO_REPOSITORIO / nome
+    for nome in ("sentinela_v6.db", "sentinela.db", "sentinela_store.db")
+)
+_ABERTURAS_DO_BANCO_REAL: list[str] = []
+
+
+def _vigia_banco_real(evento, argumentos):
+    if evento != "sqlite3.connect" or not argumentos:
+        return
+    alvo = argumentos[0]
+    if not isinstance(alvo, (str, bytes, os.PathLike)):
+        return
+    texto = os.fsdecode(alvo)
+    if texto.startswith("file:"):
+        texto = texto[len("file:") :].split("?", 1)[0]
+    if not texto or texto == ":memory:":
+        return
+    try:
+        caminho = Path(texto).resolve()
+    except (OSError, ValueError):
+        return
+    if caminho in _BANCOS_REAIS:
+        _ABERTURAS_DO_BANCO_REAL.append(texto)
+        raise PermissionError(f"banco real bloqueado pela suíte: {texto}")
+
+
+sys.addaudithook(_vigia_banco_real)
+
+
+@pytest.fixture(autouse=True)
+def _sem_banco_real(request):
+    antes = len(_ABERTURAS_DO_BANCO_REAL)
+    yield
+    novas = _ABERTURAS_DO_BANCO_REAL[antes:]
+    if "test_bug_4_44_suite_abre_o_banco_real" in request.node.nodeid:
+        del _ABERTURAS_DO_BANCO_REAL[antes:]  # a regressão abre de propósito
+        return
+    assert not novas, f"Teste abriu o banco real do repositório: {novas}"
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _selic_semeada():
     assert config._selic_cache_value == float(SELIC_SEMENTE_PCT) / 100
@@ -92,7 +138,7 @@ def _selic_semeada():
 
 
 def pytest_sessionfinish(session, exitstatus):
-    if _TENTATIVAS_DE_REDE and session.exitstatus == 0:
+    if (_TENTATIVAS_DE_REDE or _ABERTURAS_DO_BANCO_REAL) and session.exitstatus == 0:
         session.exitstatus = 1
 
 
