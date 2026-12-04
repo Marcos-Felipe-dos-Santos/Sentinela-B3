@@ -1338,3 +1338,9 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **O que foi feito:** decisão (6) do Marcos de 04/12/2026 (auditoria Codex 7, ressalva do F4-C29). Teste integrado (`tests/test_fator_declaracoes_por_codigo_cvm.py`) pelos produtores reais: a mesma bonificação de 10% é gravada pelos dois códigos CVM da raiz TAEE, nas duas ordens. O `relacao_ate` devolve duas linhas, uma por declaração (migração 013). O `fatores_da_relacao` dá um único fator, 1,1 e não 1,21, com um só evento na evidência do par 2025→2026. Os documentos da DFP são sintéticos (100 ações até 2025 e 110 em 2026).
 - **Testes:** 2 passed; suíte com 5672 passed, 1 skipped, 28 xfailed; golden igual.
 - **Decisões que ficaram para o Marcos:** nenhuma. A deduplicação no consumidor de fatores fica provada; a normalização `020250`/`20250` na gravação segue nas pendências do bloco 2.
+
+### F4-C38 — movido para o bloco 2
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** registro (decisão (5) do Marcos de 04/12/2026)
+- **O que foi feito:** o item não cabe no dia. A fonte e o hash certos de um provento de raiz reciclada são os da página da coleta escolhida, e essa página não fica gravada: a linha guarda a da primeira coleta que a viu, e `proventos_vistos` não tem fonte nem hash. A correção pede uma migração com backup verificado. Pela própria decisão, o item vira pendência do bloco 2 (`pendencias.md`). Na fila ele fica fechado com essa anotação.
