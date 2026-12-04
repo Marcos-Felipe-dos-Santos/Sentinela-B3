@@ -1344,3 +1344,16 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Executor:** claude-code (Opus 5.5)
 - **Status:** registro (decisão (5) do Marcos de 04/12/2026)
 - **O que foi feito:** o item não cabe no dia. A fonte e o hash certos de um provento de raiz reciclada são os da página da coleta escolhida, e essa página não fica gravada: a linha guarda a da primeira coleta que a viu, e `proventos_vistos` não tem fonte nem hash. A correção pede uma migração com backup verificado. Pela própria decisão, o item vira pendência do bloco 2 (`pendencias.md`). Na fila ele fica fechado com essa anotação.
+
+### F4-C24 — opção (b) — [!]
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[!]` (política §3, teste protegido)
+- **O que foi feito:**
+  - A regressão BUG-4-39 foi reescrita para a opção (b) só em rascunho, fora do git (`outputs/F4-C24b/test_bug_4_39_opcao_b.rascunho.py`); `tests/regressao/` não mudou. No rascunho, os casos de complemento inteiro posterior ao corte ficaram verdes (regra vigente). Entraram casos de par só futuro com um provento do complemento de data com anterior ao corte e sem par; os 4 nasceram xfail estritos (`outputs/F4-C24b/vermelho.txt`).
+  - Correção aplicada em `conferir_emissor` e depois revertida.
+- **Dificuldades:** a suíte deu 2 falhas.
+  - A primeira é da regressão protegida BUG-3-61 (`test_anuncio_no_dia_do_corte_fica_de_fora`), cujo anúncio com data com antes do corte e aprovado no dia do corte passa a exigir um par antes do corte.
+  - A segunda é do caso pelo produtor da própria regressão nova, a investigar se a (b) seguir.
+- **Medição** (`outputs/F4-C24b/medir_b.py`, `medicao.txt`, banco só leitura): a (b) não tira retorno nenhum da sonda C3. Dos 1110 retornos, 903 têm o complemento inteiro depois de T e 207 têm par até T.
+- **Decisões que ficaram para o Marcos:** (i) a (b) literal, com autorização para ajustar o caso do BUG-3-61; ou (ii) a leitura "conhecido até T", que coincide com a regra vigente e fecha o BUG-4-39 só com casos verdes, sem mudança de código. Detalhe em `pendencias.md`.
