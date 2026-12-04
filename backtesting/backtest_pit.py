@@ -693,13 +693,15 @@ class BacktestPIT:
 
             def da_componente(evento: dict) -> bool:
                 """Evento no ISIN de uma componente da unit, da mesma raiz (F4-D04), declarado
-                pelo emissor do ativo (BUG-4-35: o código CVM da coleta do evento)."""
+                pelo emissor do ativo (BUG-4-35: o código CVM da coleta do evento; BUG-4-41:
+                entre os códigos que declararam o mesmo evento)."""
                 isin_evento = str(evento.get("isin") or "").strip()
                 return (
                     especie_esperada == ESPECIE_UNIT
                     and isin_evento[2:6] == isin[2:6]
                     and especie_do_isin(isin_evento) in componentes
-                    and evento.get("cd_cvm") == str(codigo_cvm).lstrip("0")
+                    and str(codigo_cvm).lstrip("0")
+                    in evento.get("cd_cvms", [evento.get("cd_cvm")])
                 )
 
             for evento in eventos_lidos["sem_prova"]:

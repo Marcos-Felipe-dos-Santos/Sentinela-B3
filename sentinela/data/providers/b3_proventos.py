@@ -224,8 +224,9 @@ def _fator_ou_motivo(evento: dict) -> tuple[float | None, str | None]:
 def gravar_eventos(conn, relacao: Relacao, cd_cvm: int | str) -> dict:
     """Grava os eventos em ações do complemento em `eventos_societarios`, num `SAVEPOINT`.
 
-    Cada evento é identificado pelo hash do seu JSON; já gravado, conta como repetido e fica
-    a primeira coleta que o viu. A fonte e o hash são os da resposta do complemento (a última
+    Cada evento é identificado pelo código CVM e pelo hash do seu JSON (BUG-4-41, migração
+    013); já gravado pelo mesmo código, conta como repetido e fica a primeira coleta que o viu.
+    O mesmo JSON declarado por outro código CVM da raiz é outra declaração e também é gravado. A fonte e o hash são os da resposta do complemento (a última
     da coleta). Evento sem conversão documentada entra sem fator, com o motivo.
     """
     complemento = relacao.fontes[-1]
@@ -239,8 +240,9 @@ def gravar_eventos(conn, relacao: Relacao, cd_cvm: int | str) -> dict:
             texto = json.dumps(evento, ensure_ascii=False, sort_keys=True)
             linha = hashlib.sha256(texto.encode("utf-8")).hexdigest()
             if conn.execute(
-                "SELECT 1 FROM eventos_societarios WHERE emissor = ? AND linha_sha256 = ?",
-                (relacao.emissor, linha),
+                "SELECT 1 FROM eventos_societarios WHERE emissor = ? AND cd_cvm = ? "
+                "AND linha_sha256 = ?",
+                (relacao.emissor, str(cd_cvm), linha),
             ).fetchone():
                 resumo["repetidos"] += 1
                 continue
@@ -322,7 +324,8 @@ def eventos_ate(conn, emissor: str, dia: date) -> dict:
     sai com o motivo de não efetivado. O mesmo evento com aprovação legível numa forma e
     ilegível noutra aparece nas duas listas. Recebe o dia (`date`). Cada evento traz o código
     CVM da primeira coleta que o gravou (`cd_cvm`, sem zeros à esquerda; BUG-4-35), para o consumidor
-    separar os emissores que compartilham a raiz.
+    separar os emissores que compartilham a raiz; o evento visto traz também todos os códigos que
+    o declararam (`cd_cvms`, BUG-4-41), e o mesmo evento de dois códigos aparece uma vez só.
     """
     if isinstance(dia, datetime) or not isinstance(dia, date):
         raise TypeError("eventos_ate recebe o dia local de D (date), não um instante")
@@ -349,10 +352,12 @@ def eventos_ate(conn, emissor: str, dia: date) -> dict:
         elif aprovacao < dia.isoformat():
             por_evento.setdefault((rotulo, isin, emitido, data_com), []).append(evento)
     vistos = []
-    for (_, _, _, data_com), mesmos in por_evento.items():
-        if len({(e["fator"], e["motivo_sem_fator"]) for e in mesmos}) > 1:
-            sem_prova.extend(e | {"motivo": MOTIVO_CONFLITO} for e in mesmos)
+    for (_, _, _, data_com), todos in por_evento.items():
+        if len({(e["fator"], e["motivo_sem_fator"]) for e in todos}) > 1:
+            sem_prova.extend(e | {"motivo": MOTIVO_CONFLITO} for e in todos)
             continue
+        # BUG-4-41: um evento só, com os códigos CVM que o declararam
+        mesmos = [todos[0] | {"cd_cvms": sorted({e["cd_cvm"] for e in todos} - {None})}]
         if data_com >= dia.isoformat():
             vistos.append(
                 mesmos[0] | {"data_ex": None, "motivo_data_ex": MOTIVO_NAO_EFETIVADO}
