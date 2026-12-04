@@ -1208,3 +1208,21 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - **BUG-4-45, achado na revisão:** com a coleta alheia posterior à do ativo, `proventos_ate` toma a coleta mais recente da raiz e abstém por código CVM divergente. A coleta válida do ativo é ignorada, e o alheio muda o resultado, contra a ficha F4-D01b (C8). Fica como regressão xfail estrita nos quatro cenários (`tests/regressao/test_bug_4_45_coleta_alheia_mais_recente.py`, vermelho em `outputs/F4-C25/vermelho-bug-4-45.txt`). A correção vai para o F4-C34, na fila antes do F4-C26. A primeira versão do item fixava a abstenção como comportamento correto. A revisão recusou, com razão, e a versão foi refeita.
   - Produção sem mudança. Só testes, sem mutação a medir.
 - **Gate** (`outputs/F4-C25/gate.txt`, versão final): 5632 passed, 1 skipped, 32 xfailed (28 + os 4 do BUG-4-45); Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
+
+### F4-C34 — fix: read the collection of the asset CVM code when the root is recycled
+- **Data:** 2026-12-03
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - D27 do BUG-4-45, achado na revisão do F4-C25 (ficha F4-D01b, C8). A regressão `tests/regressao/test_bug_4_45_coleta_alheia_mais_recente.py` entrou xfail estrita no F4-C25. O vermelho dos quatro cenários está em `outputs/F4-C25/vermelho-bug-4-45.txt`: abstenção por "código CVM da coleta 99999 diverge do ativo 20257".
+  - Correção em `proventos_ate`, que também vale para o `relacao_ate` (o Bazin histórico), porque ele delega a escolha: com o código CVM do ativo informado e uma coleta desse código gravada, vale a mais recente dele. A coleta de outro código da mesma raiz não muda o resultado. Só com coletas de outro código, fica a mais recente da raiz e o motivo do código divergente (homônimo da decisão 30). Sem código informado, nada muda.
+  - Casos novos, sugeridos pela revisão do F4-C25:
+    - no C7, a linha alheia tem data com e aprovação antes do corte e não vaza o valor de R$ 9,99;
+    - uma linha alheia com o mesmo JSON da linha do ativo;
+    - só com coletas de outros códigos (duas), continua o motivo divergente;
+    - entre duas coletas do ativo e a alheia mais recente, vale a mais recente do ativo;
+    - o código gravado `020250` é reconhecido como o ativo `20250`;
+    - nos quatro cenários, a coleta lida é a do ativo.
+  - Efeito no banco real: nenhum. Nenhuma das 329 raízes com coleta tem mais de um código CVM (`outputs/F4-C29/medicao-raizes.txt`).
+- **Mutação** (`proventos_ate`; `outputs/F4-C34/mutacao.log` e `mutacao-2.log`): **161 mortos de 186 = 86,6%**. Os sobreviventes são caixa do SQL, `lstrip(None)` e `lstrip("XX0XX")` sobre o código inteiro do ativo (equivalentes) e o fuso no ramo sem `por_publicacao`.
+- **Gate** (`outputs/F4-C34/gate.txt`, antes dos dois casos da revisão): 5640 passed, 1 skipped, 28 xfailed (os 4 do BUG-4-45 passaram a PASS); Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.

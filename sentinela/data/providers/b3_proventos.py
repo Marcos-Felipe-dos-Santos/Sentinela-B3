@@ -649,6 +649,16 @@ def proventos_ate(
         if por_publicacao
         or datetime.fromisoformat(linha[0]).astimezone(proventos_b3.FUSO).date() < dia
     ]
+    if cd_cvm is not None:
+        # BUG-4-45 (ficha F4-D01b, C8): na raiz reciclada, a coleta de outro código CVM não
+        # muda o resultado; com coleta do código do ativo, vale a mais recente dele. Só com
+        # coletas de outro código, fica a mais recente da raiz e o motivo do código divergente.
+        do_codigo = [
+            linha
+            for linha in anteriores
+            if str(linha[4]).lstrip("0") == str(cd_cvm).lstrip("0")
+        ]
+        anteriores = do_codigo or anteriores
     coleta = (
         max(anteriores, key=lambda linha: datetime.fromisoformat(linha[0]))
         if anteriores
