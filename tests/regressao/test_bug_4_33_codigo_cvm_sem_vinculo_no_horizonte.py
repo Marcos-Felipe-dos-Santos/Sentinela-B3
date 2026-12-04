@@ -391,3 +391,43 @@ def test_codisi_novo_entre_o_ultimo_pregao_e_t_nao_troca_a_identidade(
         "ISIN do ticker TAEE11 não demonstrado da companhia antes de D"
     ), evidencia["motivo"]
     assert retorno["retorno"] is None
+
+
+TERCEIRO = "BRTRCEACNOR7"  # CODISI válido de outro emissor, com outra raiz (F4-C35)
+
+
+def test_raiz_ligada_nao_dispensa_a_prova_do_codisi_do_pregao(conn, tmp_path):  # noqa: F811
+    """F4-C35 (auditoria Codex 7, decisão do Marcos de 04/12/2026): com a coleta da companhia
+    sob a raiz nova (ligada pelo código CVM e pelo CNPJ, F4-D11) e um pregão do ticker antigo,
+    antes de D, com o CODISI válido de um terceiro, o provento exige a identidade original
+    demonstrada ou abstém explicitamente; a ligação nunca dispensa a prova da raiz do CODISI."""
+    from test_raiz_ligada_por_codigo_cvm import DIA, _cenario, _ler
+
+    _cenario(conn, tmp_path)
+    caminho = tmp_path / "COTAHIST_CCRO3_TERCEIRO.ZIP"
+    with zipfile.ZipFile(caminho, "w") as zf:
+        zf.writestr(
+            "COTAHIST.TXT",
+            _linha(DATA="20250520", CODNEG="CCRO3", CODISI=TERCEIRO).encode("latin-1"),
+        )
+    b3_cotahist.carregar(conn, caminho, fonte="b3", coleta="2026-11-19T19:00:00+00:00")
+    assert b3_proventos.isin_no_pregao(conn, "CCRO3", DIA) == TERCEIRO
+
+    lidos = _ler(conn)
+
+    assert "proventos" not in lidos or not lidos["proventos"], lidos
+    assert lidos.get("abstencao", "").startswith(
+        b3_proventos.MOTIVO_PROVENTO_IDENTIDADE
+    ), lidos
+
+
+def test_raiz_ligada_com_o_codisi_da_raiz_antiga_continua_lendo(conn, tmp_path):  # noqa: F811
+    """Controle do F4-D11: o CODISI do pregão com a raiz antiga do próprio ticker liga."""
+    from test_raiz_ligada_por_codigo_cvm import _cenario, _ler
+
+    _cenario(conn, tmp_path)
+
+    lidos = _ler(conn)
+
+    assert "abstencao" not in lidos, lidos
+    assert [p["valor_bruto"] for p in lidos["proventos"]] == ["0,25"]

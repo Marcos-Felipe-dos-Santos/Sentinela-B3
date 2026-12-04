@@ -554,12 +554,12 @@ def _identidade_com_o_pregao(
     ).fetchone()
     isins = tuple(json.loads(isins_json))
     # decisão 54 (`raiz_ligada`): a coleta é da raiz nova ligada pelo código CVM e pelo CNPJ;
-    # o ISIN do pregão com a raiz antiga é do mesmo emissor
-    novo = not (
-        isin is None
-        or isin in isins
-        or (isin[2:6] not in {i[2:6] for i in isins} and not raiz_ligada)
-    )
+    # só o ISIN do pregão com a raiz antiga do próprio ticker é do mesmo emissor. A ligação
+    # nunca dispensa a prova da raiz do CODISI que veio do pregão (F4-C35, BUG-4-33).
+    raizes = {i[2:6] for i in isins}
+    if raiz_ligada and ticker:
+        raizes.add(ticker[:4].upper())
+    novo = not (isin is None or isin in isins or isin[2:6] not in raizes)
     if coleta_valida and not (isin is not None and (novo or isin in isins)):
         return (
             f"{proventos_b3.MOTIVO_IDENTIDADE}: ISIN do ticker {ticker} não demonstrado "

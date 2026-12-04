@@ -1290,3 +1290,15 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Ressalvas do relatório nas pendências do bloco 2.
   - O ganho do F4-D11 foi corrigido no diário e na fila: são 59, 57 e 55 janelas distintas, não 295 linhas por lente.
   - O F4-C24 segue pela opção (b), depois da fila curta.
+
+### F4-C35 — fix: never let the linked root waive the trading-code root proof
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:** decisão (1) do Marcos de 04/12/2026 (auditoria Codex 7, bloqueio do F4-D11). Em `b3_proventos._identidade_com_o_pregao`, com a raiz ligada (decisão 54), o ISIN do pregão só conta como da companhia se a raiz dele estiver entre as dos ISINs do GetDetail ou for a raiz antiga do próprio ticker. Antes, `raiz_ligada=True` aceitava a raiz de qualquer CODISI vindo do pregão, inclusive a de um terceiro.
+- **Testes:**
+  - A regressão do BUG-4-33 foi ampliada (`tests/regressao/test_bug_4_33_codigo_cvm_sem_vinculo_no_horizonte.py`), no cenário da CCRO3 ligada à coleta de MOTV (código 18821). Com um pregão da CCRO3 antes de D com o CODISI válido de um terceiro (`BRTRCEACNOR7`), a leitura abstém com o motivo de identidade, em vez de aceitar o provento. O caso nasceu xfail estrito (`outputs/F4-C35/vermelho.txt`).
+  - O controle confirma que o CODISI com a raiz antiga do próprio ticker continua ligando.
+  - Suíte: 5663 passed, 1 skipped, 28 xfailed.
+- **Mutação** (`outputs/F4-C35/mutacao.log`): `_identidade_com_o_pregao` 105/119 = 88,2%. As linhas novas foram mortas; os sobreviventes são do código anterior (o padrão `raiz_ligada=True` e o `if ticker`).
+- **Decisões que ficaram para o Marcos:** nenhuma. A saída de segurança não foi necessária: o F4-C35 e o F4-C36 couberam bem antes de meio dia.
