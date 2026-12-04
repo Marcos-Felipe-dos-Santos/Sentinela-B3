@@ -1409,3 +1409,19 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Mutação** (`outputs/F4-C40/mutar.py`, `_entrega`): 92 de 92 (100%).
 - **Resíduos:** `outputs/F4-C40/`, fora do git.
 - **Decisões que ficaram para o Marcos:** nenhuma.
+
+### F4-C41 — fix: abstain on FRE share counts outside the arithmetic range
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:** BUG-4-51, decisão (b) do Marcos de 04/12/2026 (auditoria Codex 8).
+  - `acoes_fre._quantidade` só aceita a quantidade cujo `float` é positivo e finito e cujo produto pela maior escala (mil) é finito; senão abstém com `MOTIVO_QUANTIDADE`, na conferência.
+  - Em `conferir`, a razão não representável (`ValueError`, `ZeroDivisionError` ou `OverflowError` do `inferir_escala`) abstém com o motivo da escala não conferida, sem exceção.
+- **Testes:** regressão `tests/regressao/test_bug_4_51_fre_aritmetica_fora_da_faixa.py`.
+  - `1e309`, `1e306` e `1e-400`, com lucro de R$ 4 milhões e LPA de R$ 2, eram xfail estritos antes da correção. Vermelho em `outputs/F4-C41/vermelho.txt`: `ValueError` nos dois primeiros e motivo errado no terceiro.
+  - A razão que chega a zero (`f = 1e20` e LPA `1e308`) foi verificada vermelha (`ValueError`) no código anterior e entrou com a correção.
+  - Há ainda um controle com quantidade grande e representável.
+  - Suíte: 5749 → 5754 passed, 1 skipped, 29 xfailed (sem contar a regressão não rastreada do F4-C42); golden igual.
+- **Mutação** (`outputs/F4-C41/mutar.py`): `_quantidade` 14 de 16 (87,5%) e `conferir` 68 de 70 (97,1%). As 4 sobreviventes são equivalentes: `<= inf` é barrado pelo produto finito, `< 0` pelo `0 <` seguinte, e há dois defaults de texto ilegível.
+- **Resíduos:** `outputs/F4-C41/`, fora do git (inclui `correcao.patch`, que guardou a correção enquanto o gate do F4-C40 rodava).
+- **Decisões que ficaram para o Marcos:** nenhuma.

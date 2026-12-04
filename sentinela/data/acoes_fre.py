@@ -173,7 +173,13 @@ def _quantidade(valor: str) -> float | None:
         return None
     if not numero.is_finite() or numero <= 0:
         return None
-    return float(numero)
+    quantidade = float(numero)
+    # BUG-4-51: o float e o produto pela maior escala precisam ser representáveis e positivos
+    if not 0 < quantidade < math.inf or not math.isfinite(
+        quantidade * Escala.MIL.fator
+    ):
+        return None
+    return quantidade
 
 
 def _finito_nao_nulo(valor: object) -> bool:
@@ -220,7 +226,14 @@ def conferir(
             or not _finito_nao_nulo(valores[0])
         ):
             return Abstencao(MOTIVO_CLASSE.format(classe=classe))
-        inferida = inferir_escala(lucro_controladores, quantidade, valores[0])
+        try:
+            inferida = inferir_escala(lucro_controladores, quantidade, valores[0])
+        except (
+            ValueError,
+            ZeroDivisionError,
+            OverflowError,
+        ):  # BUG-4-51: razão não representável
+            inferida = None
         if inferida is None:
             return Abstencao(MOTIVO_ESCALA.format(classe=classe))
         escala, razao = inferida
