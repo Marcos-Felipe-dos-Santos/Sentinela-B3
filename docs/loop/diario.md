@@ -1260,3 +1260,21 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Mutação** (`outputs/F4-D11/mutacao.log` e `mutacao-2.log`): **394 mortos de 444 = 88,7%** no conjunto. Por função: `_emissor_da_coleta` 38/49 (os 11 sobreviventes são equivalentes: 6 de caixa do SQL, `lstrip("XX0XX")` e `"XXXX"` sobre código numérico, e `and not cnpj`, que sem código também não liga), `_identidade_com_o_pregao` 102/116, `eventos_ate` 116/125 e `relacao_ate` 138/154.
 - **Gate** (`outputs/F4-D11/gate.txt`): 5653 passed, 1 skipped, 28 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual. O aviso de arquivos fora da linha foi resolvido nomeando os testes na linha do item.
 - **Limitação, para o F4-D16:** com a raiz ligada, o retorno ignora os eventos em ações declarados no ISIN da raiz nova, porque o ticker tem o ISIN antigo e os eventos de outro ISIN são pulados. Na janela, a ação negocia com a raiz antiga.
+
+### F4-D17 — feat: collect B3 dividends for active companies without a collection
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`, sem ganho (limitação para o F4-D16).
+- **O que foi feito:**
+  - Comando `scripts/coletar_proventos_b3.py` (L6-B, coleta autorizada pelo Marcos em 23/11/2026, adendo 1, A3).
+    - O código CVM de cada ticker é o da entrega do FCA da referência mais nova que traz o ticker. Quatro dos cinco tickers já saíram do índice atual; só a OIBR3 está nele, com o mesmo código.
+    - A coleta usa o produtor existente (`coletar`, `gravar_eventos`, `gravar_proventos`), com proveniência, sem regra nova de identidade. Um pedido de cada vez, com pausa, só nos endpoints da B3 já usados.
+    - Falha por ticker vai para o resultado, sem interromper os outros. Não sobrescreve um resultado anterior. Com dados no banco, exige o backup verificado (a conferência do `backfill_fase3`).
+  - Testes sem rede (`tests/test_coletar_proventos_b3.py`, 7): vínculo pela referência mais nova do FCA; referência com dois códigos e código não numérico não vinculam; gravação com proveniência, falha da B3 registrada e pausa entre pedidos; o `main` recusa banco com dados sem backup e não sobrescreve o resultado.
+  - Depois da revisão, as duas gravações de cada ticker passaram para uma transação explícita, desfeita na falha. O `RELEASE` do savepoint de `gravar_eventos`, fora de transação, já confirmava os eventos, e uma falha em `gravar_proventos` os deixava gravados para um ticker com erro. Teste: falha simulada entre as gravações não deixa eventos. Na execução real não houve efeito, porque as cinco falhas aconteceram antes de gravar.
+- **Execução real** (04/12/2026): backup verificado em `outputs/f4-d17-backup/20261204T024428524193Z/` (cópia e restauração iguais, SHA-256 `ee64c2caaab7…`, `schema_version` 13). Resultado em `outputs/F4-D17/coleta.json`:
+  - AESB3 (código 25640, FCA 2024), ENBR3 (19763, FCA 2022), JBSS3 (20575, FCA 2025) e OIBR3 (11312, FCA 2026): "cadastro da B3 sem nome de pregão ou código do emissor". A B3 não devolve o emissor.
+  - CESP6 (2577, FCA 2021): "complemento da B3 sem eventos em ações ou em dinheiro".
+  - Nada foi gravado: as contagens do banco continuam as do backup.
+- **Ganho:** zero, contra até 70 retornos e 10 Bazin esperados. As cinco companhias não têm relação de proventos na B3 hoje e ficam como limitação declarada no F4-D16. O levantamento previa isso para AESB3, CESP6 e ENBR3 (incorporadas). JBSS3 saiu da B3 em 2025. A OIBR3 continua no índice, mas o cadastro da B3 vem vazio.
+- **Gate** (`outputs/F4-D17/gate.txt`): 5659 passed, 1 skipped, 28 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
