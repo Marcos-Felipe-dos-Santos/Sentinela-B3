@@ -1302,3 +1302,18 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Suíte: 5663 passed, 1 skipped, 28 xfailed.
 - **Mutação** (`outputs/F4-C35/mutacao.log`): `_identidade_com_o_pregao` 105/119 = 88,2%. As linhas novas foram mortas; os sobreviventes são do código anterior (o padrão `raiz_ligada=True` e o `if ticker`).
 - **Decisões que ficaram para o Marcos:** nenhuma. A saída de segurança não foi necessária: o F4-C35 e o F4-C36 couberam bem antes de meio dia.
+
+### F4-C36 — fix: abstain on stock events under the new ISIN without an official link
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:** BUG-4-46, decisão (2) do Marcos de 04/12/2026 (auditoria Codex 7, bloqueio do F4-D11). No consumidor do retorno (`BacktestPIT._retornos`), um evento em ações sob um ISIN diferente do ISIN do ticker, mas da mesma espécie, abstém com `MOTIVO_EVENTO_SOB_OUTRO_ISIN` ("evento em ações sob outro ISIN da mesma espécie sem vínculo oficial com o ISIN do ticker"), em vez de ser descartado. Não há fonte com o vínculo oficial entre os ISINs (vigência e espécie na data ex), então o retorno não reconcilia. Os eventos de outra espécie continuam como antes.
+- **Testes:**
+  - Regressão BUG-4-46 (`tests/regressao/test_bug_4_46_evento_da_raiz_ligada_no_retorno.py`), pelos produtores reais: coleta de MOTV com a bonificação de 10% sob `BRMOTVACNOR7` e data com em 14/04/2025; COTAHIST da CCRO3 com `BRCCROACNOR2` de 09/04 a 30/04/2025; FCA com o código 18821. Antes, o retorno saía −3,68%, sem a bonificação (`outputs/F4-C36/vermelho.txt`, 1 xfail). Agora abstém com o motivo.
+  - Controle: a mesma janela sem o evento tem retorno.
+  - Suíte: 5665 passed, 1 skipped, 28 xfailed.
+- **Revisão 1 (NÃO PODE COMMITAR):** a regra só cobria os eventos com data ex no horizonte. Os eventos sem prova e os sem data ex sob outro ISIN ainda eram pulados com `continue`. Agora os três caminhos usam o mesmo auxiliar, `sob_outro_isin` (mesma espécie, ISIN diferente). Nos dois laços, o evento deixa de ser pulado e cai na abstenção que o laço já tinha para o horizonte ("evento em ações sem prova no horizonte" e "evento em ações sem data ex demonstrada no horizonte").
+  - Dois casos novos na regressão, com o `b3_proventos` real e só o `eventos_ate` trocado. Sem a regra nos laços, os dois falham (`outputs/F4-C36/vermelho-revisao.txt`).
+  - Suíte: 5669 passed, 1 skipped, 28 xfailed (inclui os 2 do F4-C37, fora deste commit). Golden igual (`tests/test_equivalencia_motores.py` na suíte; gate abaixo).
+- **Mutação** (`outputs/F4-C36/mutacao.log`; refeita na revisão, `mutacao-r2.log`): `_retornos` 623/646 = 96,4% na primeira versão e 635/660 = 96,2% depois da revisão. Nas linhas novas sobram dois mutantes. O padrão `"XXXX"` é equivalente. O `len(outro) == 12 or True` não é: `especie_do_isin` não confere o tamanho, e um ISIN malformado da mesma espécie seria pulado pelo código e abstido pelo mutante (pendência do bloco 2).
+- **Decisões que ficaram para o Marcos:** nenhuma. O ganho do F4-D11 no retorno cai onde houver evento sob o ISIN novo; a medição é do F4-D15.

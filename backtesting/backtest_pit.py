@@ -32,6 +32,11 @@ AVISO_EXPLORATORIO = "possível reapresentação posterior não observável"
 # F4-D04 (ficha F4-D01b, D3): componente ausente abstém; o evento só na componente não some.
 MOTIVO_UNIT_SEM_COMPONENTES = "provento da unit sem todas as componentes na relação"
 MOTIVO_EVENTO_DE_COMPONENTE = "evento em ações de componente da unit sem reconciliação"
+# BUG-4-46 (decisão do Marcos de 04/12/2026): evento da mesma espécie sob outro ISIN da companhia
+# (raiz ligada, F4-D11) sem vínculo oficial com o ISIN do ticker na data ex.
+MOTIVO_EVENTO_SOB_OUTRO_ISIN = (
+    "evento em ações sob outro ISIN da mesma espécie sem vínculo oficial com o ISIN do ticker"
+)
 MOTIVO_UNIT_AMBIGUA = "provento da unit com mais de uma linha da mesma componente"
 MOTIVO_CODIGO_CVM_SEM_VINCULO = (
     "código CVM do ativo sem vínculo do ticker no FCA até o último pregão do horizonte"
@@ -709,12 +714,25 @@ class BacktestPIT:
                     in evento.get("cd_cvms", [evento.get("cd_cvm")])
                 )
 
+            def sob_outro_isin(evento: dict) -> bool:
+                """Mesma espécie do ticker sob outro ISIN (BUG-4-46, decisão do Marcos de
+                04/12/2026): sem vínculo oficial entre os ISINs, não é descartado em silêncio."""
+                outro = str(evento.get("isin") or "").strip()
+                especie = especie_do_isin(outro) if len(outro) == 12 else None
+                return (
+                    isin is not None
+                    and outro != isin
+                    and especie is not None
+                    and especie == especie_do_isin(isin)
+                )
+
             for evento in eventos_lidos["sem_prova"]:
                 isin_declarado = str(evento.get("isin") or "").strip()
                 if (
                     isin is not None
                     and isin_declarado not in ("", isin)
                     and not da_componente(evento)
+                    and not sob_outro_isin(evento)
                 ):
                     continue
                 try:
@@ -732,6 +750,7 @@ class BacktestPIT:
                         isin is not None
                         and isin_declarado not in ("", isin)
                         and not da_componente(evento)
+                        and not sob_outro_isin(evento)
                     ):
                         continue
                     try:
@@ -757,6 +776,10 @@ class BacktestPIT:
                 if evento.get("isin") != isin:
                     if da_componente(evento):
                         motivo_evento = MOTIVO_EVENTO_DE_COMPONENTE
+                        break
+                    if sob_outro_isin(evento):
+                        # a mesma espécie sob outro ISIN não é descartada em silêncio
+                        motivo_evento = MOTIVO_EVENTO_SOB_OUTRO_ISIN
                         break
                     if evento.get("isin") is None:
                         motivo_evento = (
