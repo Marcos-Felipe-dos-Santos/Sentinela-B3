@@ -57,7 +57,15 @@ def _texto(linha: Mapping, coluna: str) -> str:
 
 
 def _entrega(linha: Mapping, entregas: Iterable[Mapping], cnpj: str) -> dict | None:
-    """A entrega do índice que prova a versão da linha (ID, CNPJ, referência e versão)."""
+    """A entrega do índice que prova a versão da linha (ID, CNPJ, referência e versão).
+
+    BUG-4-50: identificador ausente não prova nada, nem quando o índice omite o mesmo campo.
+    """
+    if not all(
+        _texto(linha, coluna)
+        for coluna in ("ID_Documento", "Versao", "Data_Referencia")
+    ):
+        return None
     provas = {
         (_texto(e, "DT_RECEB"), _texto(e, "LINK_DOC"))
         for e in entregas

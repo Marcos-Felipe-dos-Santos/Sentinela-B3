@@ -1399,3 +1399,13 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Executor:** claude-code (Opus 5.5)
 - **Status:** registro
 - **O que foi feito:** as correções (a), (b) e (c) entraram na fila como F4-C40 (BUG-4-50), F4-C41 (BUG-4-51) e F4-C42 (BUG-4-49), antes do F4-D12b. A proveniência completa do FRE ficou como aceite do F4-D12c, e a normalização do código CVM com zero à esquerda foi para o bloco 2. Decisões em `docs/decisoes/decisoes-fase4.md`.
+
+### F4-C40 — fix: abstain on an FRE line without document id or version
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:** BUG-4-50, decisão (a) do Marcos de 04/12/2026 (auditoria Codex 8). Em `acoes_fre._entrega`, a linha sem `ID_Documento`, `Versao` ou `Data_Referencia` (vazio, nulo ou só espaços) não tem prova no índice, nem quando o índice omite o mesmo campo; a seleção abstém com o motivo da versão sem prova. A referência entrou com o ID e a versão pela mesma razão (o vazio casava com o vazio), como decisão delegada da política §1.3 (conferência mais forte que a fonte permite), além do texto da decisão (a); o caso da referência entrou com a correção, sem passar pelo xfail antes.
+- **Testes:** regressão `tests/regressao/test_bug_4_50_fre_documento_ou_versao_vazios.py`. Seis casos das duas fontes omitindo o mesmo campo, xfail estritos antes da correção (vermelho em `outputs/F4-C40/vermelho.txt`: `2000000.0 is None`); o sexto, da referência, entrou com a correção. Mais dois casos de um lado só e um controle. Suíte: 5740 → 5749 passed, 1 skipped, 29 xfailed, mais os casos das regressões não rastreadas do F4-C41 e F4-C42 na execução do gate; golden igual.
+- **Mutação** (`outputs/F4-C40/mutar.py`, `_entrega`): 92 de 92 (100%).
+- **Resíduos:** `outputs/F4-C40/`, fora do git.
+- **Decisões que ficaram para o Marcos:** nenhuma.
