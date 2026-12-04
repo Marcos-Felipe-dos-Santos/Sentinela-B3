@@ -1367,3 +1367,29 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Vermelho em `outputs/F4-C38/vermelho.txt`.
   - A correção é do bloco 2 (pendência do F4-C38). O registro do BUG-4-48 no README fica "aberto".
 - **Testes:** suíte com 5672 passed, 1 skipped, 29 xfailed (antes, 28 xfailed). O teste grava só a ordem em que o hash sai errado (alheio antes); a ordem inversa entra com a correção do bloco 2.
+
+### F4-D12a — feat: check FRE share counts against the DRE basic EPS
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[x]`
+- **O que foi feito:**
+  - Divisão do F4-D12 em três itens (DD-103).
+  - `sentinela/data/acoes_fre.py` implementa a ficha F4-D01c, aprovada em 03/12/2026, em funções puras ainda sem ligação:
+    - `selecionar`: itens 1 e 2 da ficha. Mesmo CNPJ e exercício social; junta pelo `ID_Documento` com CNPJ, referência e versão; `DT_RECEB` antes de D; referência mais nova entregue (DD-104); só o perímetro consolidado; linhas conflitantes abstêm.
+    - `conferir`: itens 3 a 5. Quantidade positiva e finita; `Unidade` ou `Mil` declarados; `inferir_escala` em toda classe com LPA básico válido e único; escala inferida igual à declarada; unit abstém.
+    - `acoes_do_fre`: item 6. Origem "ações do FRE (outro documento do lucro), conferidas pelo LPA", a proveniência dos dois lados (FRE com arquivo, documento, referência, versão, entrega e link; DFP como veio), as razões por classe e a etapa que impediu a ligação.
+  - Fora de 2010 a 2019, a função devolve `None`.
+- **Revisão 1 (diário sem a suíte; médios):**
+  - `dia` passou a ser obrigatório em `selecionar` e `acoes_do_fre`, porque a ficha exige `DT_RECEB` < D sempre; a ligação do F4-D12c passa o dia da análise também no presente.
+  - O conflito agora compara o valor como número (`2000000` e `2000000.00000000` não conflitam).
+  - Ficam para o F4-D12c, como pendência do item: o arquivo do índice de entregas precisa de fonte e hash próprios; a montagem do dicionário de LPA pela espécie única (linha agregada); o lucro em tipos numéricos do pandas; e o ano igual ao do `fim`.
+  - Ficam também para o F4-D12c: a linha consolidada sem prova não entra no conflito (a fonte aberta guarda só a última versão), e os nomes `Escala_Moeda` e `Informacao_Financeira` com o texto "Consolidado" foram conferidos nos ZIPs de 2011, 2016 e 2020. Na conta `f`, a escala é sempre "Unidade" e o perímetro é "Consolidado", "Individual" ou vazio.
+- **Testes:** `tests/test_acoes_fre.py`, 68 casos.
+  - Cobrem os do aceite da ficha: espécie única (o exemplo independente da ficha), classes convergentes, classe sem LPA, classes divergentes, Unidade contradita, entrega em D, versão sem prova, quantidade ou LPA inválidos, intervalo e perímetro divergentes e unit.
+  - Cobrem também a referência mais nova, a mais nova sem prova, versões conflitantes, o mesmo valor escrito de outro jeito e as bordas de 2010 e 2019.
+  - A prioridade da Composição do Capital e a falta de prova de base da unit no produtor real ficam no F4-D12c.
+  - Suíte: 5672 → 5740 passed, 1 skipped, 29 xfailed (sem mudança); golden igual (SHA256 `6ad8308191a7c971…`).
+- **Mutação** (`outputs/F4-D12a/mutar.py`, só `acoes_fre.py`): 95,9% (448 de 467) → 99,1% (463 de 467) com os casos novos → 98,3% (466 de 474) depois da revisão. As sobreviventes são equivalentes: defaults de texto que já tornam o valor ilegível, trocas de caixa entre valores normalizados e o texto de reserva do valor ilegível no conflito.
+- **Resíduos:** `outputs/F4-D12a/` (o `mutar.py` e os logs de mutação), fora do git.
+- **Para o Marcos revisar:** DD-103 (divisão) e DD-104 (referência mais nova entregue antes de D).
+- **Decisões que ficaram para o Marcos:** nenhuma; DD-103 e DD-104 em `pendencias.md` para a revisão cruzada.
