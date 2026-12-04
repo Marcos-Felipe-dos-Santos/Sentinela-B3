@@ -1357,3 +1357,13 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - A segunda é do caso pelo produtor da própria regressão nova, a investigar se a (b) seguir.
 - **Medição** (`outputs/F4-C24b/medir_b.py`, `medicao.txt`, banco só leitura): a (b) não tira retorno nenhum da sonda C3. Dos 1110 retornos, 903 têm o complemento inteiro depois de T e 207 têm par até T.
 - **Decisões que ficaram para o Marcos:** (i) a (b) literal, com autorização para ajustar o caso do BUG-3-61; ou (ii) a leitura "conhecido até T", que coincide com a regra vigente e fecha o BUG-4-39 só com casos verdes, sem mudança de código. Detalhe em `pendencias.md`.
+
+### BUG-4-48 — test: regressão da proveniência em raiz reciclada
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** registro (regra de bugs, item 1: o bug confirmado vira teste no mesmo dia; revisão do registro do F4-C38)
+- **O que foi feito:** regressão xfail estrita `tests/regressao/test_bug_4_48_proveniencia_de_provento_em_raiz_reciclada.py`.
+  - Cenário: o outro código CVM da raiz grava antes a mesma linha, numa página de hash próprio. A leitura escolhe a coleta do ativo, mas o provento sai com o hash da página alheia. O teste também exige o código CVM da declaração no provento.
+  - Vermelho em `outputs/F4-C38/vermelho.txt`.
+  - A correção é do bloco 2 (pendência do F4-C38). O registro do BUG-4-48 no README fica "aberto".
+- **Testes:** suíte com 5672 passed, 1 skipped, 29 xfailed (antes, 28 xfailed). O teste grava só a ordem em que o hash sai errado (alheio antes); a ordem inversa entra com a correção do bloco 2.
