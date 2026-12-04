@@ -263,3 +263,35 @@ do git) sobre o diff `504317b..6c6cc4a`. As correções entram antes do F4-C25, 
 - **Sem mudança na decisão (c).** O F4-C24 continua `[!]`. Como a decisão segue vigente e o
   defeito está aberto, a regressão do BUG-4-39 é versionada como xfail estrita (F4-C32,
   `test:`), sem correção.
+
+## Decisões do Marcos de 04/12/2026 sobre a auditoria Codex 7 do bloco 1
+
+Respostas à auditoria Codex 7 (`outputs/auditorias/auditoria-fase-4-codex-7-relatorio.md`, fora
+do git) sobre o diff `6c6cc4a..6ae6a20`, com veredito "não pode seguir". As correções entram
+antes do F4-D12, cada uma com D27 (regressão xfail estrita), produtor real, mutação ≥ 80% nas
+funções tocadas, golden igual e revisão (fila F4-C35 a F4-C39).
+
+- **(1) D11, CODISI de terceiro.** A ligação de raiz nunca dispensa a prova da raiz do CODISI
+  que veio do pregão. A regressão do BUG-4-33 (`tests/regressao/test_bug_4_33_*`) passa a
+  exigir identidade original demonstrada ou abstenção explícita, mesmo com coleta da companhia
+  sob a raiz nova (F4-C35).
+- **(2) D11, evento sob o ISIN novo.** Sem vínculo oficial entre os ISINs (vigência e espécie na
+  data ex), o retorno abstém explicitamente; nunca descarta o evento em silêncio. Regressão com
+  bonificação de 10% sob o ISIN novo dentro da negociação do ticker antigo (F4-C36). Resposta à
+  pergunta 1 do relatório.
+- **(3) D17, ticker com mais de um CNPJ na referência do FCA.** Erro por ticker, nenhuma chamada
+  à B3 e nenhuma gravação, nas duas ordens de leitura (F4-C37). Resposta à pergunta 2.
+- **Saída de segurança.** Se (1) e (2) juntos passarem de meio dia de trabalho, a ligação de raiz
+  do F4-D11 é desligada (volta ao comportamento anterior, com os testes do BUG-4-33 verdes) e o
+  D11 é declarado como limitação no F4-D16, com registro no diário.
+- **(4)** O ganho do F4-D11 é de janelas distintas (59, 57 e 55 em 12, 24 e 36 meses), não de
+  linhas por lente; diário e fila corrigidos neste registro. A medição do que passa de abstenção
+  a valor fica no F4-D15.
+- **(5)** Proveniência em raiz reciclada (fonte, hash e código CVM da coleta escolhida, nas duas
+  ordens de gravação) entra como `fix:` se couber no dia (F4-C38); senão, pendência do bloco 2.
+- **(6)** Teste integrado provando que duas declarações da migração 013 geram um único fator no
+  consumidor de fatores (F4-C39, `test:`).
+- **F4-C24 pela opção (b):** a DD-90 com corte exige um par com data com até T só quando o
+  complemento tem algum provento com data com até T; quando o complemento inteiro é posterior a
+  T (sem fluxo conhecido até T para comparar), vale a regra vigente.
+- As demais ressalvas do relatório vão para as pendências do bloco 2.

@@ -1256,7 +1256,7 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
     - o código `018820` é normalizado só nos zeros à esquerda.
   - A raiz do ticker com coleta de outro código (raiz reciclada) não liga: abstém pelo código divergente (caso da revisão). A série ajustada (`serie_ajustada.serie_do_banco`) não recebe a ligação (pendência).
   - Três asserções de contrato da chamada ganharam o `cnpj`, sem outra mudança: `tests/test_backtest_pit_retornos.py`, `tests/test_historico_unidades.py` e o teste do BUG-4-36.
-- **Medição** (`outputs/F4-D11/medir.py`, `medicao.txt`, banco só para leitura): das observações da sonda C3 abstidas por "sem coleta", a raiz ligada alcança **295, 285 e 275 retornos** (12, 24 e 36 meses) e **51, 50 e 49 Bazin**, exatamente o ganho esperado do levantamento. A conta é da ligação; o valor final ainda passa pela identidade e pelas outras regras (a sonda final, F4-D15, mede).
+- **Medição** (`outputs/F4-D11/medir.py`, `medicao.txt`, banco só para leitura): das observações da sonda C3 abstidas por "sem coleta", a raiz ligada alcança **295, 285 e 275 linhas de lentes**, que são **59, 57 e 55 janelas distintas de retorno** (12, 24 e 36 meses; corrigido em 04/12/2026 pela auditoria Codex 7) e **51, 50 e 49 Bazin**, exatamente o ganho esperado do levantamento. A conta é da ligação; o valor final ainda passa pela identidade e pelas outras regras (a sonda final, F4-D15, mede).
 - **Mutação** (`outputs/F4-D11/mutacao.log` e `mutacao-2.log`): **394 mortos de 444 = 88,7%** no conjunto. Por função: `_emissor_da_coleta` 38/49 (os 11 sobreviventes são equivalentes: 6 de caixa do SQL, `lstrip("XX0XX")` e `"XXXX"` sobre código numérico, e `and not cnpj`, que sem código também não liga), `_identidade_com_o_pregao` 102/116, `eventos_ate` 116/125 e `relacao_ate` 138/154.
 - **Gate** (`outputs/F4-D11/gate.txt`): 5653 passed, 1 skipped, 28 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual. O aviso de arquivos fora da linha foi resolvido nomeando os testes na linha do item.
 - **Limitação, para o F4-D16:** com a raiz ligada, o retorno ignora os eventos em ações declarados no ISIN da raiz nova, porque o ticker tem o ISIN antigo e os eventos de outro ISIN são pulados. Na janela, a ação negocia com a raiz antiga.
@@ -1278,3 +1278,15 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Nada foi gravado: as contagens do banco continuam as do backup.
 - **Ganho:** zero, contra até 70 retornos e 10 Bazin esperados. As cinco companhias não têm relação de proventos na B3 hoje e ficam como limitação declarada no F4-D16. O levantamento previa isso para AESB3, CESP6 e ENBR3 (incorporadas). JBSS3 saiu da B3 em 2025. A OIBR3 continua no índice, mas o cadastro da B3 vem vazio.
 - **Gate** (`outputs/F4-D17/gate.txt`): 5659 passed, 1 skipped, 28 xfailed; Ruff do CI e completo verdes; golden `6ad8308191a7c971…` igual.
+
+### Registro — decisões do Marcos de 04/12/2026 sobre a auditoria Codex 7
+
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** registro
+- **O que foi feito:**
+  - Decisões registradas em `docs/decisoes/decisoes-fase4.md` (seção de 04/12/2026).
+  - Fila F4-C35 a F4-C39 antes do F4-D12.
+  - Ressalvas do relatório nas pendências do bloco 2.
+  - O ganho do F4-D11 foi corrigido no diário e na fila: são 59, 57 e 55 janelas distintas, não 295 linhas por lente.
+  - O F4-C24 segue pela opção (b), depois da fila curta.
