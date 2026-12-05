@@ -54,7 +54,7 @@ def test_contexto_pvp_recebe_dia_local(monkeypatch):
     monkeypatch.setattr(fii_engine, "date", Calendario)
     calcular = Mock()
     monkeypatch.setattr(fii_engine._FII_NAV, "calcular", calcular)
-    fii_engine.FIIEngine()._faixa_pvp(1, as_of=AS_OF)
+    fii_engine.FIIEngine()._lente_pvp(1, as_of=AS_OF)
     assert calcular.call_args.args[0].as_of == DIA
 
 

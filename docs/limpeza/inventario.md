@@ -403,3 +403,18 @@ Inventário antes → depois, com os comandos da seção inicial (logs em `outpu
 ## F4-A18 — mapas aposentados na mutação e exceções do vulture (25/11/2026)
 
 `cvm_fii_map.py` e `cvm_ticker_map.py` saem do `source_paths` do `[tool.mutmut]` (achado 18 do Gemini): a cascata não os lê desde o F2A-31. Os arquivos ficam, porque `scripts/levantamento_fase2a.py`, `scripts/dossie_fase2.py` e testes ainda os importam. Por isso entram no `also_copy`, copiados para `mutants/` sem mutação; sem isso, a suíte quebraria na coleta dentro da mutação. A sonda em `outputs/F4-A18/mutacao-sonda.txt` repete o resultado do F4-A11b. No `vulture_whitelist.py`, os comentários do F3-6 passam a dizer que a camada está ligada ao app pelo `AnalysisService` desde o F3-6b, e que o `with_warning` segue sem chamador de produção. A exceção `max_age_days` fica: sem ela, o vulture acusa os dublês de `buscar_fundamentos_cache` em `tests/test_market_engine.py:77` e `:453`. Inventário antes → depois (`outputs/F4-A18/`): vulture ≥ 80% 9 → 9 linhas, iguais; deptry 2 → 2 achados (`pyarrow` e `pytest`), iguais.
+
+## F4-A07b — faixa de P/VP do FII aposentada (05/12/2026)
+
+Pela ficha FII 1.4, aprovada pelo Marcos em 05/12/2026, o P/VP do FII é só contexto descritivo.
+
+**O que saiu:**
+- de `sentinela/methods/fii_nav.py`: as constantes `FAIXA_PREMIO_ALTO`, `FAIXA_PREMIO_MODERADO` e `FAIXA_DESCONTO`, a premissa da faixa e os campos `premio_alto`, `premio_moderado` e `desconto` de `FiiNavParams`. O dataclass fica vazio, como o `GrahamParams`, e o método sobe para a versão 1.3.0;
+- de `fii_engine.py`: `FIIEngine._faixa_pvp`. O motor chama a lente sem parâmetros por `_lente_pvp`, para a rastreabilidade continuar registrando o P/VP;
+- de `sentinela/reports/rastreabilidade.py`: a exceção do "P/VP do FII". A premissa descritiva passou a ser a do próprio método.
+
+**Busca nos `.py`:** nenhum leitor das constantes `FAIXA_*`, de `_faixa_pvp` ou dos três campos.
+
+**O que ficou:** `FII_PVP_PREMIO_ALTO`, `FII_PVP_PREMIO_MODERADO` e `FII_PVP_DESCONTO` no `MacroContext` (`config.py`). A grade do golden (`tests/golden_motores.py`) os usa como fronteiras de entrada do P/VP, e mexer nela mudaria o golden. A saída de produção não os lê mais. A retirada fica para o bloco 2, com a regravação da grade.
+
+**Inventário antes → depois** (`outputs/F4-A07b/`): vulture ≥ 80% 13 → 13 linhas, Ruff completo 153 → 153, deptry 3 achados, sem dependência tocada.

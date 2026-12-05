@@ -128,12 +128,34 @@ def test_relatorio_mostra_cada_metodo_com_versao():
     assert "Distância ao preço" in html
 
 
+def test_bloco_do_metodo_traz_alertas_escopo_e_parametros_de_qualquer_metodo():
+    # F4-A07b: sem a exceção do "P/VP do FII", os alertas vêm do resultado, para todo método.
+    from sentinela.domain.units import Ratio
+    from sentinela.methods.base import MethodResult
+    from sentinela.methods.bazin import Bazin, BazinParams
+    from sentinela.methods.fii_nav import FiiNav, FiiNavParams
+
+    params = BazinParams(dy_min=0.05, dy_armadilha=0.15)
+    esperados = {
+        "P/VP do FII": [],
+        "Bazin": [("dy_min", "0.05"), ("dy_armadilha", "0.15")],
+    }
+    for inst, p in ((FiiNav(), FiiNavParams()), (Bazin(), params)):
+        resultado = MethodResult(inst.nome, inst.version, Ratio(1.2), alertas=("x",))
+        bloco = rastreabilidade._bloco_metodo((inst, None, p, resultado))
+        assert bloco["params"] == esperados[inst.nome]
+        assert bloco["alertas"] == ["x"]
+        assert bloco["premissas"] == list(inst.assumptions)
+        assert bloco["applies_to"] == rastreabilidade._escopo(inst)
+        assert bloco["nao_calculado"] is None and bloco["abstencao"] is None
+
+
 def test_relatorio_do_fii_mostra_rendimento_e_lente_de_pvp():
     html = _html(_fii(pvp=0.8), eh_fii=True)
     assert "Rendimento do FII" in html and "P/VP do FII" in html
     assert (
         "Rendimento do FII <small>versão 2.1.0" in html
-        and "P/VP do FII <small>versão 1.2.0" in html
+        and "P/VP do FII <small>versão 1.3.0" in html
     )
     assert "desconto sobre o patrimônio" not in html
     assert "P/VP descritivo" in html

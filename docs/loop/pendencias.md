@@ -424,3 +424,6 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
 - 2026-12-05 · revisão do F4-C46 → bloco 2 · claude-code · ressalvas médias:
   - nenhum caso testa o BPA individual sem coluna (o filtro agora está no `try` e abstém só o ROE). Talvez explique um dos 2 mutantes sobreviventes de `_abertura_individual` (59/61);
   - o `TypeError` do `except` em `_abertura_individual` não tem gatilho conhecido (o início chega como texto). É captura defensiva a rever.
+- 2026-12-05 · revisão do F4-A07b → checkpoint do bloco 1 · claude-code · arquivos fora da linha do item, para o Marcos aceitar:
+  - `tests/test_rastreabilidade.py`: versão exibida 1.3.0 e teste direto de `_bloco_metodo`;
+  - `sentinela/methods/registry.py`: entrada 1.3.0 no CHANGELOG, exigida por `test_changelog_tem_a_1_0_0`.

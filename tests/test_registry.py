@@ -46,14 +46,8 @@ PARAMETROS_VIGENTES = {
         FiiYieldParams,
         {"spread": ("FII_SPREAD_TIJOLO", 0.03505842448151178)},
     ),
-    "P/VP do FII": (
-        FiiNavParams,
-        {
-            "premio_alto": ("FII_PVP_PREMIO_ALTO", 1.15),
-            "premio_moderado": ("FII_PVP_PREMIO_MODERADO", 1.05),
-            "desconto": ("FII_PVP_DESCONTO", 0.85),
-        },
-    ),
+    # Ficha FII 1.4 (F4-A07b): sem parâmetros; a faixa saiu.
+    "P/VP do FII": (FiiNavParams, {}),
 }
 
 
@@ -172,7 +166,7 @@ def test_changelog_tem_a_1_0_0():
             "Bazin": ["1.0.0", "1.0.1", "2.0.0", "2.1.0"],
             "Lynch": ["1.0.0", "1.1.0", "2.0.0", "2.1.0"],
             "Gordon": ["1.0.0", "1.1.0", "2.0.0", "2.1.0"],
-            "P/VP do FII": ["1.0.0", "1.1.0", "1.2.0"],
+            "P/VP do FII": ["1.0.0", "1.1.0", "1.2.0", "1.3.0"],
             "Rendimento do FII": ["1.0.0", "2.0.0", "2.1.0"],
             "Bancos": ["1.0.0", "1.1.0"],
         }[nome]  # F2A-21, F2A-25 e F2B-4

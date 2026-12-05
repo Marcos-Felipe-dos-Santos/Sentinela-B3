@@ -476,6 +476,6 @@ def test_fii_com_classe_oficial_nao_exige_bpp():
 
     r = FiiNav().calcular(
         _inputs(classe_ativo=AssetType.FII, modelo=None, pvp=Ratio(1.0)),
-        FiiNavParams(premio_alto=1.3, premio_moderado=1.1, desconto=0.9),
+        FiiNavParams(),
     )
     assert isinstance(r, MethodResult)

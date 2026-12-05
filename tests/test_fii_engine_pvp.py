@@ -9,11 +9,6 @@ from apoio_gordon import AS_OF_GORDON
 import fii_engine
 from fii_engine import FIIEngine
 from sentinela.methods.base import MethodResult
-from sentinela.methods.fii_nav import (
-    FAIXA_DESCONTO,
-    FAIXA_PREMIO_ALTO,
-    FAIXA_PREMIO_MODERADO,
-)
 
 
 def test_pontos_aposentados_nao_geram_score():
@@ -23,25 +18,19 @@ def test_pontos_aposentados_nao_geram_score():
     assert r["pvp"] == 0.8
 
 
-@pytest.mark.parametrize(
-    ("pvp", "alertas"),
-    [
-        (1.16, (FAIXA_PREMIO_ALTO,)),
-        (1.15, (FAIXA_PREMIO_MODERADO,)),
-        (1.05, ()),
-        (0.85, ()),
-        (0.84, (FAIXA_DESCONTO,)),
-    ],
-)
-def test_faixa_usa_os_limites_do_macro_context(pvp, alertas):
-    r = FIIEngine()._faixa_pvp(pvp)
+@pytest.mark.parametrize("pvp", [1.16, 1.15, 1.05, 0.85, 0.84])
+def test_lente_sem_faixa_nem_alerta(pvp):
+    # Ficha FII 1.4 (F4-A07b): os antigos limites do MacroContext não geram alerta.
+    r = FIIEngine()._lente_pvp(pvp)
     assert isinstance(r, MethodResult)
-    assert r.alertas == alertas
+    assert r.valor.valor == pvp
+    assert r.alertas == ()
+    assert not hasattr(FIIEngine, "_faixa_pvp")
 
 
 @pytest.mark.parametrize("ruim", [math.nan, math.inf, -math.inf])
 def test_pvp_nao_finito_nao_calcula_a_lente(ruim):
-    assert FIIEngine()._faixa_pvp(ruim) is None
+    assert FIIEngine()._lente_pvp(ruim) is None
 
 
 # ── F2A-11: sem P/VP positivo, a lente se abstém ─────────────────────────────

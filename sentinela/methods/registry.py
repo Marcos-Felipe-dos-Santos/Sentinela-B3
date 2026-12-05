@@ -110,7 +110,13 @@ for _nome, _versao in (
 ):
     CHANGELOG[_nome] += (Mudanca(_versao, _ESCOPO_EMPRESA),)
 CHANGELOG["Rendimento do FII"] += (Mudanca("2.1.0", _ESCOPO_FII),)
-CHANGELOG["P/VP do FII"] += (Mudanca("1.2.0", _ESCOPO_FII),)
+CHANGELOG["P/VP do FII"] += (
+    Mudanca("1.2.0", _ESCOPO_FII),
+    Mudanca(
+        "1.3.0",
+        "ficha FII 1.4: P/VP só descritivo; saem a faixa e os alertas de prêmio e desconto",
+    ),
+)
 CHANGELOG["Bancos"] += (
     Mudanca(
         "1.1.0",

@@ -1737,3 +1737,19 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - banda de preço de ±25%;
   - P/VP só descritivo.
 - O `[DECISÃO]` foi marcado `[x]`, e a ordem segue com F4-A07b, F4-D02 e F4-D03. O F4-D02 entrega a calibração do k_PL e o relatório da tolerância de pregões, para o Marcos decidir.
+
+## 2026-12-05 · F4-A07b · limpeza · claude-code
+- **Feito:** a faixa de P/VP do FII foi aposentada, conforme a ficha FII 1.4 aprovada.
+  - O `FiiNav` 1.3.0 devolve o P/VP sem faixa nem alertas.
+  - Saíram as constantes `FAIXA_*`, a premissa da faixa e os três limites de `FiiNavParams`, agora vazio.
+  - `FIIEngine._faixa_pvp` deu lugar a `_lente_pvp`, sem parâmetros, para a rastreabilidade continuar registrando a lente.
+  - A exceção do "P/VP do FII" na rastreabilidade saiu.
+  - O CHANGELOG ganhou a 1.3.0.
+  - O P/VP continua na saída como contexto (`pvp`), também com a lente de rendimento abstida (F4-A07).
+- **Testes:**
+  - As asserções da faixa viraram a asserção de que não há alerta, nos antigos limites e nos vizinhos.
+  - Os parâmetros da regressão BUG-2A-17 viraram `FiiNavParams()`; o caso P/VP ≤ 0 e a abstenção ficam iguais.
+  - Fora da lista de arquivos do item, `tests/test_rastreabilidade.py` mudou por consequência do aceite: a versão exibida passou de 1.2.0 para 1.3.0. Ganhou também um teste direto de `_bloco_metodo`, que verifica alertas, escopo, premissas e parâmetros de qualquer método.
+- **Mutação** (`outputs/F4-A07b/mutacao-resumo.txt`): `_calcular` 17/17, `_lente_pvp` 20/21, `analisar` 32/33 e `_bloco_metodo` 37/37. A primeira rodada deu 29/37 em `_bloco_metodo`, porque os alertas não tinham teste; o teste novo resolveu.
+- **Inventário:** `docs/limpeza/inventario.md`. As constantes `FII_PVP_*` do `config.py` ficam porque a grade do golden as usa como fronteiras.
+- **Gate** (`python scripts/gate.py --item F4-A07b`): 5884 → 5886 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`). O aviso "fora da linha" aponta `tests/test_rastreabilidade.py`, explicado acima.

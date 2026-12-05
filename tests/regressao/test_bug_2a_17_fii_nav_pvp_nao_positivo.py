@@ -18,7 +18,7 @@ from sentinela.methods.fii_nav import FiiNav, FiiNavParams
 # F2B-4: classe oficial FII (sem BPP de companhia).
 ESCOPO = {"classe_ativo": AssetType.FII}
 
-PARAMS = FiiNavParams(premio_alto=1.15, premio_moderado=1.05, desconto=0.85)
+PARAMS = FiiNavParams()
 
 
 @pytest.mark.parametrize("pvp", [0.0, -1.0])

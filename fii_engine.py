@@ -45,8 +45,9 @@ class FIIEngine:
             inputs, FiiYieldParams(spread=getattr(MACRO, "FII_SPREAD_TIJOLO", None))
         )
 
-    def _faixa_pvp(self, pvp, *, as_of: datetime | None = None):
-        """Lente de P/VP; None quando o P/VP não é finito (a lente não é calculada)."""
+    def _lente_pvp(self, pvp, *, as_of: datetime | None = None):
+        """Lente de P/VP descritiva (ficha FII 1.4, sem faixa); None quando o P/VP não é
+        finito (a lente não é calculada)."""
         if not math.isfinite(pvp):
             return None
         return _FII_NAV.calcular(
@@ -57,11 +58,7 @@ class FIIEngine:
                 pvp=Ratio(pvp),
                 classe_ativo=AssetType.FII,
             ),
-            FiiNavParams(
-                premio_alto=MACRO.FII_PVP_PREMIO_ALTO,
-                premio_moderado=MACRO.FII_PVP_PREMIO_MODERADO,
-                desconto=MACRO.FII_PVP_DESCONTO,
-            ),
+            FiiNavParams(),
         )
 
     def _contexto_descritivo(
@@ -219,7 +216,7 @@ class FIIEngine:
         dy_efetivo = dy
         # O patrimônio e a taxa nominal permanecem contexto, sem pontos ou sinais.
         if pvp is not None:
-            self._faixa_pvp(pvp, as_of=instante)
+            self._lente_pvp(pvp, as_of=instante)
         tipo = str(dados.get("tipo") or "TIPO INDISPONÍVEL")
 
         return _com_aviso(

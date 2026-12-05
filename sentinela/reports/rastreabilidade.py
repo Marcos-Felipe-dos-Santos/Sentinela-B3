@@ -392,11 +392,7 @@ def _bloco_metodo(registro) -> dict[str, Any]:
         bloco["intermediarios"] = [
             (i.nome, _formatar(i.valor)) for i in resultado.intermediarios
         ]
-        bloco["alertas"] = list(resultado.alertas) if inst.nome != "P/VP do FII" else []
-        if inst.nome == "P/VP do FII":
-            bloco["premissas"] = [
-                "P/VP descritivo; não forma preço monetário, score ou sinal"
-            ]
+        bloco["alertas"] = list(resultado.alertas)
     return bloco
 
 
