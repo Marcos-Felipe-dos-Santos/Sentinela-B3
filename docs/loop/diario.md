@@ -1850,3 +1850,14 @@ Executor: claude-code. Não houve mudança de código de produção.
 - **Registro:** `tests/regressao/README.md` ganhou a seção que retira a limitação do F3-AUD-E2E.
 - **Mutação:** não se aplica, porque o item não toca função de produção.
 - **Decisões delegadas:** nenhuma. Os recortes ficaram numa subpasta de `tests/fixtures/contratos/`, o caminho da linha do item, porque o teste de contratos só percorre os `*.json` do topo.
+
+## 2026-12-05 · docs: record Marcos decisions on the F4-D02c report
+
+Executor: claude-code. As decisões do Marcos de 05/12/2026 (noite) foram registradas em `decisoes-fase4.md` e na ficha FII 1.4 (§3d: D1 e D2).
+- Corte do COTAHIST pela data do pregão (opção c), que substitui o corte por geração de 03/12.
+- k_PL = 0,5.
+- De minimis de 1e-6 nos dois sentidos.
+- Banda de preço de ±25% mantida e tolerância zero de pregões até a sonda medir.
+- DD-107 ratificada.
+
+Entraram na fila o F4-D02d (regressões xfail) e o F4-D02e (implementação, depois da sonda). A sonda do F4-D15 (PID 143845) segue rodando, e nada de produção nem do banco foi tocado.

@@ -196,6 +196,11 @@ continua usando o critério de eventos oficiais da B3 (§3a).
   valor de `k_PL`, o limiar não existe e qualquer aumento de cotas (`q > 0`)
   abstém com o motivo de evento de cotas inexplicado; a calibração só mede,
   e o uso da regra começa na aprovação.
+  **Decisões do Marcos de 05/12/2026 (noite), depois da calibração do
+  F4-D02c:** `k_PL = 0,5` (com `q > 0`, a banda e `p > 0`, passa
+  `p/q ≥ 0,5`). Uma variação relativa de cotas com `|q| < 1e-6` conta como
+  cotas constantes (`q = 0`) nos dois sentidos: o resíduo de cotas
+  fracionárias não é emissão nem redução.
   Igualdade no limiar calibrado passa, PL estável ou em queda abstém com
   «suspeita de desdobramento ou bonificação: PL sem aumento compatível».
   Onde houver fonte documental de eventos disponível no corte, isto é, no
@@ -247,6 +252,18 @@ continua usando o critério de eventos oficiais da B3 (§3a).
   interface de hoje (`calendario_do_banco(conn, inicio, fim)`) não recebe
   o corte: o F4-D02 passa D ao produtor do calendário e aplica o filtro
   dentro dele, não no consumidor.
+  **Corte das cargas, decisão do Marcos de 05/12/2026 (noite), que
+  substitui o corte por geração de 03/12/2026 descrito acima.** Pela
+  regra de publicação da fonte (decisão 40), o fechamento de um pregão é
+  publicado pela B3 no próprio dia. A publicação da linha é a data do
+  pregão, e a linha de um pregão anterior a D vale mesmo quando vem de um
+  arquivo anual gerado depois de D. O hash do arquivo que inseriu a linha
+  entra na proveniência. O limite fica declarado no F4-D16: o arquivo
+  anual pode trazer correções posteriores ao pregão, e o banco não as
+  distingue da publicação original. Continuam valendo o intervalo até o
+  último pregão anterior a D, a tolerância zero de pregões sem negociação
+  (mantida até a sonda com esta regra medir o custo) e a banda de preço
+  de ±25%.
   Sem essa cobertura, abster com o motivo do calendário. Usar o
   último fechamento elegível até o fim da competência como âncora.
   Exigir preço válido e negociação em cada pregão esperado do intervalo

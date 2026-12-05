@@ -392,3 +392,18 @@ revisão e commit:
   Os dois números são do Marcos.
 - **Ordem:** F4-A07b, F4-D02, F4-D03, F4-D15 e F4-D16. Prazo: 10/12/2026. O que não fechar vira
   `[!]` "prazo do bloco 1".
+
+## Decisões do Marcos de 05/12/2026 (noite) sobre o relatório do F4-D02c
+
+1. **Corte das cargas do COTAHIST, opção (c).** A linha de um pregão anterior a D vale mesmo quando vem de um arquivo anual gerado depois de D.
+   - **Por quê:** o fechamento do pregão é publicado pela B3 no próprio dia (decisão 40, publicação da fonte).
+   - **Como fica:** a publicação da linha é a data do pregão, e o hash do arquivo entra na proveniência.
+   - **Limite declarado no F4-D16:** o arquivo anual pode trazer correções posteriores ao pregão.
+   - **Substitui** a decisão de 03/12/2026 sobre o corte por geração (auditorias Codex 4, 5 e 6).
+2. **k_PL = 0,5.**
+3. **De minimis de cotas:** variação relativa de cotas abaixo de 1e-6 conta como cotas constantes, nos dois sentidos.
+4. **Banda de preço de ±25%:** mantida.
+5. **Tolerância de pregões:** continua zero até a sonda com a regra (1) medir o custo.
+6. **DD-107** (divisão do F4-D02 em a, b e c) ratificada.
+
+Ordem dada: as regressões D27 de (1) a (3) como xfail estritas e o rascunho do F4-D16 enquanto a sonda do F4-D15 (PID 143845) roda; a implementação no F4-D02 só depois que ela terminar, e então a parte de FII da sonda de novo antes de fechar o F4-D15 e o F4-D16.
