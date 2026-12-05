@@ -427,3 +427,13 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
 - 2026-12-05 · revisão do F4-A07b → checkpoint do bloco 1 · claude-code · arquivos fora da linha do item, para o Marcos aceitar:
   - `tests/test_rastreabilidade.py`: versão exibida 1.3.0 e teste direto de `_bloco_metodo`;
   - `sentinela/methods/registry.py`: entrada 1.3.0 no CHANGELOG, exigida por `test_changelog_tem_a_1_0_0`.
+- 2026-12-05 · `[!]` F4-A07c (aceite 2 da ficha FII 1.4) · claude-code · **pergunta ao Marcos:**
+  - **Situação:** o aceite 2 da ficha pede, além da retirada da faixa (feita no F4-A07b):
+    - competência e idade do VP visíveis na saída;
+    - abstenção do próprio P/VP com VP inválido, ausente, com mais de três meses civis ou com base indeterminada.
+  - **O bloqueio:** hoje o P/VP do contexto vem de `dados['pvp']` de qualquer fonte (Informe, yfinance ou brapi), e a grade do golden injeta `pvp` sem competência. Aplicar a regra ao caminho de hoje muda a saída de todos os casos FII do golden: o P/VP abstém por falta de competência, e entram campos novos. A ficha só escreve o predicado "golden igual" para a retirada da faixa.
+  - **Opções:**
+    - (a) aprovar o predicado: só casos FII mudam, pela abstenção do P/VP sem VP do Informe datado, com o motivo, e pelos campos de competência e idade;
+    - (b) aplicar a regra só no caminho histórico (`MotorHistorico`), com o golden igual, deixando o caminho de hoje como está até o bloco 2.
+  - **Recomendação:** (a), porque a ficha não restringe a regra ao histórico e "ausente impede o próprio P/VP".
+  - Itens independentes seguem: F4-D02, F4-D03, F4-D15 e F4-D16.

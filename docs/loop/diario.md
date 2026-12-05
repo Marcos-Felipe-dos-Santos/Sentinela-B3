@@ -1753,3 +1753,8 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Mutação** (`outputs/F4-A07b/mutacao-resumo.txt`): `_calcular` 17/17, `_lente_pvp` 20/21, `analisar` 32/33 e `_bloco_metodo` 37/37. A primeira rodada deu 29/37 em `_bloco_metodo`, porque os alertas não tinham teste; o teste novo resolveu.
 - **Inventário:** `docs/limpeza/inventario.md`. As constantes `FII_PVP_*` do `config.py` ficam porque a grade do golden as usa como fronteiras.
 - **Gate** (`python scripts/gate.py --item F4-A07b`): 5884 → 5886 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`). O aviso "fora da linha" aponta `tests/test_rastreabilidade.py`, explicado acima.
+
+## 2026-12-05 · `[!]` F4-A07c · claude-code
+- O aceite 2 da ficha FII 1.4 tem duas partes. A retirada da faixa foi feita no F4-A07b (`21421ca`). A outra parte (competência e idade do VP visíveis, abstenção do P/VP com VP inválido, ausente, com mais de três meses ou com base indeterminada) não estava na linha do F4-A07b e virou o item F4-A07c.
+- Ele fica `[!]` pela política §3, itens 2 e 8: o golden grava a saída inteira do FII, e a regra muda todos os casos FII. A ficha só traz o predicado "golden igual" para a retirada da faixa. A pergunta, com as opções (a) aprovar o predicado e (b) aplicar a regra só no histórico, está em `pendencias.md`.
+- Segue o F4-D02, que não depende do F4-A07c.
