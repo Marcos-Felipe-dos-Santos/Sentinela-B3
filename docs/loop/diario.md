@@ -1705,3 +1705,17 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 ## 2026-12-05 · decisões do Marcos (DD-106, auditoria Codex 11) · docs · claude-code
 - **DD-106 ratificada**, com limitação declarada no F4-D16. A abertura sem BPA comparativo continua abstendo, e o F4-D15 mede a segunda fonte. Registro em `decisoes-fase4.md`.
 - **Auditoria Codex 11:** "não pode seguir", com dois bloqueadores no F4-D14. Eles entram na fila como F4-C45 (BUG-4-54, FRE consolidado com DRE individual) e F4-C46 (BUG-4-55, BPA de abertura de outra data), antes do F4-A07b. As ressalvas do relatório vão para o F4-D16 em `pendencias.md`.
+
+## 2026-12-05 · F4-C45 · fix · claude-code
+- **Bug:** BUG-4-54 (auditoria Codex 11, bloqueador do F4-D14). O F4-D14 tornou o exercício lido pela DRE individual elegível à ligação do FRE (F4-D12c), mas `acoes_fre.selecionar` continuava fixo na conta `f` do perímetro `Consolidado`. O FRE consolidado conferia o LPA da DRE individual e virava ações e VPA, e a conta `f` individual era recusada.
+- **D27:** `tests/regressao/test_bug_4_54_fre_perimetro_da_dre.py` em xfail estrito, pelo produtor histórico (ZIPs oficiais → `carga_cvm` → banco → `CVMProviderEm` → `series_cvm.serie_anual`). Três casos falhavam pelo motivo do bug (`outputs/F4-C45/vermelho.txt`):
+  - com DRE individual, o FRE consolidado dava 2.000.000 ações, nos casos "só" e "repetido";
+  - com as duas linhas, o seletor escolhia `Consolidado`.
+  - Os três casos da combinação consolidada já passavam e continuam passando. As marcas saíram, e os 6 casos passam.
+- **Correção:**
+  - `selecionar` e `acoes_do_fre` recebem o `perimetro` da DRE (`Consolidado` por padrão) e, sem a linha desse perímetro, abstêm com `MOTIVO_PERIMETRO` ou com o novo `MOTIVO_PERIMETRO_INDIVIDUAL`;
+  - `series_cvm._ligacao_fre` pede `Individual` quando o exercício tem a prova do F4-D14 (`ind["individual"]`);
+  - a proveniência do FRE registra o perímetro usado.
+- **Valores da auditoria:** lucro de R$ 4 milhões, LPA de R$ 2, PL de R$ 10 milhões e conta `f` de 2 milhões. Com o FRE individual, ações 2.000.000 e VPA de R$ 5; com o FRE só consolidado, o LPA de R$ 2 fica, e ações e VPA abstêm.
+- **Mutação** (`outputs/F4-C45/mutacao-resumo.txt`): `acoes_do_fre` 78/78, `selecionar` 249/254 e `_ligacao_fre` 99/99.
+- **Gate** (`python scripts/gate.py --item F4-C45`): 5876 → 5882 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`).

@@ -176,6 +176,12 @@ def _ligacao_fre(ano: int, ind: Mapping, eh_unit: bool) -> dict | None:
             "documento": ind.get("proveniencia"),
             "lpa_basico_linhas": ind.get("lpa_basico_linhas") or [],
         },
+        # BUG-4-54: a conta f do mesmo perímetro da DRE (individual no F4-D14)
+        perimetro=(
+            acoes_fre.PERIMETRO_INDIVIDUAL
+            if ind.get("individual")
+            else acoes_fre.PERIMETRO
+        ),
     )
 
 

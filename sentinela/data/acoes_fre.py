@@ -26,6 +26,7 @@ from sentinela.domain.units import Escala
 PRIMEIRO_EXERCICIO, ULTIMO_EXERCICIO = 2010, 2019
 CONTA = "f"
 PERIMETRO = "Consolidado"
+PERIMETRO_INDIVIDUAL = "Individual"  # BUG-4-54: o da DRE individual (F4-D14)
 ESCALAS = {"UNIDADE": Escala.UNIDADE, "MIL": Escala.MIL}
 ORIGEM = "ações do FRE (outro documento do lucro), conferidas pelo LPA"
 
@@ -34,6 +35,9 @@ MOTIVO_INTERVALO = "exercício social da conta f do FRE diverge do da DFP"
 MOTIVO_VERSAO = "versão do FRE sem prova no índice de entregas"
 MOTIVO_ENTREGA = "FRE do exercício entregue no dia da análise ou depois"
 MOTIVO_PERIMETRO = "perímetro da conta f do FRE não demonstrado como consolidado"
+MOTIVO_PERIMETRO_INDIVIDUAL = (
+    "perímetro da conta f do FRE não demonstrado como individual, o da DRE"
+)
 MOTIVO_CONFLITO = "linhas da conta f do FRE conflitantes"
 MOTIVO_QUANTIDADE = "quantidade da conta f do FRE ausente, não finita ou não positiva"
 MOTIVO_UNIDADE = "unidade documental da conta f do FRE sem interpretação documentada"
@@ -102,13 +106,15 @@ def selecionar(
     inicio: str,
     fim: str,
     dia: date,
+    perimetro: str = PERIMETRO,
 ) -> dict | Abstencao:
     """A conta `f` do FRE mais recente entregue antes de `dia` para o exercício da DFP.
 
     Itens 1 e 2 da ficha. `dia` é o dia de D, sempre exigido (também na análise do dia): só
     vale a versão com `DT_RECEB` anterior a ele. Entre os FREs que trazem o exercício, vale a
-    referência mais nova entregue antes de D; nela, só o perímetro consolidado, com valor
-    (comparado como número), escala, versão e documento únicos.
+    referência mais nova entregue antes de D; nela, só o perímetro da DRE (`perimetro`: o
+    consolidado, ou o individual na exceção do F4-D14, BUG-4-54), com valor (comparado como
+    número), escala, versão e documento únicos.
     """
     linhas, entregas = list(linhas), list(entregas)
     candidatas = [
@@ -150,10 +156,12 @@ def selecionar(
     consolidadas = [
         (linha, entrega)
         for linha, entrega in do_documento
-        if _texto(linha, "Informacao_Financeira") == PERIMETRO
+        if _texto(linha, "Informacao_Financeira") == perimetro
     ]
     if not consolidadas:
-        return Abstencao(MOTIVO_PERIMETRO)
+        return Abstencao(
+            MOTIVO_PERIMETRO if perimetro == PERIMETRO else MOTIVO_PERIMETRO_INDIVIDUAL
+        )
     valores = {
         (_quantidade(_texto(linha, "Valor")) or _texto(linha, "Valor"),
          _texto(linha, "Escala_Moeda").upper(),
@@ -174,7 +182,7 @@ def selecionar(
         "documento": _texto(linha, "ID_Documento"),
         "entrega": entrega["dt_receb"].isoformat(),
         "link": entrega["link"],
-        "perimetro": PERIMETRO,
+        "perimetro": perimetro,
         "arquivo": linha.get("_arquivo"),
         "fonte": linha.get("_fonte"),
         "coleta": linha.get("_coleta"),
@@ -278,6 +286,7 @@ def acoes_do_fre(
     lpa_por_classe: Mapping,
     eh_unit: bool,
     proveniencia_dfp: Mapping | None,
+    perimetro: str = PERIMETRO,
 ) -> dict | None:
     """A ligação inteira, com a proveniência dos dois documentos (item 6 da ficha).
 
@@ -290,7 +299,13 @@ def acoes_do_fre(
     if not cnpj or not inicio or not fim:
         return registro | {"motivo": MOTIVO_AUSENTE, "etapa": "seleção"}
     selecionada = selecionar(
-        linhas, entregas, cnpj=cnpj, inicio=inicio, fim=fim, dia=dia
+        linhas,
+        entregas,
+        cnpj=cnpj,
+        inicio=inicio,
+        fim=fim,
+        dia=dia,
+        perimetro=perimetro,
     )
     if isinstance(selecionada, Abstencao):
         return registro | {"motivo": selecionada.motivo, "etapa": "seleção"}

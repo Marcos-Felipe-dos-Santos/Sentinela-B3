@@ -417,3 +417,7 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - para os meses anteriores à agenda, `publicacoes` do IPCA devolve a data da evidência (11/01/2017), não a data efetiva de publicação do mês; declarar a distinção com a referência da agenda usada como prova;
   - a cobertura do FRE é contada por companhia com algum exercício ligado; distinguir de janelas completas aptas à lente, que também exigem prova de base acionária;
   - a linha do F4-D14 na fila não lista `sentinela/data/contas_cvm.py` nem `sentinela/data/individuais.py`; ajustar no F4-D16.
+- 2026-12-05 · revisão do F4-C45 → bloco 2 · claude-code · ressalvas médias:
+  - `acoes_fre.selecionar` aceita qualquer texto em `perimetro`, e um valor diferente de `Consolidado` dá o motivo individual. O único chamador passa as duas constantes; uma guarda só para elas deixaria isso explícito;
+  - a variável `consolidadas` passou a guardar também as linhas individuais. A renomeação fica para um refactor separado;
+  - falta um teste direto de `selecionar(..., perimetro="Individual")` em `tests/test_acoes_fre.py` (conflito entre linhas individuais, perímetro vazio). A regressão de ponta a ponta e a mutação (249/254) cobrem a maior parte.
