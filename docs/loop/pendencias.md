@@ -421,3 +421,6 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - `acoes_fre.selecionar` aceita qualquer texto em `perimetro`, e um valor diferente de `Consolidado` dá o motivo individual. O único chamador passa as duas constantes; uma guarda só para elas deixaria isso explícito;
   - a variável `consolidadas` passou a guardar também as linhas individuais. A renomeação fica para um refactor separado;
   - falta um teste direto de `selecionar(..., perimetro="Individual")` em `tests/test_acoes_fre.py` (conflito entre linhas individuais, perímetro vazio). A regressão de ponta a ponta e a mutação (249/254) cobrem a maior parte.
+- 2026-12-05 · revisão do F4-C46 → bloco 2 · claude-code · ressalvas médias:
+  - nenhum caso testa o BPA individual sem coluna (o filtro agora está no `try` e abstém só o ROE). Talvez explique um dos 2 mutantes sobreviventes de `_abertura_individual` (59/61);
+  - o `TypeError` do `except` em `_abertura_individual` não tem gatilho conhecido (o início chega como texto). É captura defensiva a rever.

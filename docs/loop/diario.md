@@ -1719,3 +1719,11 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Valores da auditoria:** lucro de R$ 4 milhões, LPA de R$ 2, PL de R$ 10 milhões e conta `f` de 2 milhões. Com o FRE individual, ações 2.000.000 e VPA de R$ 5; com o FRE só consolidado, o LPA de R$ 2 fica, e ações e VPA abstêm.
 - **Mutação** (`outputs/F4-C45/mutacao-resumo.txt`): `acoes_do_fre` 78/78, `selecionar` 249/254 e `_ligacao_fre` 99/99.
 - **Gate** (`python scripts/gate.py --item F4-C45`): 5876 → 5882 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`).
+
+## 2026-12-05 · F4-C46 · fix · claude-code
+- **Bug:** BUG-4-55 (auditoria Codex 11, bloqueador do F4-D14). `_abertura_individual`, a prova de abertura do ROE da cascata (D5), filtrava o BPA individual pelo documento e pelo `PENÚLTIMO`, mas aceitava qualquer `DT_FIM_EXERC`. Um zero no saldo de 31/12/2022 provava a abertura da DFP de 31/12/2024, cuja abertura é 31/12/2023. O Gordon e o PL inicial já exigiam a data.
+- **D27:** `tests/regressao/test_bug_4_55_roe_bpa_abertura_fora_da_data.py`, pelo produtor histórico com as linhas da BRAP3 da ficha. Em xfail estrito, o caso da data errada falhava porque o ROE saía 14,05% (`outputs/F4-C46/vermelho.txt`); o caso da data certa já passava. A marca saiu, e os 2 casos passam.
+- **Correção:** `_abertura_individual` recebe o início do exercício (da DRE individual provada) e exige `DT_FIM_EXERC` = início − 1 dia, como o Gordon e o PL inicial. Com a data errada, lucro e PL de fechamento ficam, e o ROE abstém com «perímetro de abertura não demonstrado».
+- **Ressalva resolvida:** o filtro inteiro agora fica dentro do `try`. Coluna faltando no BPA individual abstém só o ROE, não mais o exercício (ressalva da rodada 2 da revisão do F4-D14).
+- **Mutação** (`outputs/F4-C46/mutacao-resumo.txt`): `_abertura_individual` 59/61 e `calcular_indicadores` 613/665 (92,2%).
+- **Gate** (`python scripts/gate.py --item F4-C46`): 5882 → 5884 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`).

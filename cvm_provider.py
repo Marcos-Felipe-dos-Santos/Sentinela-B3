@@ -598,19 +598,23 @@ class CVMProvider:
 
 
     def _abertura_individual(
-        self, zip_path: Path, cd_cvm: int, metadata: dict, modelo: str
+        self, zip_path: Path, cd_cvm: int, metadata: dict, modelo: str, inicio: str
     ) -> str | None:
-        """Prova de abertura pelo BPA individual comparativo do mesmo documento (D5)."""
+        """Prova de abertura pelo BPA individual comparativo do mesmo documento (D5), no saldo
+        do fim do exercício anterior (`inicio` − 1 dia, BUG-4-55), como o Gordon e o PL
+        inicial."""
         try:
+            saldo = (date.fromisoformat(inicio) - timedelta(days=1)).isoformat()
             bruto = self._read_raw(zip_path, "BPA_ind")
-        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            doc = bruto[
+                (pd.to_numeric(bruto["CD_CVM"], errors="coerce") == cd_cvm)
+                & (bruto["DT_REFER"].astype(str) == str(metadata.get("cvm_dt_refer")))
+                & (bruto["VERSAO"].astype(str) == str(metadata.get("cvm_versao")))
+                & (bruto["ORDEM_EXERC"] == "PENÚLTIMO")
+                & (bruto["DT_FIM_EXERC"].astype(str) == saldo)
+            ]
+        except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile):
             return individuais.MOTIVO_ABERTURA_NAO_DEMONSTRADA
-        doc = bruto[
-            (pd.to_numeric(bruto["CD_CVM"], errors="coerce") == cd_cvm)
-            & (bruto["DT_REFER"].astype(str) == str(metadata.get("cvm_dt_refer")))
-            & (bruto["VERSAO"].astype(str) == str(metadata.get("cvm_versao")))
-            & (bruto["ORDEM_EXERC"] == "PENÚLTIMO")
-        ]
         return individuais.abertura(doc.to_dict("records"), modelo, contas_cvm.tabela())
 
     def _individual_ou_vazio(self, zip_path: Path, tipo: str) -> pd.DataFrame:
@@ -827,7 +831,8 @@ class CVMProvider:
                 if prova_individual is not None and roe_ctrl is not None:
                     # Ficha F4-D01d (D5): o ROE exige a prova também na abertura.
                     abertura = self._abertura_individual(
-                        zip_path, cd_cvm, metadata, prova_individual["modelo"]
+                        zip_path, cd_cvm, metadata, prova_individual["modelo"],
+                        str(dre_emp["DT_INI_EXERC"].iloc[0]),
                     )
                     if abertura is not None:
                         roe_ctrl, motivo_roe = None, abertura
