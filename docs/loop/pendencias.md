@@ -352,7 +352,7 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - faltam casos para `cd_cvms: []` e para `cd_cvm: ""`.
 - 2026-12-04 · auditoria Codex 9 · claude-code · ressalvas:
   - Atendida no F4-C43: o item-pai F4-D12 estava `[x]` com o F4-D12b e o F4-D12c abertos. A linha dele agora diz que a marca é só da divisão, e a do F4-D12c explicita a proveniência completa do FRE (coleta, SHA-256 e linhas documentais de LPA).
-  - A extensão da referência no F4-C40 vira a DD-105 (política §1.3): a ficha já exige CNPJ, referência e versão na junta; a ratificar.
+  - A extensão da referência no F4-C40 vira a DD-105 (política §1.3): a ficha já exige CNPJ, referência e versão na junta; ratificada pelo Marcos na noite de 04/12/2026.
   - O formato do `DT_RECEB` nos arquivos reais será conferido no F4-D12b.
   - Os números de mutação do diário seguem sem verificação independente.
 - 2026-12-04 · regra do Marcos · um novo achado da família "evento em raiz reciclada" numa auditoria futura vira limitação declarada no F4-D16 (regra 3 da decisão 49), sem nova rodada de correção.
@@ -369,3 +369,4 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - Leitura (ii): o denominador são as companhias com qualquer DRE (969, inclusive só individual). Dá 38,2%; a ligação para, e a limitação entra no F4-D16.
   - O F4-D14 (exceção individual) pode mudar a conta da leitura (ii).
   - O código está no `stash@{0}`, e o patch em `outputs/F4-D12c/ligacao-completa.patch`.
+  - Resolvida pelo Marcos na noite de 04/12/2026: leitura (i) (`decisoes-fase4.md`); a sonda do F4-D15 refaz a conta com as duas populações depois do F4-D14.

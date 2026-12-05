@@ -1572,3 +1572,7 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
     - As 416 só individuais não passam por construção enquanto a exceção individual (F4-D14) não existir.
 - **Próximo passo:** decisão do Marcos sobre o denominador. Com a leitura consolidada, o código volta do stash e o item segue para gate, revisão e commit. Com a outra, a limitação é declarada no F4-D16 e o stash vira resíduo.
 - **Resíduos:** `outputs/F4-D12c/` (patch, sonda e ZIPs remontados em `pit/`, 69 MB+), fora do git; `stash@{0}`.
+
+## 2026-12-05 · decisões do Marcos de 04/12 (noite) · docs · claude-code
+- **Registro:** `decisoes-fase4.md` recebe a leitura (i) do critério da metade do F4-D12c (370/553, 66,9%; a ligação fica; o F4-D15 refaz a conta com as duas populações depois do F4-D14) e a ratificação da DD-105. A fila volta o F4-D12c de `[!]` para `[ ]`; `pendencias.md` marca as duas perguntas como resolvidas.
+- **Próximo passo:** ressalvas da auditoria Codex 10 em `pendencias.md` e o F4-D12c pelo código do `stash@{0}`.

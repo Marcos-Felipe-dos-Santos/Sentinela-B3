@@ -333,3 +333,13 @@ revisão e commit:
   mesmo anunciado depois de T. Substitui a decisão (c) de 03/12 e a opção (b) da manhã de 04/12.
 - O BUG-3-61 e o seu teste protegido ficam intactos. A regressão do BUG-4-39 é regravada para
   essa leitura, só com casos verdes, sem código novo; o F4-C24 fecha.
+
+## Decisões do Marcos de 04/12/2026 (noite) sobre o `[!]` do F4-D12c e a DD-105
+
+- **F4-D12c pela leitura (i).** O critério da metade do F4-D12 conta só as companhias com DRE
+  consolidada na DFP de 2010 a 2019: 370 de 553 passam (66,9%), e a ligação do FRE fica. A sonda
+  do F4-D15 refaz a conta com as duas populações (553 consolidadas e 969 com qualquer DRE) depois
+  do F4-D14.
+- **DD-105 ratificada** (extensão da referência no F4-C40: CNPJ, referência e versão na junta).
+- A auditoria Codex 10 (`outputs/auditorias/auditoria-fase-4-codex-10-relatorio.md`) deu "pode
+  seguir com ressalvas"; as ressalvas vão para `pendencias.md`, sem nova rodada de correção.
