@@ -22,13 +22,14 @@ do exercício (início no primeiro dia do exercício) e o trimestre, e a DVA só
 
 from __future__ import annotations
 
+import math
 from calendar import monthrange
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from itertools import pairwise
 
-from sentinela.data import acoes_cvm
+from sentinela.data import acoes_cvm, acoes_fre
 from sentinela.data.contas_cvm import MOTIVO_LINHA_AUSENTE
 
 MAX_EXERCICIOS = 5
@@ -141,9 +142,47 @@ def proventos(
     )
 
 
+def _ligacao_fre(ano: int, ind: Mapping, eh_unit: bool) -> dict | None:
+    """Ações do FRE conferidas pelo LPA (F4-D12c, ficha F4-D01c) para o exercício sem
+    Composição do Capital na DFP; `None` quando a ligação não se aplica."""
+    fre = ind.get("fre")
+    if (
+        not isinstance(fre, Mapping)
+        or ind.get("composicao_capital") is not None
+        or ind.get("composicao_motivo") != acoes_cvm.MOTIVO_SEM_COMPOSICAO
+    ):
+        return None
+    if fre.get("motivo"):
+        if not acoes_fre.PRIMEIRO_EXERCICIO <= ano <= acoes_fre.ULTIMO_EXERCICIO:
+            return None
+        return {
+            "acoes": None,
+            "origem": acoes_fre.ORIGEM,
+            "motivo": fre["motivo"],
+            "etapa": "leitura",
+        }
+    return acoes_fre.acoes_do_fre(
+        ano,
+        linhas=fre.get("linhas") or [],
+        entregas=fre.get("entregas") or [],
+        cnpj=ind.get("cnpj"),
+        inicio=ind.get("inicio"),
+        fim=ind.get("fim"),
+        dia=fre["dia"],
+        lucro_controladores=ind.get("lucro_controladores"),
+        lpa_por_classe=ind.get("lpa_basico_por_classe") or {},
+        eh_unit=eh_unit,
+        proveniencia_dfp={
+            "documento": ind.get("proveniencia"),
+            "lpa_basico_linhas": ind.get("lpa_basico_linhas") or [],
+        },
+    )
+
+
 def _por_acao(
     ind: Mapping,
     *,
+    ano: int | None = None,
     especie: str | None,
     classe: str | None,
     classes_preferenciais: list[str] | None,
@@ -195,6 +234,25 @@ def _por_acao(
         saida["motivos"]["lpa"] = lpa.motivo
     else:
         saida["lpa"], saida["lpa_origem"] = lpa
+    ligacao = (
+        _ligacao_fre(ano, ind, eh_unit) if por_acao is None and ano is not None else None
+    )
+    if ligacao is not None:
+        saida["acoes_fre"] = ligacao
+        if ligacao["acoes"] is None:
+            motivo = f"{resultado.motivo}; {ligacao['motivo']}"
+            saida["motivos"]["acoes"] = saida["motivos"]["vpa"] = motivo
+            return saida
+        # o total ex-tesouraria só dá as ações e o VPA; o LPA continua o divulgado (item 5)
+        saida["acoes"], saida["acoes_origem"] = ligacao["acoes"], acoes_fre.ORIGEM
+        pl = ind.get("pl_controladores")
+        if pl is None:
+            saida["motivos"]["vpa"] = acoes_cvm.MOTIVO_ROE_SEM_PL
+        elif isinstance(pl, bool) or not isinstance(pl, (int, float)) or not math.isfinite(pl):
+            saida["motivos"]["vpa"] = "PL dos controladores inválido"
+        else:
+            saida["vpa"] = pl / ligacao["acoes"]
+        return saida
     if por_acao is None:
         saida["motivos"]["acoes"] = resultado.motivo
         saida["motivos"]["vpa"] = resultado.motivo
@@ -220,6 +278,7 @@ def exercicio(
     dividendos, jcp = ind.get("dividendos"), ind.get("jcp")
     por_acao = _por_acao(
         ind,
+        ano=ano,
         especie=especie,
         classe=classe,
         classes_preferenciais=classes_preferenciais,

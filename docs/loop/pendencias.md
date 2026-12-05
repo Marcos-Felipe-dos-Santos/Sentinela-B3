@@ -377,3 +377,16 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - **Bloco 2 · F4-D12b:** os seis conflitos de `fre_entregas` saem em `conflitos_carga` com `documento='FCA'` (chave sem `documento`; `carga_cvm.py:173` e `:236`); quem filtrar por FRE os perde. Regressão sugerida: `test_bug_4_NN_conflito_fre_classificado_como_fca.py` (conflito consultável como FRE, os dois IDs no registro, sem duplicar na releitura).
   - **Correção da descrição (diário e pendência do F4-D12b):** das seis colisões, quatro são `FRE` × `FRE NOVO` em 2016, uma `FRE` × `FRE` em 2015 e uma `FRE NOVO` × `FRE NOVO` em 2020; só dois pares têm linhas do item 3.1 (16 e 20, todas do documento retido) e não há linha órfã pela junta com o ID. A chave atual retém o primeiro documento, o que pode reduzir a cobertura noutro lote; o corte continua o `DT_RECEB < D` do documento com a conta `f`.
   - **Bloco 2 · rastreio:** registrar o total de mutação do módulo `carga_cvm` na rodada final do F4-D12b (o diário cita 1.025/1.075, 34 sobreviventes depois e 116/116 em `_carregar_fre`).
+- 2026-12-05 · F4-D12c → bloco 2 · claude-code · ressalvas do F4-D12a e do F4-C41 marcadas "a tratar na ligação" que a ligação não cobriu:
+  - o dicionário de LPA pela espécie única;
+  - o motivo próprio da data ilegível da DFP;
+  - os ilegíveis distintos no conflito;
+  - o texto de `MOTIVO_QUANTIDADE` e a chave `_quantidade` do conflito em `selecionar` (F4-C41);
+  - `ano` igual ao ano do `fim`: hoje vale por construção, porque o provedor monta o `ind` do exercício `ano` da DFP daquele ano, mas `acoes_do_fre` não confere isso;
+  - lucro em tipo inteiro do NumPy: `controladores` entrega `float`; `numpy.float64` passa, `numpy.int64` cairia em `MOTIVO_LUCRO` (abstenção, não número errado).
+  - Atendidas no F4-D12c: fonte e hash do índice de entregas (campos `entrega_*`) e a proveniência completa das linhas (coleta, SHA-256 e linhas 3.99).
+- 2026-12-05 · revisão do F4-D12c → bloco 2 · claude-code · ressalvas médias:
+  - `_ligacao_fre` devolve o registro da falha de leitura sem a chave `dfp`, e `acoes_do_fre` sempre a traz: dois formatos para o consumidor de `acoes_fre`;
+  - `_arquivo` é dicionário nos testes puros de `test_acoes_fre.py` e texto em produção;
+  - `fre_do_cnpj` roda uma vez por exercício (até cinco) e lê todas as linhas do CNPJ.
+- 2026-12-05 · revisão do F4-D12c → F4-D16 (ou medida no F4-D15) · claude-code · a conferência aceita razão em [0,1; 10]. Se um FRE posterior (X+2, X+3) reapresentar a conta `f` já ajustada por desdobramento de 2:1 a 10:1, a escala "Unidade" passa, e o VPA sai errado por fator inteiro (armadilha 11). Medir na sonda as razões fora de 1 ± 0,1 entre os 1971 exercícios ligados, ou declarar o limite.

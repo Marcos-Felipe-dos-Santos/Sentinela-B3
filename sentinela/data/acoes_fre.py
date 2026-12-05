@@ -56,6 +56,10 @@ def _texto(linha: Mapping, coluna: str) -> str:
     return str(linha.get(coluna) or "").strip()
 
 
+# Proveniência da carga do índice (arquivo, fonte, coleta e SHA-256), quando o leitor a traz.
+_PROVENIENCIA_ENTREGA = ("_arquivo", "_fonte", "_coleta", "_sha256")
+
+
 def _entrega(linha: Mapping, entregas: Iterable[Mapping], cnpj: str) -> dict | None:
     """A entrega do índice que prova a versão da linha (ID, CNPJ, referência e versão).
 
@@ -67,7 +71,11 @@ def _entrega(linha: Mapping, entregas: Iterable[Mapping], cnpj: str) -> dict | N
     ):
         return None
     provas = {
-        (_texto(e, "DT_RECEB"), _texto(e, "LINK_DOC"))
+        (
+            _texto(e, "DT_RECEB"),
+            _texto(e, "LINK_DOC"),
+            *(e.get(chave) for chave in _PROVENIENCIA_ENTREGA),
+        )
         for e in entregas
         if _texto(e, "ID_DOC") == _texto(linha, "ID_Documento")
         and _texto(e, "CNPJ_CIA") == cnpj
@@ -76,9 +84,14 @@ def _entrega(linha: Mapping, entregas: Iterable[Mapping], cnpj: str) -> dict | N
     }
     if len(provas) != 1:
         return None
-    ((recebido, link),) = provas
+    ((recebido, link, *origem),) = provas
     dia = _data(recebido)
-    return None if dia is None else {"dt_receb": dia, "link": link}
+    if dia is None:
+        return None
+    return {"dt_receb": dia, "link": link} | {
+        f"entrega_{chave[1:]}": valor
+        for chave, valor in zip(_PROVENIENCIA_ENTREGA, origem, strict=True)
+    }
 
 
 def selecionar(
@@ -163,6 +176,11 @@ def selecionar(
         "link": entrega["link"],
         "perimetro": PERIMETRO,
         "arquivo": linha.get("_arquivo"),
+        "fonte": linha.get("_fonte"),
+        "coleta": linha.get("_coleta"),
+        "hash_sha256": linha.get("_sha256"),
+    } | {
+        chave: valor for chave, valor in entrega.items() if chave.startswith("entrega_")
     }
 
 

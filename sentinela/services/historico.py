@@ -23,6 +23,7 @@ parâmetros (R2): o motor de valuation recebe os mesmos campos da cascata.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -37,7 +38,7 @@ import pandas as pd
 from cvm_fii_provider import CVMFIIProvider
 from cvm_provider import CVMProvider
 from market_engine import MarketEngine
-from sentinela.data import liquidez, proventos_b3, rendimento_fii
+from sentinela.data import acoes_fre, liquidez, proventos_b3, rendimento_fii
 from sentinela.data.pit import leitura, remontagem, serie_ajustada
 from sentinela.data.providers import b3_cotahist, b3_proventos, macro
 from sentinela.data.referencia import universo
@@ -82,6 +83,14 @@ def dia_local(as_of: datetime) -> date:
     return as_of.astimezone(_FUSO).date()
 
 
+# Colunas do índice do FRE como o arquivo oficial as nomeia (`acoes_fre._entrega`).
+# Mais o arquivo, a fonte, a coleta e o SHA-256 da carga que trouxe a entrega.
+_COLUNAS_ENTREGA_FRE = (
+    "CNPJ_CIA", "DT_REFER", "VERSAO", "ID_DOC", "DT_RECEB", "LINK_DOC",
+    "_arquivo", "_fonte", "_coleta", "_sha256",
+)  # fmt: skip
+
+
 class CVMProviderEm(CVMProvider):
     """`CVMProvider` lendo os ZIPs remontados do banco em D, sem rede."""
 
@@ -117,6 +126,37 @@ class CVMProviderEm(CVMProvider):
 
     def baixar_dfp(self, ano: int) -> Path:
         return self._zip("DFP", ano)
+
+    def fre_do_cnpj(self, cnpj: str) -> dict:
+        """As linhas da conta `f` e o índice do FRE gravados (migração 014, F4-D12b), com o
+        arquivo, a fonte, a coleta e o SHA-256 de cada lado. A entrega antes de D é conferida
+        pela ligação (`acoes_fre.selecionar`); banco sem as tabelas abstém com o motivo."""
+        dia = dia_local(self._as_of)
+        try:
+            linhas = [
+                json.loads(texto)
+                | {"_arquivo": arquivo, "_fonte": fonte, "_coleta": coleta, "_sha256": hash_}
+                for texto, arquivo, fonte, coleta, hash_ in self._conn.execute(
+                    "SELECT l.linha_json, c.arquivo, l.fonte, l.coleta, l.hash_sha256 "
+                    "FROM fre_linhas l JOIN cargas_arquivo c ON c.hash_sha256 = l.hash_sha256 "
+                    "WHERE l.cnpj = ? AND l.codigo_conta = ? "
+                    "ORDER BY l.dt_refer, l.versao, l.linha_sha256",
+                    (cnpj, acoes_fre.CONTA),
+                )
+            ]
+            entregas = [
+                dict(zip(_COLUNAS_ENTREGA_FRE, linha, strict=True))
+                for linha in self._conn.execute(
+                    "SELECT e.cnpj, e.dt_refer, e.versao, e.id_documento, e.dt_receb, "
+                    "e.link_documento, c.arquivo, e.fonte, e.coleta, e.hash_sha256 "
+                    "FROM fre_entregas e JOIN cargas_arquivo c ON c.hash_sha256 = e.hash_sha256 "
+                    "WHERE e.cnpj = ? ORDER BY e.dt_refer, e.versao",
+                    (cnpj,),
+                )
+            ]
+        except sqlite3.Error as erro:
+            return {"motivo": f"FRE indisponível no banco: {erro}", "dia": dia}
+        return {"linhas": linhas, "entregas": entregas, "dia": dia}
 
     def baixar_itr(self, ano: int) -> Path:
         return self._zip("ITR", ano)

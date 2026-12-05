@@ -18,6 +18,7 @@ import pandas as pd
 from cvm_download import baixar_arquivo
 from sentinela.data import (
     acoes_cvm,
+    acoes_fre,
     contas_cvm,
     controladores,
     divida_liquida,
@@ -225,6 +226,20 @@ def lpa_basico_agregado(linhas_399: pd.DataFrame) -> dict[str, float | acoes_cvm
     return resultado
 
 
+def lpa_basico_linhas(linhas_399: pd.DataFrame) -> list[dict]:
+    """As linhas documentais do LPA básico (3.99.01.xx) como declaradas: a proveniência da
+    conferência do FRE (F4-D12c, item 6 da ficha F4-D01c)."""
+    if linhas_399.empty:
+        return []
+    basico = linhas_399[linhas_399["CD_CONTA"].str.startswith("3.99.01.")]
+    return [
+        {"conta": str(conta), "descricao": str(descricao), "valor": str(valor)}
+        for conta, descricao, valor in zip(
+            basico["CD_CONTA"], basico["DS_CONTA"], basico["VL_CONTA"], strict=True
+        )
+    ]
+
+
 def lpa_divulgado_por_especie(linhas_399: pd.DataFrame) -> dict[str, float]:
     """Primeiro LPA básico divulgado de cada classe (ON, PN, PNA…), sem zeros (F2A-5)."""
     return {
@@ -299,6 +314,11 @@ class CVMProvider:
         caminho = baixar_arquivo(_ITR_URL.format(ano=ano), self._cache_path(f"itr_{ano}.zip"))
         proveniencia.registrar_sem_falhar(caminho, _ITR_URL.format(ano=ano), "ITR", str(ano))
         return caminho
+
+    def fre_do_cnpj(self, cnpj: str) -> dict | None:
+        """Linhas da conta `f` e índice de entregas do FRE da companhia, com o dia de D
+        (F4-D12c). O provedor corrente não guarda o FRE: `None`, e a série segue sem ele."""
+        return None
 
     def recorte_em(self, as_of: datetime) -> "CVMProvider":
         """O mesmo provedor vendo só o que a CVM recebeu antes do dia de D (F3-3d, DD-61).
@@ -722,6 +742,7 @@ class CVMProvider:
                     "lpa_divulgado_por_especie": lpa_divulgado_por_especie(linhas_399),
                     "lpa_basico_por_classe": lpa_basico_por_classe(linhas_399),
                     "lpa_basico_agregado": lpa_basico_agregado(linhas_399),
+                    "lpa_basico_linhas": lpa_basico_linhas(linhas_399),
                     "composicao_capital": composicao,
                     "composicao_motivo":  motivo_composicao,
                     "contas_abstidas":    contas_abstidas,
@@ -1349,6 +1370,17 @@ class CVMProvider:
                             )
             except (OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
                 ind["janela_motivo"] = f"janela anual indisponível: {exc}"
+            if (
+                ind.get("composicao_capital") is None
+                and ind.get("composicao_motivo") == MOTIVO_SEM_COMPOSICAO
+                and acoes_fre.PRIMEIRO_EXERCICIO <= ano <= acoes_fre.ULTIMO_EXERCICIO
+                and ind.get("cnpj")
+            ):
+                # F4-D12c (ficha F4-D01c, item 1): só sem Composição do Capital na DFP; a
+                # composição presente, inválida ou de outro documento mantém a guarda própria
+                fre = self.fre_do_cnpj(str(ind["cnpj"]))
+                if fre is not None:
+                    ind["fre"] = fre
             try:
                 abertura = self.pl_inicial_do_documento(
                     self.baixar_dfp(ano),

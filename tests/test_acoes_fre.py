@@ -20,6 +20,14 @@ D = date(2017, 6, 1)
 ARQUIVO = {"fonte": "fre_cia_aberta_2016.zip", "sha256": "1" * 64}
 
 
+# F4-D12c: a proveniência completa do lado do FRE (coleta e SHA-256 do arquivo)
+FONTE_FRE = (
+    "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FRE/DADOS/fre_cia_aberta_2016.zip"
+)
+COLETA_FRE = "2026-11-16T17:51:58+00:00"
+SHA_FRE = "f" * 64
+
+
 def _linha(**muda):
     linha = {
         "CNPJ_Companhia": CNPJ,
@@ -33,6 +41,9 @@ def _linha(**muda):
         "Informacao_Financeira": "Consolidado",
         "Escala_Moeda": "Unidade",
         "_arquivo": ARQUIVO,
+        "_fonte": FONTE_FRE,
+        "_coleta": COLETA_FRE,
+        "_sha256": SHA_FRE,
     }
     return linha | muda
 
@@ -88,6 +99,14 @@ def test_especie_unica_confirma_a_escala_declarada_do_exemplo_da_ficha():
         "link": "http://rad/700",
         "perimetro": "Consolidado",
         "arquivo": None,
+        "fonte": FONTE_FRE,
+        "coleta": COLETA_FRE,
+        "hash_sha256": SHA_FRE,
+        # índice sem a proveniência da carga (o leitor do banco a traz; e2e no test_ligacao_fre)
+        "entrega_arquivo": None,
+        "entrega_fonte": None,
+        "entrega_coleta": None,
+        "entrega_sha256": None,
     }
     assert ligada["fre"]["arquivo"] == ARQUIVO
     assert ligada["dfp"] == {"fonte": "DFP 2015"}

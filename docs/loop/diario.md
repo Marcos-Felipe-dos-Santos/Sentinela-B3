@@ -1581,3 +1581,37 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Veredito:** "pode seguir com ressalvas" nos cinco commits até `5d9fce1` (`outputs/auditorias/auditoria-fase-4-codex-10-relatorio.md`), sem bloqueio.
 - **Registro (decisão do Marcos de 04/12, noite: sem nova rodada de correção):** as ressalvas foram para `pendencias.md`, com destino. Vão para o F4-D16 o código CVM ilegível na família "raiz reciclada" e a cobertura pela leitura (ii). Vão para o bloco 2 o texto antigo do C24 na fila e no adendo C7, o tipo FCA nos conflitos do FRE e o total da mutação do `carga_cvm`. A descrição correta das seis colisões do FRE também foi registrada.
 - **Próximo passo:** F4-D12c pelo código do `stash@{0}`.
+
+## 2026-12-05 · F4-D12c · feat · claude-code
+- **Feito:** o código da ligação do FRE (entrada de 04/12 do F4-D12c) voltou do `stash@{0}`. Pela leitura (i) do Marcos, 370 de 553 companhias com DRE consolidada têm exercício ligado (66,9% ≥ 50%), e a ligação fica. Pela leitura (ii), seriam 38,2% (370/969). A recontagem com as duas populações fica para o F4-D15, depois do F4-D14, e a declaração para o F4-D16.
+- **Mudança na revisão (crítico 1 do `/review-diff`):** a entrega do índice do FRE, que prova o `DT_RECEB < D`, passa a trazer a própria proveniência.
+  - `CVMProviderEm.fre_do_cnpj` lê `fre_entregas` junto de `cargas_arquivo`, com arquivo, fonte, coleta e SHA-256.
+  - `acoes_fre._entrega` leva esses campos, e `selecionar` devolve `entrega_arquivo`, `entrega_fonte`, `entrega_coleta` e `entrega_sha256`.
+  - Duas entregas iguais com proveniência diferente deixam de provar a versão. No banco isso não ocorre, porque a chave de `fre_entregas` é única.
+- **Aceite do F4-D12, fechado no conjunto D12a a D12c:**
+  - conta `f` de 2010 a 2019, só sem Composição do Capital;
+  - `DT_RECEB < D`;
+  - escala pelo LPA divulgado;
+  - abstenção sem conferência;
+  - proveniência completa: linhas e entrega do FRE com arquivo, fonte, coleta e SHA-256, e as linhas 3.99 da DFP;
+  - `[e2e]` pelo banco;
+  - sonda.
+- **Testes:**
+  - `tests/test_ligacao_fre.py`, com 27 casos. Inclui o `[e2e]` com a proveniência da entrega e o caso novo pelo `CVMProviderEm`: fora de 2010 a 2019, o provedor não consulta o FRE nem anexa `fre`.
+  - `tests/test_acoes_fre.py`: a seleção traz fonte, coleta e SHA-256 das linhas e os campos `entrega_*`. No teste puro, a entrega não tem proveniência e esses campos são `None`.
+- **Gate** (`python scripts/gate.py --item F4-D12c`, 05/12):
+  - suíte 5834 passed, 1 skipped, 25 xfailed (são 27 casos em `test_ligacao_fre.py`);
+  - Ruff limpo;
+  - golden igual (SHA-256 `6ad8308191a7c971…`);
+  - nada proibido no stage.
+- **Mutação** (rodada final, `outputs/F4-D12c/mutacao2-resumo.txt`):
+  - `_ligacao_fre`: 92/92;
+  - `selecionar`: 246/251;
+  - `_entrega`: 97/100, com 3 equivalentes (`strict` do `zip`);
+  - `lpa_basico_linhas`: 26/29, com 3 equivalentes (`strict`);
+  - `indicadores_da_serie`: 237/274 (86,5%);
+  - `fre_do_cnpj`: 45/63. As 18 sobreviventes são equivalentes: caixa do SQL (14) e `strict` (4). Nos não equivalentes, 45/45.
+- **Conflitos do FRE:** pela auditoria Codex 10, só dois dos seis pares repetidos têm linhas do item 3.1, todas do documento retido. Não há linha órfã, e a cobertura da sonda não muda.
+- **Ressalvas** (`pendencias.md`, 05/12):
+  - para o F4-D16: a escala do FRE reapresentado depois de desdobramento;
+  - para o bloco 2: as ressalvas do F4-D12a e do F4-C41 que a ligação não cobriu e as médias desta revisão.
