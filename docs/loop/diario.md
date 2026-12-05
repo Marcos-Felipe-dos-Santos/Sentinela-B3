@@ -1615,3 +1615,30 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Ressalvas** (`pendencias.md`, 05/12):
   - para o F4-D16: a escala do FRE reapresentado depois de desdobramento;
   - para o bloco 2: as ressalvas do F4-D12a e do F4-C41 que a ligação não cobriu e as médias desta revisão.
+
+## 2026-12-05 · F4-D13 · fix · claude-code
+- **Bug:** BUG-4-53. A agenda estruturada do IBGE começa na referência 12/2016, divulgada em 11/01/2017. Como `gravar_series` só gravava do SIDRA os meses com data na agenda, e `indices_ipca` recusava o mês sem data guardada, Graham e Lynch abstinham em toda janela com exercício anterior a 2016.
+- **D27:** `tests/regressao/test_bug_4_53_ipca_antes_da_agenda.py` em xfail estrito: 5 casos falhando (`outputs/F4-D13/vermelho.txt`): quatro pelo motivo do bug e `test_sem_agenda_nenhum_mes_tem_prova`, teste da função nova, por `AttributeError`. Depois da correção, as marcas saíram, e os 11 casos passam.
+- **Correção** (`sentinela/data/providers/macro.py`):
+  - `divulgacao_provada(mes, publicacoes)` dá o dia da agenda. Para o mês anterior à primeira referência dela, dá o dia dessa primeira referência (DD-39, como `macro_por_data.ipca_publicado`), e `None` no resto.
+  - `indices_ipca` usa essa prova.
+  - `ipca_serie` e `ipca_serie_do_banco` informam a data provada de cada encerramento.
+  - `gravar_series` grava os meses do SIDRA com prova anterior à coleta, desde o início da janela pedida.
+  - `indices_ipca` lê só os meses da janela dos encerramentos: o SIDRA pode devolver meses antigos sem valor (`"..."`, 12/1979), que antes ficavam fora pela agenda. O e2e do backtest (`test_backtest_pit_e2e`) acusou isso na primeira rodada.
+  - D anterior a 12/01/2017, ou no próprio dia, continua abstendo.
+  - `indices_ipca` ficou menos rígida fora da janela: linha fora dela, com unidade inválida ou valor conflitante, é pulada em vez de levantar erro.
+- **`[e2e]`:** `gravar_series` → `series_macro` → `ipca_serie_do_banco`, comparado com o caminho do SIDRA.
+- **Mutação** (`outputs/F4-D13/mutacao-resumo.txt`):
+  - `divulgacao_provada`: 7/8, com 1 sobrevivente equivalente;
+  - `indices_ipca`: 118/123;
+  - `ipca_serie`: 64/64;
+  - `ipca_serie_do_banco`: 95/98;
+  - `gravar_series`: 372/408.
+- **Gate** (`python scripts/gate.py --item F4-D13`): 5834 → 5845 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`).
+- **Recarga do banco único:**
+  - Backup verificado antes: cópia e restauração de teste iguais, conferido por `conferir_backup`, em `/mnt/e/sentinela-backups/2026-12-05-f4-d13/20261205T130502844448Z/`.
+  - O script `outputs/F4-D13/recarga.py` roda `gravar_series` com rede só no SIDRA 1737. A agenda vem do próprio banco, e as outras famílias ficam abstidas no resumo.
+  - `ipca_sidra` passou de 119 meses (12/2016 a 10/2026) para 322 (12/2009 a 10/2026). `ipca_divulgacao` passou de 242 para 363, com a mesma agenda numa coleta nova. Nenhuma tabela perdeu linhas (`outputs/F4-D13/carga.json`).
+  - Conferência pelo banco: os exercícios de 2010 a 2014, com D em 01/06/2018, têm índices (2011: 1,0650; 2012: 1,1272, iguais ao IPCA oficial). Com D em 01/06/2016, a leitura continua abstendo.
+- **Resíduo da revisão final do F4-D12c** (`b9c45e0`), registrado em `pendencias.md` (bloco 2) neste commit: `MOTIVO_VERSAO` sem teste com entregas duplicadas de proveniência distinta, `MOTIVO_AUSENTE` quando a janela da DFP falha e o literal de `series_cvm._por_acao`.
+- **Fora do aceite** (`pendencias.md`): `ipca_da_janela` (IPCA de 12 meses da janela contábil) ainda exige a data do próprio mês na agenda.

@@ -390,3 +390,8 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - `_arquivo` é dicionário nos testes puros de `test_acoes_fre.py` e texto em produção;
   - `fre_do_cnpj` roda uma vez por exercício (até cinco) e lê todas as linhas do CNPJ.
 - 2026-12-05 · revisão do F4-D12c → F4-D16 (ou medida no F4-D15) · claude-code · a conferência aceita razão em [0,1; 10]. Se um FRE posterior (X+2, X+3) reapresentar a conta `f` já ajustada por desdobramento de 2:1 a 10:1, a escala "Unidade" passa, e o VPA sai errado por fator inteiro (armadilha 11). Medir na sonda as razões fora de 1 ± 0,1 entre os 1971 exercícios ligados, ou declarar o limite.
+- 2026-12-05 · revisão final do F4-D12c (`b9c45e0`) → bloco 2 · claude-code · ressalvas médias:
+  - duas entregas iguais com proveniência diferente agora dão `MOTIVO_VERSAO` (antes provavam a versão), sem teste direto; no banco não ocorre, porque a chave de `fre_entregas` é única;
+  - com a janela anual da DFP indisponível (`janela_motivo`), o FRE é consultado sem `inicio`/`fim`, e a abstenção sai como `MOTIVO_AUSENTE`, não pela janela da DFP (abstém, mas com o motivo errado);
+  - `"PL dos controladores inválido"` em `series_cvm._por_acao` é literal, sem constante.
+- 2026-12-05 · F4-D13 → bloco 2 · claude-code · `macro.ipca_da_janela` (IPCA de 12 meses da janela contábil) ainda exige a data do próprio mês na agenda. A regra do BUG-4-53 (mês anterior à agenda provado pela primeira referência) não foi aplicada ali porque o aceite do F4-D13 cobre só `gravar_series` e `indices_ipca`. Hoje o efeito se limita à janela do exercício de 2016 com D em 2017.

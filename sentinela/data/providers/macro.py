@@ -151,16 +151,40 @@ def _publicacoes_ipca(itens: list[dict]) -> dict[str, date]:
     return publicacoes
 
 
+def divulgacao_provada(mes: str, publicacoes: dict[str, date]) -> date | None:
+    """Dia que prova a divulgação do mês `AAAAMM` (BUG-4-53, DD-39).
+
+    O da agenda do IBGE. A agenda estruturada começa em 12/2016; o IPCA sai em ordem, então o
+    mês anterior à primeira referência dela já estava divulgado no dia em que essa referência
+    saiu. Mês sem data depois do início da agenda: `None`. É mais estreita que
+    `macro_por_data.ipca_publicado`, que prova também a lacuna dentro da agenda.
+    """
+    if mes in publicacoes:
+        return publicacoes[mes]
+    primeira = min(publicacoes, default=None)
+    if primeira is not None and mes < primeira:
+        return publicacoes[primeira]
+    return None
+
+
 def indices_ipca(
     linhas: list[dict], publicacoes: dict[str, date], finais: list[date], dia: date
 ) -> dict[str, float]:
-    """Índices relativos nos encerramentos, só com os meses divulgados antes de `dia`."""
+    """Índices relativos nos encerramentos, só com os meses divulgados antes de `dia`.
+
+    Só os meses da janela dos encerramentos são lidos: com a prova anterior à agenda
+    (BUG-4-53), o mês antigo que o SIDRA devolve sem valor (`"..."`) não pode derrubar a conta.
+    """
+    janela = (f"{finais[0]:%Y%m}", f"{finais[-1]:%Y%m}")
     valores = {}
     for linha in linhas:
         if linha.get("D1C") != "1" or linha.get("D2C") != "63":
             continue
         mes = linha["D3C"]
-        if mes not in publicacoes or publicacoes[mes] >= dia:
+        if not janela[0] <= mes <= janela[1]:
+            continue
+        prova = divulgacao_provada(mes, publicacoes)
+        if prova is None or prova >= dia:
             continue
         if linha.get("MN") != "%":
             raise ValueError("unidade do IPCA inválida")
@@ -365,7 +389,9 @@ class MacroProvider:
             "coleta": serie.coleta,
             "indices": indices,
             "publicacoes": {
-                d.strftime("%Y-%m"): publicacoes[d.strftime("%Y%m")].isoformat()
+                d.strftime("%Y-%m"): divulgacao_provada(
+                    d.strftime("%Y%m"), publicacoes
+                ).isoformat()
                 for d in finais
             },
             "proveniencia": serie.proveniencia(),
@@ -767,13 +793,19 @@ def gravar_series(
             )
             for mes, dia in sorted(agenda["publicacoes"].items())
         ]
-        publicados = {
-            m
-            for m, dia in agenda["publicacoes"].items()
-            if dia < coleta.astimezone(FUSO).date()
-        }
+        dia_coleta = coleta.astimezone(FUSO).date()
+        publicados = {m for m, dia in agenda["publicacoes"].items() if dia < dia_coleta}
+
+        def publicado(mes: str) -> bool:
+            """Na janela pedida e com divulgação provada antes da coleta."""
+            prova = divulgacao_provada(mes, agenda["publicacoes"])
+            return (
+                mes >= f"{janela[0]:%Y%m}" and prova is not None and prova < dia_coleta
+            )
+
         # BUG-3-20: sem mês publicado, a agenda é gravada assim mesmo; e só meses publicados
         # têm o valor convertido (o SIDRA traz o mês ainda não divulgado com `V = "..."`).
+        # BUG-4-53: o mês anterior à agenda conta como publicado pela primeira referência dela.
         if janela is not None and publicados:
             url = f"https://apisidra.ibge.gov.br/values/t/1737/n1/all/v/63/p/{janela[0]:%Y%m}-{max(publicados)}?formato=json"
             serie = provedor.baixar(url, coleta)
@@ -791,7 +823,7 @@ def gravar_series(
                 for l in json.loads(serie.conteudo)
                 if l.get("D1C") == "1"
                 and l.get("D2C") == "63"
-                and str(l.get("D3C")) in publicados
+                and publicado(str(l.get("D3C")))
             ]
         return _inserir(conn, linhas)
 
@@ -1021,7 +1053,9 @@ def ipca_serie_do_banco(conn, exercicios: list[dict], instante: datetime) -> dic
         "coleta": proveniencia["data_coleta"],
         "indices": indices,
         "publicacoes": {
-            d.strftime("%Y-%m"): publicacoes[d.strftime("%Y%m")].isoformat()
+            d.strftime("%Y-%m"): divulgacao_provada(
+                d.strftime("%Y%m"), publicacoes
+            ).isoformat()
             for d in finais
         },
         "proveniencia": proveniencia,
