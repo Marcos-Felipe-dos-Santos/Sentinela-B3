@@ -1819,3 +1819,34 @@ Executor: claude-code. A medição foi só de leitura no banco real (`mode=ro`),
 - **Cotas fracionárias:** 428 pares com 0 < q < 1e-6, 1.042 com 1e-6 ≤ q < 1e-3 e 407 reduções na banda com |q| < 1e-6. Pela D1 literal, todos abstêm.
 - **Março de 2020 (aceite 1 da ficha, vindo do F4-D02b):** 204 FII com negócio e 3.852 pares de pregões consecutivos; 27 pares (14 fundos) ficam fora de ±25%, entre eles DOMC11 +31,6%, MALL11 −33,1% e DRIT11B −35,8%.
 - **Decisões delegadas:** nenhuma. Os dois números (k_PL e tolerância) e a questão do corte ficam com o Marcos.
+
+## 2026-12-05 · F4-D03 · test: prove the FII lens through real producers at a past date
+
+Executor: claude-code. Não houve mudança de código de produção.
+
+- **Escolha do fundo e da data:**
+  - **Data:** o corte das cargas da ficha 1.4 (F4-D02c) só aceita o COTAHIST anual gerado antes de D, por isso D = 02/01/2026. A `COTAHIST_A2025` foi gerada em 30/12/2025, que é o último pregão antes de D.
+  - **Fundo:** PVBI11. É tijolo pela composição de novembro de 2025, tem cotas constantes de 11/2024 a 11/2025 e negociou em todos os pregões do quarto trimestre. Não tem reapresentação do Informe entregue depois de D em 2024 e 2025.
+  - **Descartados:** o VISC11 abstém pela versão vigente em D, porque dezembro de 2025 foi reapresentado em 22/05/2026. O KNRI11 tem composição com valor negativo e fica com classificação desconhecida. Os dois motivos são guardas vigentes, não defeitos.
+- **Recortes públicos** (`tests/fixtures/contratos/fii_pvbi11/`, com `proveniencia.json` trazendo fonte, SHA-256 do original e do recorte e a regra de cada arquivo): foram gerados por `outputs/F4-D03/recortar.py` a partir dos arquivos oficiais já baixados no backfill, sem rede.
+  - COTAHIST_A2025: cabeçalho e os 250 registros do fundo;
+  - Informe de 2024 e 2025: cabeçalho e as linhas do CNPJ;
+  - macro_2026.zip: instantâneos ANBIMA, Focus, IBGE e SIDRA sem alteração, Tesouro recortado à cesta de 15/12/2025 a 01/01/2026 e SGS 432 de 01/01/2025 a 02/01/2026, com fonte, coleta e hash no `catalogo.json` interno.
+- **Testes** (`tests/test_servico_historico.py`):
+  - o xfail estrito `test_fii_nao_distressed_tem_lente_numerica_pelo_servico` perdeu a marca e passou ao PVBI11. Ele passa pelos produtores reais (`carga_cvm`, `b3_cotahist`, `macro.gravar_series`) e pelo `MotorHistorico`. As etapas intermediárias conferidas são:
+    - o preço de 30/12 lido pelo leiaute;
+    - a cobertura D2, de 28/11 a 30/12, com 20 pregões;
+    - a D1, com q = 0 nos 12 pares;
+    - o tipo, o mês final e os meses da janela.
+  - O valor foi conferido por conta independente sobre as linhas dos recortes. R = Σ DY do mês × VP do mês anterior = 5,92677372207; a NTN-B é a média das 10 taxas de compra com vencimento a partir de 2035, em 30/12/2025, igual a 7,14%. O resultado é R ÷ (NTN-B + 0,0350584) = 55,6722, e a distância ao preço confere;
+  - `test_recortes_do_fii_com_fontes_e_hashes_verificaveis` confere os hashes;
+  - barreira restante: `test_fii_antes_da_geracao_do_cotahist_abstem_pelo_corte_das_cargas` usa o mesmo recorte em 30/12/2025 e abstém com `MOTIVO_SEM_ANCORA` de novembro.
+- **Revisão (rodada 1, aprovada):** os médios foram corrigidos antes do commit.
+  - A conta da NTN-B no teste passou a filtrar também os tipos da cesta.
+  - O complemento do recorte exige uma linha por mês.
+  - O teste de hashes confere os instantâneos do `catalogo.json`.
+  - O SIDRA servido para qualquer período tem comentário.
+- **Gate:** 5949 → 5952 passed, 25 → 24 xfailed, golden igual. Os números 5,92677372207 e 7,14% vêm da conta independente do teste; a asserção é sobre o valor final, 55,6722.
+- **Registro:** `tests/regressao/README.md` ganhou a seção que retira a limitação do F3-AUD-E2E.
+- **Mutação:** não se aplica, porque o item não toca função de produção.
+- **Decisões delegadas:** nenhuma. Os recortes ficaram numa subpasta de `tests/fixtures/contratos/`, o caminho da linha do item, porque o teste de contratos só percorre os `*.json` do topo.

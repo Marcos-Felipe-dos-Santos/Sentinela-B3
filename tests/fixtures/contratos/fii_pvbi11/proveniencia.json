@@ -1,0 +1,28 @@
+{
+ "recorte": "PVBI11 (CNPJ 35.652.102/0001-76), tijolo com cotas constantes de 11/2024 a 11/2025; linhas copiadas sem alteração; nenhum valor inventado",
+ "arquivos": {
+  "COTAHIST_A2025.ZIP": {
+   "fonte": "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_A2025.ZIP",
+   "sha256_original": "6cc0ad851c8f605ca30418acac48be81f1767f6ed05b4f563772d06ae448047d",
+   "sha256_recorte": "a7eb766b16fb7018e808ed39e2f74a1f3aaebd9462eb97f257883d4a4f176950",
+   "regra": "cabeçalho original e registros 01 do mercado 010 de PVBI11; rodapé fora",
+   "pregoes": 250
+  },
+  "inf_mensal_fii_2024.zip": {
+   "fonte": "https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_2024.zip",
+   "sha256_original": "1238a97aa8462bf218926bfa908133a1cb8cb499ed043efde1b8542480bb9147",
+   "sha256_recorte": "4de926420717108ae3680ab968e8fa8e5d5b7bd340647c21e8a1f6108fa9b262",
+   "regra": "cabeçalho e linhas do CNPJ 35.652.102/0001-76 em cada membro"
+  },
+  "inf_mensal_fii_2025.zip": {
+   "fonte": "https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_2025.zip",
+   "sha256_original": "0d9a3f50998cf1cc4cee20a6a34f78ddaf7a720b0cabf27441a20c71fe28b69b",
+   "sha256_recorte": "f522b1c3cf25f4cfc9c188f2dfd4c7b7126d748c879581e7e35ea07b1501bea6",
+   "regra": "cabeçalho e linhas do CNPJ 35.652.102/0001-76 em cada membro"
+  },
+  "macro_2026.zip": {
+   "sha256_recorte": "3dce468e259c2f81e826ebd87588df53626e2feb797e02cc184eb89196d291fa",
+   "regra": "instantâneos do backfill sem alteração (fonte, coleta e hash em cada um); Tesouro recortado à cesta com data-base de 15/12/2025 a 01/01/2026"
+  }
+ }
+}

@@ -9,13 +9,18 @@ histórico diferentes: o preço corrente do espião (99,00) contra o do COTAHIST
 a DFP vista hoje (versão 2) contra a vista em D.
 """
 
+import csv
+import hashlib
+import io
 import json
 import math
+import os
 import sqlite3
 import zipfile
 from contextlib import closing
 from datetime import UTC, date, datetime, time
 from unittest.mock import Mock
+from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -28,7 +33,11 @@ from test_universo_pit import _fca_sintetico, _negocio, _precos, _pregoes, _valo
 import market_engine
 from backtesting.backtest_pit import BacktestPIT
 from fii_engine import FIIEngine
+from sentinela.data import fii_elegibilidade
+from sentinela.data.macro_por_data import data_sgs
 from sentinela.data.pit import carga_cvm, remontagem
+from sentinela.data.providers import b3_cotahist, tesouro
+from sentinela.data.providers import macro as macro_provider
 from sentinela.data.store import migracoes, resultados
 from sentinela.methods.fii_yield import FiiYield
 from sentinela.services import historico
@@ -350,34 +359,179 @@ def test_acao_nao_distressed_tem_lente_numerica_pelo_servico(banco_publico, tmp_
     assert math.isfinite(gordon["distancia_ao_preco_pct"])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "limitação da Fase 3 (F3-AUD-E2E, decisão do Marcos de 19/11): as fixtures públicas "
-        "do HGLG11 têm só o Informe de jan. a ago. de 2026 (o rendimento de 12 meses exige "
-        "13 valores patrimoniais), sem COTAHIST do fundo e sem NTN-B em D"
-    ),
-)
-def test_fii_nao_distressed_tem_lente_numerica_pelo_servico(tmp_path):
-    """HGLG11 em 15/09/2026 pelo Informe oficial recortado (contrato D18), pelo produtor e
-    pelo motor histórico reais; o que falta para o número é dado, não código."""
-    recorte = json.loads(
-        (PUBLICAS.parent / "contratos" / "inf_mensal_fii_2026_hglg.json").read_text()
+FII_PUBLICO = PUBLICAS.parent / "contratos" / "fii_pvbi11"
+COLETA_FII = "2026-11-12T18:45:45.624206+00:00"  # coleta do backfill (proveniência)
+
+
+def _macro_fii(tmp_path, monkeypatch):
+    """Instantâneos macro do backfill, sem alteração, servidos ao `MacroProvider`."""
+    with zipfile.ZipFile(FII_PUBLICO / "macro_2026.zip") as z:
+        catalogo = json.loads(z.read("catalogo.json"))
+        tesouro_meta = catalogo.pop("tesouro")
+        sgs = json.loads(z.read(catalogo.pop("sgs_432")["membro"]))
+        snapshots = {url: json.loads(z.read(nome)) for url, nome in catalogo.items()}
+        texto_tesouro = z.read(tesouro_meta["membro"])
+    caminho = tmp_path / "tesouro.csv"
+    caminho.write_bytes(texto_tesouro)
+    instante = datetime.fromisoformat(COLETA_FII).timestamp()
+    os.utime(caminho, (instante, instante))
+    monkeypatch.setattr(
+        tesouro.TesouroProvider, "baixar", lambda self, agora: self._snapshot(caminho)
     )
-    caminho = tmp_path / "inf_mensal_fii_2026.zip"
-    with zipfile.ZipFile(caminho, "w") as zf:
-        for nome, texto in recorte["membros"].items():
-            zf.writestr(nome, texto.encode("latin-1"))
+    provedor = macro_provider.MacroProvider(cache_dir=tmp_path / "macro")
+
+    def baixar(url, agora):
+        if url in snapshots:
+            return macro_provider.SnapshotMacro(**snapshots[url])
+        if "/1737/" in url:
+            # O SIDRA do backfill (IPCA) vale para qualquer período pedido; o FII não usa
+            # IPCA no valor, e o IPCA posterior a D não entra no registro da taxa real.
+            sidra = next(v for k, v in snapshots.items() if "/1737/" in k)
+            return macro_provider.SnapshotMacro(**sidra)
+        if "bcdata.sgs.432" in url:
+            # Recorte do SGS 432 público na janela pedida, sem fabricar observação.
+            q = parse_qs(urlparse(url).query)
+            inicio, fim = data_sgs(q["dataInicial"][0]), data_sgs(q["dataFinal"][0])
+            corpo = json.dumps([r for r in sgs if inicio <= data_sgs(r["data"]) <= fim])
+            return macro_provider.SnapshotMacro(
+                corpo,
+                url,
+                agora.isoformat(),
+                hashlib.sha256(corpo.encode()).hexdigest(),
+            )
+        raise AssertionError(f"fonte não prevista na fixture pública: {url}")
+
+    monkeypatch.setattr(provedor, "baixar", baixar)
+    return provedor
+
+
+def _analisar_fii(tmp_path, monkeypatch, dia):
+    """PVBI11 pelos recortes públicos, pelos produtores reais e pelo motor histórico."""
     with closing(sqlite3.connect(":memory:")) as conn:
         migracoes.aplicar(conn)
-        carga_cvm.carregar(
-            conn, caminho, tipo="FII_INFORME", fonte=recorte["fonte"],
-            coleta=recorte["data_coleta"],
+        for ano in (2024, 2025):
+            carga_cvm.carregar(
+                conn, FII_PUBLICO / f"inf_mensal_fii_{ano}.zip", tipo="FII_INFORME",
+                fonte=f"CVM inf_mensal_fii_{ano}; proveniencia.json", coleta=COLETA_FII,
+            )  # fmt: skip
+        b3_cotahist.carregar(
+            conn, FII_PUBLICO / "COTAHIST_A2025.ZIP",
+            fonte="B3 COTAHIST2025; proveniencia.json", coleta=COLETA_FII,
         )  # fmt: skip
+        resumo = macro_provider.gravar_series(
+            conn, _macro_fii(tmp_path, monkeypatch),
+            coleta=datetime.fromisoformat(COLETA_FII), datas=[dia],
+        )  # fmt: skip
+        assert resumo["tesouro"] > 0 and resumo["anbima"] > 0 and resumo["focus"] > 0
         servico = _servico_historico(conn, tmp_path, CADASTRO.iloc[0:0])
-        as_of = datetime.combine(date(2026, 9, 15), time.max, tzinfo=FUSO_SP)
-        resultado = servico.analisar("HGLG11", as_of, use_ai=False)
-    lente = (resultado.raw.get("lentes") or {}).get(FiiYield.nome) or {}
-    assert lente.get("abstencao") is None and lente, resultado.error or lente
-    assert lente["valor"] > 0
+        as_of = datetime.combine(dia, time.max, tzinfo=FUSO_SP)
+        return servico.analisar("PVBI11", as_of, use_ai=False).raw
+
+
+def _complemento_do_recorte():
+    linhas = {}
+    for ano in (2024, 2025):
+        with zipfile.ZipFile(FII_PUBLICO / f"inf_mensal_fii_{ano}.zip") as z:
+            texto = z.read(f"inf_mensal_fii_complemento_{ano}.csv").decode("latin-1")
+        for linha in csv.DictReader(io.StringIO(texto), delimiter=";"):
+            mes = linha["Data_Referencia"][:7]
+            assert mes not in linhas, f"mais de uma versão de {mes} no recorte"
+            linhas[mes] = linha
+    return linhas
+
+
+def test_recortes_do_fii_com_fontes_e_hashes_verificaveis():
+    meta = json.loads((FII_PUBLICO / "proveniencia.json").read_text())
+    assert set(meta["arquivos"]) == {
+        "COTAHIST_A2025.ZIP", "inf_mensal_fii_2024.zip", "inf_mensal_fii_2025.zip",
+        "macro_2026.zip",
+    }  # fmt: skip
+    for nome, item in meta["arquivos"].items():
+        conteudo = (FII_PUBLICO / nome).read_bytes()
+        assert hashlib.sha256(conteudo).hexdigest() == item["sha256_recorte"]
+        if "sha256_original" in item:
+            assert len(item["sha256_original"]) == 64
+            int(item["sha256_original"], 16)
+    with zipfile.ZipFile(FII_PUBLICO / "macro_2026.zip") as z:
+        catalogo = json.loads(z.read("catalogo.json"))
+        for url, nome in catalogo.items():
+            if isinstance(nome, str):
+                instantaneo = json.loads(z.read(nome))
+                assert (
+                    instantaneo["fonte"] == url
+                    and len(instantaneo["hash_sha256"]) == 64
+                )
+
+
+def test_fii_nao_distressed_tem_lente_numerica_pelo_servico(tmp_path, monkeypatch):
+    """PVBI11 em 02/01/2026 pelos recortes públicos (F4-D03): Informe de 2024 e 2025,
+    COTAHIST_A2025 (gerado em 30/12/2025, antes de D) e Tesouro, ANBIMA, Focus e IBGE do
+    backfill, todos pelos produtores reais e pelo motor histórico; sem a B3 corrente, a
+    continuidade vem da ficha FII 1.4 (D1 e D2). O valor é conferido por conta própria
+    sobre as linhas dos recortes."""
+    dados = _analisar_fii(tmp_path, monkeypatch, date(2026, 1, 2))
+    lente = dados["lentes"][FiiYield.nome]
+    assert lente["abstencao"] is None, lente
+    # preço: o fechamento de 30/12/2025 no leiaute COTAHIST, PREULT(109–121)/100/FATCOT
+    with zipfile.ZipFile(FII_PUBLICO / "COTAHIST_A2025.ZIP") as z:
+        linhas = z.read(z.namelist()[0]).decode("latin-1").splitlines()
+    ultima = next(linha for linha in linhas if linha.startswith("0120251230"))
+    preco = int(ultima[108:121]) / 100 / int(ultima[210:217])
+    assert (dados["fonte_preco"], dados["data_preco"]) == (
+        historico.FONTE_PRECO,
+        "2025-12-30",
+    )
+    assert dados["preco_atual"] == lente["preco"] == preco == 82.0
+    # continuidade (ficha 1.4): D2 da âncora de novembro ao último pregão antes de D, e D1
+    # com cotas constantes nos 12 pares
+    janela = lente["janela"]
+    continuidade = janela["continuidade_historica"]
+    assert {k: continuidade["cobertura"][k] for k in ("ancora", "fim", "pregoes")} == {
+        "ancora": "2025-11-28", "fim": "2025-12-30", "pregoes": 20,
+    }  # fmt: skip
+    assert [par["q"] for par in continuidade["pares"]] == [0.0] * 12
+    assert (janela["tipo"], janela["mes_final"], janela["meses"]) == (
+        "tijolo",
+        "2025-11",
+        12,
+    )
+    # rendimento: DY do mês (razão) × VP do fim do mês anterior, de 12/2024 a 11/2025
+    informe = _complemento_do_recorte()
+    meses = ["2024-12", *(f"2025-{m:02d}" for m in range(1, 12))]
+    anteriores = ["2024-11", *meses[:-1]]
+    numero = lambda texto: float(texto.replace(",", "."))
+    rendimento = sum(
+        numero(informe[m]["Percentual_Dividend_Yield_Mes"])
+        * numero(informe[a]["Valor_Patrimonial_Cotas"])
+        for m, a in zip(meses, anteriores, strict=True)
+    )
+    assert janela["rendimento_12m"] == pytest.approx(rendimento, rel=1e-12)
+    # NTN-B: média de pesos iguais da taxa de compra da cesta (vencimento ≥ 2035) em 30/12
+    with zipfile.ZipFile(FII_PUBLICO / "macro_2026.zip") as z:
+        csv_tesouro = z.read("precotaxatesourodireto.csv").decode("utf-8-sig")
+    taxas = [
+        numero(campos[3]) / 100
+        for campos in (linha.split(";") for linha in csv_tesouro.splitlines()[1:])
+        if campos[0] in {"Tesouro IPCA+", "Tesouro IPCA+ com Juros Semestrais"}
+        and campos[2] == "30/12/2025"
+        and int(campos[1][-4:]) >= 2035
+    ]
+    assert len(taxas) == dados["taxa_real"]["quantidade"] == 10
+    assert janela["ntnb_real"] == pytest.approx(sum(taxas) / len(taxas), abs=1e-12)
+    valor = rendimento / (sum(taxas) / len(taxas) + 0.03505842448151178)
+    assert lente["valor"] == pytest.approx(valor, rel=1e-12)
+    assert lente["valor"] == pytest.approx(55.6722, abs=1e-4)
+    assert lente["distancia_ao_preco_pct"] == pytest.approx(100 * (valor / preco - 1))
+
+
+def test_fii_antes_da_geracao_do_cotahist_abstem_pelo_corte_das_cargas(
+    tmp_path, monkeypatch
+):
+    """Barreira restante (F4-D02c): em 30/12/2025 a única carga que cobre o mês final é a
+    anual de 2025, gerada no próprio dia; pela ficha 1.4 ela não prova pregão anterior a D."""
+    dados = _analisar_fii(tmp_path, monkeypatch, date(2025, 12, 30))
+    lente = dados["lentes"][FiiYield.nome]
+    assert lente["abstencao"] == fii_elegibilidade.MOTIVO_SEM_ANCORA.format(
+        mes="2025-11"
+    )
+    assert lente.get("valor") is None
