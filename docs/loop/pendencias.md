@@ -410,3 +410,10 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - `_abertura_individual` (ROE da cascata) não filtra `DT_FIM_EXERC = início − 1 dia`, ao contrário do Gordon e do PL inicial. Na DFP anual o comparativo tem uma data só, e o resultado é o mesmo;
   - nesse mesmo método, coluna faltando no BPA individual escapa do `try` e abstém o exercício inteiro, em vez de só o ROE (arquivo malformado);
   - `MOTIVO_EXERCICIO` só tem teste pelo ramo de duas janelas. Ficam sem teste os ramos de 12 meses, `fim ≠ referência` e data inválida, assim como o valor do ROE no caso BRAP3 e a deduplicação do detalhe de `ler_conta`.
+- 2026-12-05 · auditoria Codex 11 → F4-D16 · claude-code · ressalvas (decisão do Marcos de 05/12/2026):
+  - a DD-106 ratificada fica como limitação declarada: dois saldos zerados não excluem controle que comece e termine dentro do exercício; nesse caso, a ausência do consolidado seria defeito de entrega;
+  - abertura sem BPA comparativo continua abstendo. O F4-D15 mede quantos casos teriam BPA da DFP anterior, do mesmo CNPJ e na data exata;
+  - a evidência da abertura (par do BPA e data do saldo que sustentaram a prova) não volta na proveniência; registrar na junta D16;
+  - para os meses anteriores à agenda, `publicacoes` do IPCA devolve a data da evidência (11/01/2017), não a data efetiva de publicação do mês; declarar a distinção com a referência da agenda usada como prova;
+  - a cobertura do FRE é contada por companhia com algum exercício ligado; distinguir de janelas completas aptas à lente, que também exigem prova de base acionária;
+  - a linha do F4-D14 na fila não lista `sentinela/data/contas_cvm.py` nem `sentinela/data/individuais.py`; ajustar no F4-D16.

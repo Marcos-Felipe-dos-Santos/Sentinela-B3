@@ -1701,3 +1701,7 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Ressalvas:**
   - vão para o F4-D15 e o F4-D16: TTM, segunda fonte de abertura, janela que junta perímetros e o ganho em 12 meses;
   - vão para o bloco 2: as médias das rodadas 1 e 2 da revisão (rodada 2: pode commitar, sem crítico).
+
+## 2026-12-05 · decisões do Marcos (DD-106, auditoria Codex 11) · docs · claude-code
+- **DD-106 ratificada**, com limitação declarada no F4-D16. A abertura sem BPA comparativo continua abstendo, e o F4-D15 mede a segunda fonte. Registro em `decisoes-fase4.md`.
+- **Auditoria Codex 11:** "não pode seguir", com dois bloqueadores no F4-D14. Eles entram na fila como F4-C45 (BUG-4-54, FRE consolidado com DRE individual) e F4-C46 (BUG-4-55, BPA de abertura de outra data), antes do F4-A07b. As ressalvas do relatório vão para o F4-D16 em `pendencias.md`.

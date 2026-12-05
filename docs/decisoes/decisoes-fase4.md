@@ -343,3 +343,27 @@ revisão e commit:
 - **DD-105 ratificada** (extensão da referência no F4-C40: CNPJ, referência e versão na junta).
 - A auditoria Codex 10 (`outputs/auditorias/auditoria-fase-4-codex-10-relatorio.md`) deu "pode
   seguir com ressalvas"; as ressalvas vão para `pendencias.md`, sem nova rodada de correção.
+
+## Decisões do Marcos de 05/12/2026 sobre a DD-106 e a auditoria Codex 11
+
+- **DD-106 ratificada, com limitação declarada no F4-D16.** A continuidade no exercício (D5) é
+  provada pelos dois saldos zerados da mesma DFP: o fechamento e o comparativo de abertura. Dois
+  saldos zerados não excluem um controle que comece e termine dentro do exercício. Nesse caso, a
+  ausência do consolidado seria defeito de entrega (CPC 36, item 20 e B88), e não ausência de
+  controle. O F4-D16 declara esse limite.
+- **Abertura sem BPA comparativo continua abstendo.** A sonda do F4-D15 mede quantos casos teriam
+  BPA da DFP anterior, do mesmo CNPJ e na data exata (a segunda fonte da junta D16).
+- **Correções da auditoria Codex 11** (`outputs/auditorias/auditoria-fase-4-codex-11-relatorio.md`,
+  "não pode seguir"). Cada uma com D27 (regressão em xfail estrito), produtor real, mutação ≥ 80%,
+  golden igual, revisão e commit:
+  - **BUG-4-54 (F4-C45):** com DRE individual e FRE só consolidado, o exercício conserva o LPA
+    divulgado e abstém ações e VPA. O FRE individual compatível passa pelas demais guardas, e a
+    combinação consolidada válida continua passando.
+  - **BUG-4-55 (F4-C46):** a prova de abertura exige o BPA com `DT_FIM_EXERC` igual ao fim do
+    exercício anterior (31/12/2023 para a DFP de 31/12/2024). Com a data errada, lucro e PL de
+    fechamento ficam e o ROE abstém; com a data certa, o ROE é liberado.
+- As ressalvas do relatório vão para o F4-D16 em `pendencias.md`: evidência da abertura na junta
+  D16, data de evidência × data de publicação do IPCA, cobertura por companhia × janelas e lista
+  de arquivos do F4-D14.
+- **Depois das correções,** o loop para no `[DECISÃO]` da ficha FII 1.4, salvo aprovação escrita
+  nesta sessão.
