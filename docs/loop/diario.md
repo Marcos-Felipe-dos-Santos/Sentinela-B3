@@ -1576,3 +1576,8 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 ## 2026-12-05 · decisões do Marcos de 04/12 (noite) · docs · claude-code
 - **Registro:** `decisoes-fase4.md` recebe a leitura (i) do critério da metade do F4-D12c (370/553, 66,9%; a ligação fica; o F4-D15 refaz a conta com as duas populações depois do F4-D14) e a ratificação da DD-105. A fila volta o F4-D12c de `[!]` para `[ ]`; `pendencias.md` marca as duas perguntas como resolvidas.
 - **Próximo passo:** ressalvas da auditoria Codex 10 em `pendencias.md` e o F4-D12c pelo código do `stash@{0}`.
+
+## 2026-12-05 · auditoria Codex 10 · docs · claude-code
+- **Veredito:** "pode seguir com ressalvas" nos cinco commits até `5d9fce1` (`outputs/auditorias/auditoria-fase-4-codex-10-relatorio.md`), sem bloqueio.
+- **Registro (decisão do Marcos de 04/12, noite: sem nova rodada de correção):** as ressalvas foram para `pendencias.md`, com destino. Vão para o F4-D16 o código CVM ilegível na família "raiz reciclada" e a cobertura pela leitura (ii). Vão para o bloco 2 o texto antigo do C24 na fila e no adendo C7, o tipo FCA nos conflitos do FRE e o total da mutação do `carga_cvm`. A descrição correta das seis colisões do FRE também foi registrada.
+- **Próximo passo:** F4-D12c pelo código do `stash@{0}`.
