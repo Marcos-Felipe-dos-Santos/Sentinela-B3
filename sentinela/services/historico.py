@@ -24,11 +24,12 @@ parâmetros (R2): o motor de valuation recebe os mesmos campos da cascata.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -38,7 +39,13 @@ import pandas as pd
 from cvm_fii_provider import CVMFIIProvider
 from cvm_provider import CVMProvider
 from market_engine import MarketEngine
-from sentinela.data import acoes_fre, liquidez, proventos_b3, rendimento_fii
+from sentinela.data import (
+    acoes_fre,
+    fii_elegibilidade,
+    liquidez,
+    proventos_b3,
+    rendimento_fii,
+)
 from sentinela.data.pit import leitura, remontagem, serie_ajustada
 from sentinela.data.providers import b3_cotahist, b3_proventos, macro
 from sentinela.data.referencia import universo
@@ -378,6 +385,83 @@ class MotorHistorico(MarketEngine):
                 "abstencao": f"complemento da B3 do fundo: {MOTIVO_FONTE_CORRENTE}"
             }
             self._dy_do_informe(dados)
+            self._continuidade_fii(ticker, dados)
+
+    def _continuidade_fii(self, ticker: str, dados: dict[str, Any]) -> None:
+        """A cobertura D2 da ficha FII 1.4 (§3d) para `rendimento_fii.avaliar` (F4-D02b).
+
+        Sem o complemento da B3 em D, a continuidade por cota vem do Informe (D1, no
+        consumidor) e do COTAHIST: âncora no último fechamento elegível do fundo no mês final
+        do Informe, pregões até o último anterior a D pelo calendário cortado nas cargas
+        geradas antes de D (F4-D02a), só com as linhas dessas cargas e do mesmo ISIN.
+        """
+        informe = dados.get("informe_fii")
+        if not isinstance(informe, dict) or "registros" not in informe:
+            return
+        mes = rendimento_fii.mes_final(informe["registros"], self.dia)
+        if mes is None:
+            return
+        isin = informe.get("isin")
+        if not isin:
+            dados["continuidade_fii"] = {
+                "mes_final": mes,
+                "abstencao": fii_elegibilidade.MOTIVO_SEM_ISIN,
+            }
+            return
+        elegiveis = proventos_b3.cargas_elegiveis(
+            [
+                {"data_geracao": g, "hash_sha256": h}
+                for g, h in self.conn.execute(
+                    "SELECT data_geracao, hash_sha256 FROM cargas_cotahist"
+                )
+            ],
+            self.dia,
+        )
+        fechamentos: dict[str, list[float]] = {}
+        for data, centavos, fator, negocios, hash_carga in self.conn.execute(
+            "SELECT data, fechamento_centavos, fator_cotacao, negocios, hash_sha256 "
+            "FROM precos WHERE tipo_mercado = ? AND codigo_negociacao = ? AND isin = ? "
+            "AND data >= ? AND data < ? ORDER BY data",
+            (b3_cotahist.MERCADO_A_VISTA, ticker, isin, f"{mes}-01", self.dia.isoformat()),
+        ):
+            if hash_carga in elegiveis and data <= elegiveis[hash_carga]:
+                fechamentos.setdefault(data, []).append(
+                    centavos / 100 / fator if negocios > 0 else math.nan
+                )
+        fim_do_mes = f"{mes}-31"
+        # A âncora é um fechamento válido; o dia sem negócio depois dela vira lacuna (D2).
+        ancoras = [
+            d
+            for d, valores in fechamentos.items()
+            if d <= fim_do_mes
+            and len(set(valores)) == 1
+            and fii_elegibilidade.positivo(valores[0])
+        ]
+        if not ancoras:
+            dados["continuidade_fii"] = {
+                "mes_final": mes,
+                "abstencao": fii_elegibilidade.MOTIVO_SEM_ANCORA.format(mes=mes),
+            }
+            return
+        ancora = max(ancoras)
+        calendario = proventos_b3.calendario_do_banco(
+            self.conn,
+            date.fromisoformat(ancora),
+            self.dia - timedelta(days=1),
+            dia=self.dia,
+        )
+        cobertura = fii_elegibilidade.cobertura_de_precos(
+            calendario,
+            fechamentos,
+            ancora=ancora,
+            preco=dados.get("preco_atual"),
+            data_preco=dados.get("data_preco"),
+        )
+        dados["continuidade_fii"] = (
+            {"mes_final": mes, "abstencao": cobertura.motivo}
+            if isinstance(cobertura, fii_elegibilidade.Abstencao)
+            else {"mes_final": mes, "cobertura": cobertura}
+        )
 
     def _dy_do_informe(self, dados: dict[str, Any]) -> None:
         """O `dy` do FII pelo Informe guardado, no lugar do yfinance e da brapi (F3-8g).

@@ -20,6 +20,7 @@ import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
+from itertools import pairwise
 
 TIJOLO = (
     "Direitos_Bens_Imoveis",
@@ -204,3 +205,131 @@ def conferencia_b3(
     if sem_b3:
         avisos.append("rendimento sem valor da B3 para conferir: " + ", ".join(sem_b3))
     return avisos
+
+
+# ── Ficha FII 1.4 (§3d, aprovada pelo Marcos em 05/12/2026): caminho histórico sem a B3 ──
+# D1: continuidade por cota pelo Informe; D2: cobertura de preço pelo COTAHIST até D.
+
+BANDA_VP = 0.25  # D1: −0,25 ≤ v ≤ 0,25, inclusiva
+BANDA_PRECO = 0.25  # D2: −0,25 ≤ P_t/P_(t−1) − 1 ≤ 0,25
+# Só arredondamento de ponto flutuante: um 5 para 4 tem `p = 0` exato na conta, mas
+# `1,25 × 0,8` sobre VPs reais sai com resíduo da ordem de 1e-16. Não é parâmetro econômico.
+TOLERANCIA_NUMERICA = 1e-12
+# Sem aprovação escrita do Marcos, o limiar não existe (ficha 1.4, D1).
+K_PL_APROVADO: float | None = None
+MOTIVO_SALTO_VP = "salto de VP por cota fora da banda de ±25% ({mes})"
+MOTIVO_REDUCAO = "redução de cotas ({mes}): continuidade não demonstrável"
+MOTIVO_EMISSAO = (
+    "evento de cotas inexplicado ({mes}): aumento de cotas sem k_PL aprovado"
+)
+MOTIVO_SUSPEITA = (
+    "suspeita de desdobramento ou bonificação: PL sem aumento compatível ({mes})"
+)
+MOTIVO_SEM_ISIN = "ISIN do Informe ausente: identidade com o COTAHIST não demonstrada"
+MOTIVO_SEM_ANCORA = "sem fechamento elegível do fundo no mês final do Informe ({mes})"
+MOTIVO_LACUNA = (
+    "{faltantes} pregão(ões) esperado(s) sem negociação ou registro válido do fundo "
+    "de {inicio} a {fim} (tolerância zero): {causa}"
+)
+CAUSA_SEM_NEGOCIO = "falta de negócio do fundo"
+CAUSA_PRECO_INVALIDO = "preço inválido"
+MOTIVO_SALTO_PRECO = "salto de preço fora da banda de ±25% de {antes} a {depois}"
+MOTIVO_PRECO_FORA = "preço de análise fora da cobertura elegível do COTAHIST"
+
+
+def continuidade_de_cotas(
+    serie: list[tuple[str, float, float]], k_pl: float | None = K_PL_APROVADO
+) -> list[dict] | Abstencao:
+    """D1 sobre `(mês, cotas, VP por cota)` do mais antigo ao mais recente, ou a abstenção.
+
+    Para cada par adjacente, `q`, `v` e `p` da ficha. Fora da banda de VP abstém; `q < 0`
+    abstém; `q > 0` com `p ≤ 0` abstém por suspeita de desdobramento ou bonificação; com
+    `p > 0`, sem `k_pl` aprovado abstém por evento inexplicado, e com ele exige `p/q ≥ k_pl`.
+    Devolve, por par, cotas, VP e PL dos dois meses e `q`, `v` e `p`. Pré-condição: cotas e
+    VP positivos e finitos (garantidos pelas guardas do Informe em `rendimento_fii.avaliar`).
+    """
+    pares = []
+    for (_, q0, vp0), (mes, q1, vp1) in pairwise(serie):
+        q, v = q1 / q0 - 1, vp1 / vp0 - 1
+        p = (q1 * vp1) / (q0 * vp0) - 1
+        if not -BANDA_VP <= v <= BANDA_VP:
+            return Abstencao(MOTIVO_SALTO_VP.format(mes=mes))
+        if q < 0:
+            return Abstencao(MOTIVO_REDUCAO.format(mes=mes))
+        if q > 0:
+            if p <= TOLERANCIA_NUMERICA or (k_pl is not None and p / q < k_pl):
+                return Abstencao(MOTIVO_SUSPEITA.format(mes=mes))
+            if k_pl is None:
+                return Abstencao(MOTIVO_EMISSAO.format(mes=mes))
+        pares.append(
+            {
+                "mes": mes,
+                "cotas": (q0, q1),
+                "vp": (vp0, vp1),
+                "pl": (q0 * vp0, q1 * vp1),
+                "q": q,
+                "v": v,
+                "p": p,
+            }
+        )
+    return pares
+
+
+def cobertura_de_precos(
+    calendario: object,
+    fechamentos: Mapping[str, list[float]],
+    *,
+    ancora: str,
+    preco: object,
+    data_preco: object,
+) -> dict | Abstencao:
+    """D2: cada pregão esperado depois da âncora, até o último pregão anterior a D, com
+    negociação e fechamento válido do fundo (tolerância zero) e salto de no máximo ±25%.
+
+    `calendario`: o de `proventos_b3.calendario_do_banco(..., dia=D)` a partir da âncora;
+    `fechamentos`: `{data: [fechamentos]}` do fundo, só das cargas elegíveis e do mesmo ISIN.
+    O preço de análise precisa ser o fechamento do último pregão do intervalo.
+    """
+    if not isinstance(calendario, Mapping):  # a abstenção do calendário, com o motivo
+        return Abstencao(str(getattr(calendario, "motivo", calendario)))
+    if len(set(fechamentos.get(ancora) or ())) != 1 or not positivo(
+        fechamentos[ancora][0]
+    ):
+        return Abstencao(MOTIVO_SEM_ANCORA.format(mes=ancora[:7]))
+    esperados = [d for d in calendario["pregoes"] if d > ancora]
+    sem_negocio = [d for d in esperados if not fechamentos.get(d)]
+    invalidos = [
+        d
+        for d in esperados
+        if fechamentos.get(d)
+        and (len(set(fechamentos[d])) != 1 or not positivo(fechamentos[d][0]))
+    ]
+    if sem_negocio or invalidos:
+        return Abstencao(
+            MOTIVO_LACUNA.format(
+                faltantes=len(sem_negocio) + len(invalidos),
+                inicio=ancora,
+                fim=calendario["fim"],
+                causa=CAUSA_SEM_NEGOCIO if sem_negocio else CAUSA_PRECO_INVALIDO,
+            )
+        )
+    serie = [ancora, *esperados]
+    for antes, depois in pairwise(serie):
+        salto = fechamentos[depois][0] / fechamentos[antes][0] - 1
+        if not -BANDA_PRECO <= salto <= BANDA_PRECO:
+            return Abstencao(MOTIVO_SALTO_PRECO.format(antes=antes, depois=depois))
+    ultimo = serie[-1]
+    if data_preco != ultimo or preco != fechamentos[ultimo][0]:
+        return Abstencao(MOTIVO_PRECO_FORA)
+    return {
+        "ancora": ancora,
+        "fim": ultimo,
+        "pregoes": len(esperados),
+        "fonte": calendario["fonte"],
+        "cargas": calendario["cargas"],
+    }
+
+
+def positivo(valor: object) -> bool:
+    """Número finito e positivo (fechamento válido)."""
+    return isinstance(valor, (int, float)) and math.isfinite(valor) and valor > 0

@@ -1777,3 +1777,35 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - também D fora do intervalo, carga sem geração, intervalo sem pregão, linha depois da geração da carga, linha de carga fora de `cargas_cotahist` e o caminho sem corte.
 - **Mutação** (`outputs/F4-D02a/mutacao-resumo.txt`): `calendario_do_banco` 83/95. Os 12 sobreviventes só mudam a caixa do SQL, que o SQLite não distingue. `cargas_elegiveis` 13/14; o sobrevivente (`[:11]`) é equivalente para a data ISO.
 - **Gate** (`python scripts/gate.py --item F4-D02a`): 5886 → 5899 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`).
+
+## 2026-12-05 · F4-D02b · feat · claude-code
+- **Feito:** a continuidade histórica do FII sem a B3 (ficha FII 1.4, §3d, aprovada em 05/12/2026).
+  - **D1** (`fii_elegibilidade.continuidade_de_cotas`, pura), sobre os pares de meses adjacentes da janela de 13 VPs:
+    - VP fora da banda inclusiva de ±25% abstém;
+    - `q < 0` abstém;
+    - `q > 0` com `p ≤ 0` abstém por «suspeita de desdobramento ou bonificação: PL sem aumento compatível»;
+    - `q > 0` com `p > 0` abstém por evento inexplicado enquanto `K_PL_APROVADO` for `None`. Com um limiar, exige `p/q ≥ k_PL`, e a igualdade passa.
+    - Cada par registra cotas, VP e PL dos dois meses e `q`, `v` e `p`.
+  - **D2** (`fii_elegibilidade.cobertura_de_precos`, pura, que recebe a âncora escolhida pelo `MotorHistorico`: o último fechamento elegível e válido do fundo no mês final do Informe): cada pregão esperado até o último anterior a D, pelo calendário cortado do F4-D02a, com negociação e fechamento válido (tolerância zero, com contagem e causa no motivo); salto de no máximo ±25% entre pregões consecutivos; o preço de análise tem de ser o fechamento do último pregão do intervalo.
+  - **`MotorHistorico._continuidade_fii`:** lê do banco só as linhas do fundo com o mesmo ISIN do Informe, inseridas por cargas elegíveis, e grava `dados["continuidade_fii"]` (mês final e cobertura, ou o motivo).
+  - **`rendimento_fii.avaliar`:** sem resposta válida da B3 e com a continuidade, aplica a D1 e a D2 no lugar dos eventos da B3, e o resultado traz `continuidade_historica`.
+  - O caminho de hoje (B3 válida) não lê a continuidade, e sem ela nada muda.
+- **Tolerância numérica de 1e-12** em `p`, só para arredondamento: um 5 para 4 tem `p = 0` na conta, mas o produto em ponto flutuante deixa resíduo da ordem de 1e-16. Não é parâmetro econômico.
+- **Testes** (`tests/test_fii_continuidade_historica.py`, 50 casos), pelo produtor real (Informe oficial de 2023 → `carga_cvm`; COTAHIST anual no leiaute oficial → `b3_cotahist.carregar`; `MotorHistorico`):
+  - o fundo com cotas constantes passa: 12 pares com `q = 0`, âncora em 29/12/2023, fim em 19/01/2024;
+  - emissão sem `k_PL`, desdobramento de 5 para 4, salto de VP e redução de 32 cotas abstêm com os motivos da ficha;
+  - pregão sem negócio abstém pela tolerância zero; salto de preço abstém; COTAHIST gerado em D abstém;
+  - sem âncora abstém;
+  - os limites da banda de VP são inclusivos, e o limiar mede `p/q`;
+  - com a B3 válida, a continuidade não é lida;
+  - versão entregue em D: o produtor e o consumidor a deixam de fora, e o trio é `(2023-12, 1, 2024-01-15)`;
+  - ISIN ausente e cobertura de outro mês final abstêm.
+  - pelo produtor, Informe sem ISIN, pregão com zero negócios (preço inválido) e fator de cotação 10;
+  - D2 pura: proveniência, motivo do calendário, âncora inválida, preço inválido contado com as faltas, limites inclusivos da banda de preço e preço de análise fora do último pregão.
+- **Teste existente** `tests/test_dy_fii_historico.py::test_motor_de_fii_passa_do_dy_para_a_lente`: sem COTAHIST do fundo, o motivo passou de «fonte de eventos de cota indisponível» para o da âncora. É a mudança pretendida.
+- **Mutação** (`outputs/F4-D02b/mutacao-resumo.txt`): `continuidade_de_cotas` 52/55, `cobertura_de_precos` 88/90, `positivo` (antes `_positivo`) 5/5, `avaliar` 220/237, `_continuidade_historica` 25/25, `mes_final` 9/10, `entradas` 105/119, `_continuidade_fii` 121/134 (depois da âncora só entre fechamentos válidos) e `_buscar_rendimento_fii` 24/24. A primeira rodada deu 72/90, 1/5 e 103/128 nas três primeiras de D2; os testes diretos da D2 e os casos pelo produtor resolveram.
+- **Gate** (`python scripts/gate.py --item F4-D02b`): 5899 → 5949 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`). O aviso "fora da linha" aponta os dois arquivos de teste, cobertos pelo "testes" da linha do item.
+- **Revisão (rodada 1, aprovada):**
+  - médio 2: a âncora passou a ser escolhida só entre fechamentos válidos. Um último dia do mês sem negócio vira lacuna contada com a causa, em vez de «sem âncora», e tem teste próprio;
+  - médio 1: a validação da banda de preço com os pregões reais de março de 2020 foi para o aceite do F4-D02c;
+  - menores: a pré-condição da D1 foi para a docstring, e o diário foi corrigido sobre quem escolhe a âncora. A tolerância de 1e-12 só garante o motivo próprio do 5 para 4 nos dados idealizados; num 5 para 4 real, o resíduo do arredondamento do VP pode dar o motivo de evento inexplicado. A abstenção acontece de qualquer forma, e o F4-D02c mede isso.

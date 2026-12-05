@@ -209,6 +209,13 @@ def _entregue(registro: Mapping, dia_as_of: date) -> bool:
         return False
 
 
+def mes_final(registros: Iterable[Mapping], dia_as_of: date) -> str | None:
+    """O mês final da janela (`AAAA-MM`): o mais recente entre as versões entregues antes do
+    dia, como em `avaliar`; sem nenhuma, `None`."""
+    meses, _ = _por_mes([r for r in registros if _entregue(r, dia_as_of)])
+    return _rotulo(max(meses)) if meses else None
+
+
 def _rotulo(mes: tuple[int, int]) -> str:
     return f"{mes[0]:04d}-{mes[1]:02d}"
 
@@ -250,8 +257,13 @@ def avaliar(
     isin: str | None,
     preco: object,
     dia_as_of: date,
+    continuidade: Mapping | None = None,
 ) -> dict | Abstencao:
     """Rendimento de 12 meses do FII com as guardas da ficha FII 1.2, ou a abstenção.
+
+    Sem resposta válida da B3, `continuidade` (o caminho histórico da ficha FII 1.4, §3d,
+    montado pelo `MotorHistorico`: o mês final e a cobertura do COTAHIST até D) substitui
+    os eventos de cota: D1 sobre as cotas e os VPs da janela e a cobertura D2 já medida.
 
     Só as linhas do Informe entregues antes do dia do as_of; janela terminada no último mês
     elegível, até 3 meses civis antes do as_of; DY mensal negativo, amortização e cotas
@@ -272,7 +284,7 @@ def avaliar(
     janela = [final]
     while len(janela) < MESES + 1:
         janela.append(_anterior(janela[-1]))
-    cotas_por_mes = {}
+    cotas_por_mes, vp_por_mes = {}, {}
     for mes in janela:
         linha = meses.get(mes)
         if linha is None:
@@ -292,6 +304,7 @@ def avaliar(
             return Abstencao(MOTIVO_COTAS)
         # Ficha FII 1.2: quantidade fracionária vale; só detecta eventos (emissões).
         cotas_por_mes[mes] = int(cotas) if cotas.is_integer() else cotas
+        vp_por_mes[mes] = vp
         if mes == janela[-1]:
             continue  # o 13º mês só dá o VP
         dy_mes = _numero(linha.get("Percentual_Dividend_Yield_Mes"))
@@ -333,14 +346,22 @@ def avaliar(
         return Abstencao(tipo.motivo)
     if tipo != "tijolo":
         return Abstencao(f"tipo de FII fora do escopo na 2B: {tipo}")
-    if not fii_elegibilidade.resposta_b3_valida(b3, codigo):
+    historica = None
+    if fii_elegibilidade.resposta_b3_valida(b3, codigo):
+        primeiro = janela[-1]
+        evento = fii_elegibilidade.evento_de_cota(
+            b3["stockDividends"], date(primeiro[0], primeiro[1], 1), dia_as_of
+        )
+        if evento is not None:
+            return Abstencao(evento)
+    elif continuidade is None:
         return Abstencao(MOTIVO_EVENTOS_INDISPONIVEIS)
-    primeiro = janela[-1]
-    evento = fii_elegibilidade.evento_de_cota(
-        b3["stockDividends"], date(primeiro[0], primeiro[1], 1), dia_as_of
-    )
-    if evento is not None:
-        return Abstencao(evento)
+    else:
+        historica = _continuidade_historica(
+            continuidade, final, sorted(janela), cotas_por_mes, vp_por_mes
+        )
+        if isinstance(historica, Abstencao):
+            return historica
     if medida["rendimento_12m"] <= 0:
         return Abstencao(MOTIVO_RENDIMENTO_NAO_POSITIVO)
     if medida["dy"] > DY_MAXIMO:
@@ -355,6 +376,16 @@ def avaliar(
         for antes, depois in pairwise(ordem)
         if cotas_por_mes[depois] != cotas_por_mes[antes]
     ]
+    if historica is not None:
+        return {
+            **medida,
+            "tipo": tipo,
+            "emissoes": emissoes,
+            "continuidade_historica": historica,
+            "avisos": fii_elegibilidade.conferencia_b3(
+                medida["rendimentos"], None, isin
+            ),
+        }
     return {
         **medida,
         "tipo": tipo,
@@ -363,6 +394,31 @@ def avaliar(
             medida["rendimentos"], b3["cashDividends"], isin
         ),
     }
+
+
+MOTIVO_COBERTURA_OUTRO_MES = (
+    "cobertura do COTAHIST medida para outro mês final do Informe"
+)
+
+
+def _continuidade_historica(
+    continuidade: Mapping,
+    final: tuple[int, int],
+    janela: list[tuple[int, int]],
+    cotas: Mapping,
+    vps: Mapping,
+) -> dict | Abstencao:
+    """D1 sobre a janela e a cobertura D2 do `MotorHistorico` (ficha FII 1.4, §3d)."""
+    pares = fii_elegibilidade.continuidade_de_cotas(
+        [(_rotulo(mes), float(cotas[mes]), vps[mes]) for mes in janela]
+    )
+    if isinstance(pares, fii_elegibilidade.Abstencao):
+        return Abstencao(pares.motivo)
+    if continuidade.get("abstencao"):
+        return Abstencao(str(continuidade["abstencao"]))
+    if continuidade.get("mes_final") != _rotulo(final):
+        return Abstencao(MOTIVO_COBERTURA_OUTRO_MES)
+    return {"pares": pares, "cobertura": continuidade.get("cobertura")}
 
 
 MOTIVO_SEM_INFORME = "insumo ausente: Informe Mensal do FII"
@@ -460,6 +516,7 @@ def entradas(dados: Mapping, instante: datetime) -> dict | Abstencao:
         isin=informe.get("isin"),
         preco=dados.get("preco_atual"),
         dia_as_of=instante.astimezone(FUSO).date(),
+        continuidade=dados.get("continuidade_fii"),
     )
     if isinstance(medida, Abstencao):
         return medida

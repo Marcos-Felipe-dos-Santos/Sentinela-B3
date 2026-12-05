@@ -22,7 +22,7 @@ import pytest
 from test_carga_cvm import FII
 
 from fii_engine import FIIEngine
-from sentinela.data import rendimento_fii
+from sentinela.data import fii_elegibilidade, rendimento_fii
 from sentinela.data.pit import carga_cvm
 from sentinela.data.store import migracoes
 from sentinela.services import historico
@@ -134,7 +134,9 @@ def test_motor_de_fii_passa_do_dy_para_a_lente(conn, tmp_path):
     resultado = FIIEngine().analisar(dados, as_of=DEPOIS_DO_INFORME_DE_DEZEMBRO)
     esperado = rendimento_fii.entradas(dados, DEPOIS_DO_INFORME_DE_DEZEMBRO)
     assert isinstance(esperado, rendimento_fii.Abstencao)
-    assert esperado.motivo == rendimento_fii.MOTIVO_EVENTOS_INDISPONIVEIS
+    # F4-D02b (ficha FII 1.4): sem a B3, a continuidade vem do COTAHIST, que aqui não tem o
+    # fundo; a abstenção é a da âncora, não mais a da fonte de eventos.
+    assert esperado.motivo == fii_elegibilidade.MOTIVO_SEM_ANCORA.format(mes="2023-12")
     assert dados["rendimento_fii_cvm"] == {"abstencao": esperado.motivo}
     assert "DY ausente" not in resultado["metodos_usados"]
 
