@@ -1727,3 +1727,13 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Ressalva resolvida:** o filtro inteiro agora fica dentro do `try`. Coluna faltando no BPA individual abstém só o ROE, não mais o exercício (ressalva da rodada 2 da revisão do F4-D14).
 - **Mutação** (`outputs/F4-C46/mutacao-resumo.txt`): `_abertura_individual` 59/61 e `calcular_indicadores` 613/665 (92,2%).
 - **Gate** (`python scripts/gate.py --item F4-C46`): 5882 → 5884 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`).
+
+## 2026-12-05 · aprovação da ficha FII 1.4 · docs · claude-code
+- O Marcos aprovou por escrito a ficha FII 1.4 (fii.md §3d, texto do `31bd28c`) e os parâmetros do P2:
+  - banda de VP de ±25%, inclusiva;
+  - redução de cotas abstém;
+  - emissão abstém até haver um k_PL aprovado;
+  - tolerância zero de pregões;
+  - banda de preço de ±25%;
+  - P/VP só descritivo.
+- O `[DECISÃO]` foi marcado `[x]`, e a ordem segue com F4-A07b, F4-D02 e F4-D03. O F4-D02 entrega a calibração do k_PL e o relatório da tolerância de pregões, para o Marcos decidir.

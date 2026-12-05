@@ -367,3 +367,28 @@ revisão e commit:
   de arquivos do F4-D14.
 - **Depois das correções,** o loop para no `[DECISÃO]` da ficha FII 1.4, salvo aprovação escrita
   nesta sessão.
+
+## Aprovação escrita do Marcos de 05/12/2026 — ficha FII 1.4
+
+- **Ficha FII 1.4 aprovada** (`docs/metodologia/fii.md` §3d, texto do `31bd28c`), depois das
+  auditorias FICHA do Codex e do Claude chat. O acréscimo posterior do `1b9c879` registra a
+  decisão do Marcos de 03/12/2026 (auditoria Codex 5: o último pregão visto só pela carga
+  inelegível abstém por cobertura indeterminada). Ele é mais restritivo e segue valendo junto com
+  o texto aprovado.
+- **Parâmetros do P2:**
+  1. Banda de VP inclusiva de ±25%, também com cotas constantes. Qualquer redução de cotas
+     abstém.
+  2. Emissão (q > 0) abstém até o Marcos aprovar por escrito um valor de k_PL, tirado da
+     calibração do F4-D02.
+  3. Defasagem coberta por pregão, com o calendário cortado nas cargas geradas antes de D.
+     Tolerância zero de pregões sem negociação como padrão inicial. Banda de preço de ±25%.
+- **P/VP** só descritivo, com abstenção própria quando a base é indeterminada.
+- **Limite conhecido:** bonificação com PL crescente no histórico; o F4-D15 mede.
+- **Entregas do F4-D02 para decisão do Marcos:**
+  - calibração do k_PL: valores de p e q nas emissões e reorganizações reais do L2, e erros por
+    limiar;
+  - relatório da tolerância de pregões.
+
+  Os dois números são do Marcos.
+- **Ordem:** F4-A07b, F4-D02, F4-D03, F4-D15 e F4-D16. Prazo: 10/12/2026. O que não fechar vira
+  `[!]` "prazo do bloco 1".
