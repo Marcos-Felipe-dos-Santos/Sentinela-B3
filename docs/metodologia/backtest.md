@@ -117,3 +117,44 @@ O backtest roda com as lentes que tiverem valor e informa a cobertura de cada um
 - A varredura completa (106 datas de fim de mês desde 2018 × cerca de 315 elegíveis) custa cerca de 130 h mesmo com a remontagem da CVM reaproveitada por dia (F3-8e). Na Fase 3 o backtest roda por **amostra declarada**: datas e ativos escolhidos por regra escrita antes da execução, sem olhar retorno nem lente.
 - O gate da fase é o backtest **operacional**, com a cobertura medida por lente e por ano e a abstenção com motivo. Números de quintis e da banda só existem onde a amostra tiver datas com quintis.
 - Limitação registrada: a amostra não substitui a varredura; o resultado vale só para as datas e ativos declarados.
+
+## 13. Limitações declaradas depois do bloco 1 da Fase 4 (F4-D16)
+
+Rascunho de 05/12/2026, montado com o que está em `docs/loop/pendencias.md` e nas decisões do Marcos marcadas para o F4-D16. Os números da sonda final do F4-D15 (`outputs/f4-sonda/`) entram depois que ela terminar, nos lugares marcados com «sonda F4-D15».
+
+### 13.1 Dados sem fonte histórica
+
+- **L6-C, companhias deslistadas.** Para as 36 companhias deslistadas na CVM (`SIT` cancelada ou suspensa, tabela L6 de `docs/decisoes/levantamento-dados-f4.md`), não há fonte oficial estruturada que traga o provento com data ex e valor em reais. A CVM só tem totais anuais na DFP e no FRE, ou PDFs no IPE; o COTAHIST marca `ED`/`EJ` na data ex, mas sem o valor. O retorno total dessas observações fica sem número. No levantamento, eram 7, 7 e 6 observações com valor de lente sem retorno em 12, 24 e 36 meses; a sonda F4-D15 refaz a contagem.
+- **L7, IF.data.** Não há calendário oficial de publicação do BCB. Basileia e inadimplência ficam desligadas no histórico, só com aviso em `riscos_dados` (`historico.RISCO_IFDATA`), e não bloqueiam a lente `Bancos` (levantamento, L7).
+- **C4, unit sem GetDetail histórico.** Sem resposta histórica arquivada do GetDetail, a identidade da unit abstém sempre, com ganho zero (decisão do Marcos de 03/12/2026). A soma das componentes na análise de hoje e a conferência da soma contra a linha UNT no retorno ficam para o bloco 2.
+- **L6-B, companhias ativas sem relação de proventos na B3.** A coleta do F4-D17 (04/12/2026) não trouxe relação para AESB3, CESP6, ENBR3, JBSS3 e OIBR3: o cadastro veio vazio em quatro e o complemento veio vazio na CESP6. O ganho da coleta foi zero.
+
+### 13.2 FII no histórico (ficha FII 1.4)
+
+- **Corte do COTAHIST pela data do pregão** (decisão do Marcos de 05/12/2026, noite). A linha de um pregão anterior a D vale mesmo vinda de um arquivo anual gerado depois de D, porque a B3 publica o fechamento no próprio dia. O hash do arquivo que trouxe a linha entra na proveniência. Limite: o arquivo anual pode trazer correções feitas depois do pregão.
+- **Emissões e eventos de cota.** No histórico não há fonte de eventos de cota de FII disponível no corte. A continuidade é só numérica: banda de VP de ±25%, k_PL = 0,5 para emissão e variação de cotas abaixo de 1e-6 tratada como cotas constantes. Uma bonificação com PL crescente pode passar como emissão. É o limite conhecido da ficha. O F4-D15 o mede pelo aceite dele: compara as continuidades com `q > 0` aceitas com as bonificações nos eventos de cota da B3 conhecidos na data da sonda, uma fonte posterior ao corte usada só para medir (sonda F4-D15).
+- **Tolerância de pregões.** Continua zero pregões sem negociação até a sonda medir o custo com o corte novo (sonda F4-D15).
+
+### 13.3 Ações: base acionária, perímetro e identidade
+
+- **FRE histórico (F4-D12c).** A ligação do FRE ficou pela leitura (i): 370 de 553 companhias com DRE consolidada (66,9%). Contando todas as companhias com alguma DRE, a cobertura é 370 de 969 (38,2%). As 416 só com DRE individual ficaram de fora antes do F4-D14, e o F4-D15 refaz a conta com as duas populações (sonda F4-D15). A cobertura é contada por companhia com algum exercício ligado, o que é diferente de janelas completas aptas à lente, que também exigem prova de base acionária.
+- **Razão FRE × DRE.** A conferência aceita razão em [0,1; 10]. Um FRE posterior que reapresente a conta já ajustada por desdobramento de 2:1 a 10:1 passaria, e o VPA sairia errado por um fator inteiro (armadilha 11). A medida das razões fora de 1 ± 0,1 entre os exercícios ligados fica para a sonda F4-D15.
+- **Exceção individual (F4-D14, DD-106).**
+  - A continuidade no exercício é provada pelos dois saldos zerados de participação em controladas na mesma DFP, no fechamento e na abertura. Esses saldos não excluem um controle que comece e termine dentro do exercício. Nesse caso, a ausência do consolidado seria defeito de entrega (CPC 36), e não ausência de controle.
+  - Sem o BPA comparativo, a abertura continua abstendo. A segunda fonte (BPA da DFP anterior, do mesmo CNPJ e na data exata) não foi ligada; a sonda F4-D15 mede quantos casos ela cobriria.
+  - O TTM continua só consolidado.
+  - A janela de cinco exercícios pode juntar anos consolidados e individuais da mesma companhia, com perímetros distintos e o mesmo aviso de reorganização.
+  - A evidência da abertura (o par do BPA e a data do saldo) não volta na proveniência. O registro fica para a junta D16.
+- **Raiz ligada (F4-D11).** Com a raiz ligada pelo código CVM, o retorno pula os eventos em ações declarados no ISIN da raiz nova, mas o Bazin os conta; a série ajustada não recebe a ligação.
+- **Evento em raiz reciclada** (regra do Marcos de 04/12/2026: um novo achado da família vira limitação, sem nova rodada de correção):
+  - `da_componente` não lê `declarante_indeterminado`;
+  - um código CVM declarante ilegível e não vazio passa na conferência dos declarantes e pode provar uma exclusividade alheia.
+
+### 13.4 Datas de publicação
+
+- **IPCA antes da agenda do IBGE (F4-D13).** Para os meses anteriores à agenda, a publicação usada é a data da evidência (11/01/2017), não a data efetiva de publicação do mês. A referência da agenda usada como prova entra no fechamento do F4-D16.
+
+### 13.5 Itens do bloco 1 parados
+
+- **F4-A07c** (`[!]`): o aceite 2 da ficha FII 1.4, com a competência e a idade do VP visíveis e a abstenção do P/VP sem VP datado, depende de predicado do golden aprovado pelo Marcos.
+- Os demais itens que ficarem `[!]` pelo prazo de 10/12/2026 entram aqui.

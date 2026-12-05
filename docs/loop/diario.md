@@ -1890,3 +1890,19 @@ Executor: claude-code. Só testes, enquanto a sonda do F4-D15 (PID 143845) roda.
     - a regressão do corte confere o hash na proveniência;
     - o comentário de seção foi atualizado.
   - Duas leituras viraram a DD-108 em `pendencias.md`.
+
+## 2026-12-05 · F4-D16 (rascunho) · docs: draft the data gaps left after block 1
+
+Executor: claude-code. O item foi pedido pelo Marcos em 05/12/2026 (noite) como rascunho, sem os números da sonda, e fica `[ ]` até o fechamento.
+- `docs/metodologia/backtest.md` ganhou a §13 com as limitações marcadas para o F4-D16 em `pendencias.md` e nas decisões:
+  - L6-C, L7, C4 e L6-B (F4-D17);
+  - o corte do COTAHIST pela data do pregão (correções posteriores no arquivo anual), a continuidade só numérica do FII (bonificação com PL crescente) e a tolerância zero;
+  - a cobertura do FRE pelas leituras (i) e (ii) e a cobertura por companhia, diferente da cobertura por janela;
+  - a razão FRE × DRE em [0,1; 10];
+  - os limites do F4-D14 e da DD-106;
+  - a raiz ligada (F4-D11) e a família «evento em raiz reciclada»;
+  - a data de evidência do IPCA antes da agenda;
+  - o F4-A07c parado.
+  Os lugares que dependem da sonda estão marcados com «sonda F4-D15».
+- O `README.md` ganhou, em Status, uma frase com o link para a §13.
+- Na fila, a linha do F4-D14 passou a listar `sentinela/data/contas_cvm.py` e `sentinela/data/individuais.py` (ressalva da auditoria Codex 11).
