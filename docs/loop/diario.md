@@ -1758,3 +1758,22 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - O aceite 2 da ficha FII 1.4 tem duas partes. A retirada da faixa foi feita no F4-A07b (`21421ca`). A outra parte (competência e idade do VP visíveis, abstenção do P/VP com VP inválido, ausente, com mais de três meses ou com base indeterminada) não estava na linha do F4-A07b e virou o item F4-A07c.
 - Ele fica `[!]` pela política §3, itens 2 e 8: o golden grava a saída inteira do FII, e a regra muda todos os casos FII. A ficha só traz o predicado "golden igual" para a retirada da faixa. A pergunta, com as opções (a) aprovar o predicado e (b) aplicar a regra só no histórico, está em `pendencias.md`.
 - Segue o F4-D02, que não depende do F4-A07c.
+
+## 2026-12-05 · F4-D02a · feat · claude-code
+- **Decisão delegada DD-107:** o F4-D02 foi dividido em F4-D02a (corte das cargas no calendário), F4-D02b (continuidade D1, cobertura D2 e ligação no `MotorHistorico`) e F4-D02c (calibração do `k_PL` e relatório da tolerância, pedidos por escrito pelo Marcos em 05/12/2026). Classe 4, desempates 4 e 6. Alternativa: um só commit. A decisão está em `pendencias.md`, "Para ratificar".
+- **Feito:** `proventos_b3.calendario_do_banco(conn, inicio, fim, dia=D)` (ficha FII 1.4, D2). O corte vem antes dos pregões:
+  - só valem as cargas geradas antes de D (`cargas_elegiveis`, `{hash: geração}`; carga sem geração legível não vale) e as linhas de `precos` que elas inseriram, em datas até a geração;
+  - o intervalo termina no último pregão anterior a D provado pelas cargas elegíveis (limite herdado da decisão 44: sem carga posterior, a carga que parou antes não se distingue);
+  - uma data do intervalo vista só em carga não elegível abstém com «calendário anual B3: pregão de … só em carga do COTAHIST não elegível no corte; cobertura indeterminada» (gerada em D ou depois, sem geração legível ou fora de `cargas_cotahist`), também quando é o último pregão (o intervalo não encurta);
+  - a escolha anual de `calendario_anual` corre só entre as elegíveis;
+  - a saída traz `cargas`, para o F4-D02b filtrar os fechamentos.
+
+  Sem `dia`, o calendário não muda: os chamadores de hoje e o golden ficam iguais.
+- **Testes** (`tests/test_calendario_corte_cargas.py`, 13 casos), pelo produtor real (ZIPs anuais no leiaute oficial → `b3_cotahist.carregar` → banco único):
+  - (i) carga gerada antes de D passa;
+  - (ii) a gerada em D ou depois, como única prova, abstém;
+  - (iii) as duas coexistindo usam só a anterior; com a posterior carregada primeiro, as linhas ficam com o hash dela, e o intervalo abstém;
+  - (iv) só a posterior mostra o último pregão (ou os dois últimos), nas duas ordens: abstém sem encurtar;
+  - também D fora do intervalo, carga sem geração, intervalo sem pregão, linha depois da geração da carga, linha de carga fora de `cargas_cotahist` e o caminho sem corte.
+- **Mutação** (`outputs/F4-D02a/mutacao-resumo.txt`): `calendario_do_banco` 83/95. Os 12 sobreviventes só mudam a caixa do SQL, que o SQLite não distingue. `cargas_elegiveis` 13/14; o sobrevivente (`[:11]`) é equivalente para a data ISO.
+- **Gate** (`python scripts/gate.py --item F4-D02a`): 5886 → 5899 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`).

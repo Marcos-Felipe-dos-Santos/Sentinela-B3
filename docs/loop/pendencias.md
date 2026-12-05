@@ -437,3 +437,5 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
     - (b) aplicar a regra só no caminho histórico (`MotorHistorico`), com o golden igual, deixando o caminho de hoje como está até o bloco 2.
   - **Recomendação:** (a), porque a ficha não restringe a regra ao histórico e "ausente impede o próprio P/VP".
   - Itens independentes seguem: F4-D02, F4-D03, F4-D15 e F4-D16.
+- 2026-12-05 · **Para ratificar** · claude-code · decisão delegada DD-107: o F4-D02 foi dividido em F4-D02a (corte das cargas no calendário), F4-D02b (continuidade D1, cobertura D2 e ligação no `MotorHistorico`) e F4-D02c (relatórios do `k_PL` e da tolerância, entregas pedidas por escrito pelo Marcos em 05/12/2026). Classe 4, desempates 4 (escopo menor) e 6 (mais simples de auditar). Alternativa: um só commit para o item inteiro.
+- 2026-12-05 · revisão do F4-D02a → F4-D02b · claude-code · casos de borda do corte sem teste: intervalo que atravessa a virada do ano com corte; `fim` pedido antes de D − 1; carga mensal elegível que prova pregões ausentes da anual (o caminho abstém pela geração da anual, sem documentação). Cobrir no F4-D02b, onde o intervalo real é montado.

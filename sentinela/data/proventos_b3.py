@@ -768,6 +768,11 @@ MOTIVO_CALENDARIO_GERACAO = (
 )
 MOTIVO_CALENDARIO_VAZIO = "calendário anual B3 sem pregões no intervalo"
 MOTIVO_CALENDARIO_BANCO = "calendário anual B3: banco único indisponível"
+SUFIXO_INDETERMINADA = "cobertura indeterminada"
+MOTIVO_CALENDARIO_INELEGIVEL = (
+    "calendário anual B3: pregão de {data} só em carga do COTAHIST não elegível no corte; "
+    + SUFIXO_INDETERMINADA
+)
 MERCADO_A_VISTA = "010"  # o de `b3_cotahist`, sem importar o provedor (rede) aqui
 
 
@@ -843,17 +848,38 @@ def calendario_anual(
     }
 
 
-def calendario_do_banco(conn, inicio: date, fim: date) -> dict | Abstencao:
-    """`calendario_anual` com os pregões e as cargas do COTAHIST do banco único."""
+def cargas_elegiveis(cargas: Iterable[Mapping], dia: date) -> dict[str, str]:
+    """`{hash: geração}` das cargas do COTAHIST geradas antes de `dia` (ficha FII 1.4, D2).
+
+    Carga sem data de geração legível não é elegível.
+    """
+    elegiveis = {}
+    for carga in cargas:
+        try:
+            geracao = date.fromisoformat(str(carga.get("data_geracao"))[:10])
+        except ValueError:
+            continue
+        if geracao < dia:
+            elegiveis[str(carga["hash_sha256"])] = geracao.isoformat()
+    return elegiveis
+
+
+def calendario_do_banco(
+    conn, inicio: date, fim: date, *, dia: date | None = None
+) -> dict | Abstencao:
+    """`calendario_anual` com os pregões e as cargas do COTAHIST do banco único.
+
+    Com `dia` (D, ficha FII 1.4, D2; F4-D02a), o corte das cargas vem antes dos pregões: só
+    valem as cargas geradas antes de D e as linhas de `precos` que elas inseriram, em datas
+    até a geração de cada uma. O intervalo termina no último pregão anterior a D provado pelas
+    cargas elegíveis (limite herdado da decisão 44, ficha 1.4: sem carga posterior, a carga
+    que parou antes de um pregão real não se distingue); uma data
+    do intervalo vista só em carga não elegível abstém por cobertura indeterminada, também
+    quando é o último pregão (o intervalo não encurta). A saída traz `cargas`, o
+    `{hash: geração}` elegível, para o consumidor filtrar os fechamentos.
+    """
     if conn is None:
         return Abstencao(MOTIVO_CALENDARIO_BANCO)
-    pregoes = [
-        date.fromisoformat(d)
-        for (d,) in conn.execute(
-            "SELECT DISTINCT data FROM precos WHERE tipo_mercado = ? AND data BETWEEN ? AND ?",
-            (MERCADO_A_VISTA, inicio.isoformat(), fim.isoformat()),
-        )
-    ]
     cargas = [
         {"arquivo": a, "data_geracao": g, "coleta": c, "hash_sha256": h}
         for a, g, c, h in conn.execute(
@@ -861,4 +887,37 @@ def calendario_do_banco(conn, inicio: date, fim: date) -> dict | Abstencao:
             "ORDER BY arquivo, data_geracao, hash_sha256"
         )
     ]
-    return calendario_anual(pregoes, cargas, inicio, fim)
+    if dia is None:
+        pregoes = [
+            date.fromisoformat(d)
+            for (d,) in conn.execute(
+                "SELECT DISTINCT data FROM precos "
+                "WHERE tipo_mercado = ? AND data BETWEEN ? AND ?",
+                (MERCADO_A_VISTA, inicio.isoformat(), fim.isoformat()),
+            )
+        ]
+        return calendario_anual(pregoes, cargas, inicio, fim)
+    elegiveis = cargas_elegiveis(cargas, dia)
+    fim = min(fim, dia - timedelta(days=1))
+    vistas, provadas = set(), set()
+    for data, hash_carga in conn.execute(
+        "SELECT DISTINCT data, hash_sha256 FROM precos "
+        "WHERE tipo_mercado = ? AND data BETWEEN ? AND ?",
+        (MERCADO_A_VISTA, inicio.isoformat(), fim.isoformat()),
+    ):
+        vistas.add(data)
+        if hash_carga in elegiveis and data <= elegiveis[hash_carga]:
+            provadas.add(data)
+    if sem_prova := vistas - provadas:
+        return Abstencao(MOTIVO_CALENDARIO_INELEGIVEL.format(data=max(sem_prova)))
+    if not provadas:
+        return Abstencao(MOTIVO_CALENDARIO_VAZIO)
+    calendario = calendario_anual(
+        map(date.fromisoformat, provadas),
+        [c for c in cargas if str(c["hash_sha256"]) in elegiveis],
+        inicio,
+        date.fromisoformat(max(provadas)),
+    )
+    if isinstance(calendario, Abstencao):
+        return calendario
+    return {**calendario, "cargas": elegiveis}
