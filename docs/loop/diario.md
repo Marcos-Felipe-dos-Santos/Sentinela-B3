@@ -1861,3 +1861,32 @@ Executor: claude-code. As decisões do Marcos de 05/12/2026 (noite) foram regist
 - DD-107 ratificada.
 
 Entraram na fila o F4-D02d (regressões xfail) e o F4-D02e (implementação, depois da sonda). A sonda do F4-D15 (PID 143845) segue rodando, e nada de produção nem do banco foi tocado.
+
+## 2026-12-05 · F4-D02d · test: pin the publication-date cut, k_PL and the share de minimis as strict xfails
+
+Executor: claude-code. Só testes, enquanto a sonda do F4-D15 (PID 143845) roda. Não houve mudança de produção nem do banco.
+
+- **Regressões novas (D27, xfail estrito com `raises=AssertionError`)**, pelo produtor real (Informe oficial, COTAHIST no leiaute B3 no banco único, `MotorHistorico`) e pela D1 pura:
+  - **BUG-4-56** (`test_bug_4_56_…`): COTAHIST de 2024 gerado em D ou depois prova os pregões de janeiro, com a geração na proveniência.
+  - **BUG-4-57** (`test_bug_4_57_…`): `K_PL_APROVADO == 0,5`. A emissão passa com `p/q` em 1 e em 0,5 exato (100 → 125 cotas e VP 10 → 9, exatos em binário) e abstém pela suspeita com 0,375. Pelo produtor, a emissão de 10% passa pela regra, com o VP de julho do Informe (v ≈ −0,11%).
+  - **BUG-4-58** (`test_bug_4_58_…`): `|q|` de 5e-7 e 9,9e-7, nos dois sentidos, conta como cotas constantes, mesmo sem limiar de emissão. Pelo produtor, uma cota a mais ou a menos em 2.800.149 também. Os controles de 2e-6 seguem emissão e redução e passam já.
+- **Casos do corte reescritos para a regra nova** (xfail estrito pelo BUG-4-56):
+  - os quatro de `tests/test_calendario_corte_cargas.py` (ii, iii com a posterior carregada primeiro e iv nas duas ordens) e o de `cargas_elegiveis` (a carga gerada em D passa a valer, e a ilegível continua fora);
+  - em `tests/test_servico_historico.py`, a barreira do F4-D03 virou `test_fii_antes_da_geracao_do_cotahist_tem_lente_pelos_pregoes_publicados`, que exige número no PVBI11 em 30/12/2025, com a cobertura de 28/11 a 29/12.
+- **Casos antigos que afirmavam as regras substituídas** (`tests/test_fii_continuidade_historica.py`):
+  - o parâmetro «emissão sem k_PL» e o «COTAHIST gerado em D não prova» saíram, substituídos pelas regressões 4-57 e 4-56, e um comentário aponta para elas;
+  - o teste do limiar explícito passou a fixar `k_pl=None` onde conferia o padrão antigo.
+- **Motivo das falhas conferido com `--runxfail`:**
+  - corte: «pregão … só em carga do COTAHIST não elegível no corte; cobertura indeterminada» e, no serviço, «sem fechamento elegível do fundo no mês final do Informe (2025-11)»;
+  - k_PL: «evento de cotas inexplicado … sem k_PL aprovado» e `None == 0.5`;
+  - de minimis: «evento de cotas inexplicado» e «redução de cotas», além da suspeita no caso de +1 cota pelo produtor.
+- **Testes rodados (só os do item, para não competir com a sonda):** os três arquivos tocados e as três regressões. 70 passed e 19 xfailed nos arquivos do item. Pela conta, sem rodar a suíte inteira: 5952 → 5946 passed (−2 casos antigos, −6 que viraram xfail e +2 controles do de minimis) e 24 → 43 xfailed. A suíte inteira e o gate ficam para o F4-D02e, depois da sonda.
+- `tests/regressao/README.md` ganhou as linhas dos BUG-4-56 a 4-58 e a nota na seção do F4-D03.
+- **Revisão (rodada 1, bloqueada; corrigida):**
+  - crítico: a regressão do k_PL pelo produtor esperava `p ≈ 0,1`, mas o VP de julho do Informe dá `p ≈ 0,0988`. Ela passou a conferir a regra (`p = (1+q)(1+v) − 1` e `p/q ≥ 0,5`);
+  - médios:
+    - a fronteira de 0,5 passou a usar valores exatos em binário;
+    - o teste de `cargas_elegiveis` foi reescrito para a regra nova;
+    - a regressão do corte confere o hash na proveniência;
+    - o comentário de seção foi atualizado.
+  - Duas leituras viraram a DD-108 em `pendencias.md`.

@@ -444,3 +444,8 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - **k_PL:** com q ≥ 0,1% dentro da banda de VP, falsa abstenção de 11,3% (k = 0), 21,5% (0,5), 29,2% (0,75) e 60,6% (1,0). Falsa aceitação nula em todos os limiares, porque as três reorganizações do L2 já caem fora da banda de VP. Os rótulos de emissão não têm prova independente, porque o banco não tem eventos de cota de FII.
   - **De minimis:** 428 pares com 0 < q < 1e-6 e 407 reduções com |q| < 1e-6 (cotas fracionárias) abstêm pela D1 literal.
   - **Banda de preço em março de 2020:** 27 de 3.852 pares consecutivos (14 fundos) ficam fora de ±25%.
+
+- 2026-12-05 · **Para ratificar** · claude-code · decisão delegada DD-108: leitura das decisões do Marcos de 05/12/2026 (noite) para o F4-D02e.
+  - (a) A linha com data posterior à geração do próprio arquivo continua sem provar o pregão (`test_linha_depois_da_geracao_da_carga_nao_prova` mantido). A decisão fala da linha de pregão anterior a D, e um arquivo não publica pregão posterior à sua geração.
+  - (b) O de minimis compara a variação calculada `|q| = |Q_m/Q_(m−1) − 1|` com `< 1e-6`, sem tolerância extra. Na fronteira, o arredondamento binário decide.
+  - Classe 4; desempates 1 (o mais conservador) e 6 (o mais simples de auditar). Alternativas: (a) aceitar qualquer linha com data anterior a D; (b) comparar as cotas absolutas.

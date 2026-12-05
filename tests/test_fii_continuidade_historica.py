@@ -164,7 +164,6 @@ def test_fundo_com_cotas_constantes_passa(tmp_path):
 @pytest.mark.parametrize(
     ("muda", "motivo"),
     [
-        (_a_partir_de_julho("Cotas_Emitidas", 1.1), fe.MOTIVO_EMISSAO.format(mes="2023-07")),
         (
             lambda t: _a_partir_de_julho("Valor_Patrimonial_Cotas", 0.8)(
                 _a_partir_de_julho("Cotas_Emitidas", 1.25)(t)
@@ -175,7 +174,8 @@ def test_fundo_com_cotas_constantes_passa(tmp_path):
         (_a_partir_de_julho("Cotas_Emitidas", (2800149 - 32) / 2800149),
          fe.MOTIVO_REDUCAO.format(mes="2023-07")),
     ],
-    ids=["emissao-sem-k_PL", "desdobramento-5-para-4", "salto-de-vp", "reducao-de-32-cotas"],
+    # A emissão com PL compatível passa com o k_PL aprovado: BUG-4-57 (F4-D02d).
+    ids=["desdobramento-5-para-4", "salto-de-vp", "reducao-de-32-cotas"],
 )  # fmt: skip
 def test_evento_de_cotas_abstem_com_o_motivo_da_ficha(tmp_path, muda, motivo):
     medida, _ = _avaliar(tmp_path, muda)
@@ -201,10 +201,7 @@ def test_salto_de_preco_fora_da_banda_abstem(tmp_path):
     )
 
 
-def test_cotahist_gerado_em_d_nao_prova_a_cobertura(tmp_path):
-    medida, _ = _avaliar(tmp_path, geracao_2024=D)
-    assert isinstance(medida, rendimento_fii.Abstencao)
-    assert medida.motivo.endswith("cobertura indeterminada")
+# O COTAHIST gerado em D ou depois prova os pregões anteriores a D: BUG-4-56 (F4-D02d).
 
 
 def test_sem_fechamento_no_mes_final_abstem_sem_ancora(tmp_path):
@@ -215,7 +212,7 @@ def test_sem_fechamento_no_mes_final_abstem_sem_ancora(tmp_path):
     )
 
 
-# ── D1 pura: os limites da banda e o limiar ainda não aprovado ──────────────────────────
+# ── D1 pura: os limites da banda e o limiar explícito ──────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -229,11 +226,11 @@ def test_limites_inclusivos_da_banda_de_vp(vp1, passa):
 
 
 def test_emissao_com_limiar_mede_p_sobre_q():
+    # O limiar padrão (k_PL aprovado) está em BUG-4-57 (F4-D02d).
     serie = [("2023-01", 100.0, 10.0), ("2023-02", 110.0, 10.0)]  # q = 10%, p = 10%
-    assert fe.continuidade_de_cotas(serie) == fe.Abstencao(
+    assert fe.continuidade_de_cotas(serie, k_pl=None) == fe.Abstencao(
         fe.MOTIVO_EMISSAO.format(mes="2023-02")
     )
-    assert fe.K_PL_APROVADO is None
     (par,) = fe.continuidade_de_cotas(serie, k_pl=1.0)  # igualdade no limiar passa
     assert par["p"] / par["q"] == pytest.approx(1.0)
     assert par["pl"] == (1000.0, 1100.0)

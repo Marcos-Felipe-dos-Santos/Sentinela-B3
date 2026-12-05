@@ -33,7 +33,6 @@ from test_universo_pit import _fca_sintetico, _negocio, _precos, _pregoes, _valo
 import market_engine
 from backtesting.backtest_pit import BacktestPIT
 from fii_engine import FIIEngine
-from sentinela.data import fii_elegibilidade
 from sentinela.data.macro_por_data import data_sgs
 from sentinela.data.pit import carga_cvm, remontagem
 from sentinela.data.providers import b3_cotahist, tesouro
@@ -524,14 +523,20 @@ def test_fii_nao_distressed_tem_lente_numerica_pelo_servico(tmp_path, monkeypatc
     assert lente["distancia_ao_preco_pct"] == pytest.approx(100 * (valor / preco - 1))
 
 
-def test_fii_antes_da_geracao_do_cotahist_abstem_pelo_corte_das_cargas(
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="BUG-4-56: o corte por geração recusa o pregão publicado antes de D (F4-D02e)",
+)
+def test_fii_antes_da_geracao_do_cotahist_tem_lente_pelos_pregoes_publicados(
     tmp_path, monkeypatch
 ):
-    """Barreira restante (F4-D02c): em 30/12/2025 a única carga que cobre o mês final é a
-    anual de 2025, gerada no próprio dia; pela ficha 1.4 ela não prova pregão anterior a D."""
+    """Em 30/12/2025, a única carga que cobre o mês final é a anual de 2025, gerada no próprio
+    dia. Pela decisão do Marcos de 05/12/2026 (noite), os pregões anteriores a D valem pela
+    data de publicação (a do pregão); antes do F4-D02e, o corte por geração abstém."""
     dados = _analisar_fii(tmp_path, monkeypatch, date(2025, 12, 30))
     lente = dados["lentes"][FiiYield.nome]
-    assert lente["abstencao"] == fii_elegibilidade.MOTIVO_SEM_ANCORA.format(
-        mes="2025-11"
-    )
-    assert lente.get("valor") is None
+    assert lente["abstencao"] is None, lente
+    cobertura = lente["janela"]["continuidade_historica"]["cobertura"]
+    assert (cobertura["ancora"], cobertura["fim"]) == ("2025-11-28", "2025-12-29")
+    assert lente["valor"] > 0
