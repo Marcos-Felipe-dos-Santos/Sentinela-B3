@@ -23,6 +23,7 @@ from sentinela.data import (
     controladores,
     divida_liquida,
     gordon_cvm,
+    individuais,
     proveniencia,
     series_cvm,
 )
@@ -99,8 +100,80 @@ MOTIVO_MODELO_DO_BPP = (
 _CONTAS_DE_SEGURADORA = r"provisoes tecnicas|contratos? de (?:res)?seguros?|atividade seguradora"
 
 
-def _ler(df: pd.DataFrame, campo: str, modelo: str):
-    return contas_cvm.ler_conta(df.to_dict("records"), campo, modelo, contas_cvm.tabela())
+def _ler(df: pd.DataFrame, campo: str, modelo: str, individual: bool = False):
+    return contas_cvm.ler_conta(
+        df.to_dict("records"), campo, modelo, contas_cvm.tabela_do_perimetro(individual)
+    )
+
+
+def _escopo(individual: bool) -> str:
+    """Sufixo dos CSVs da CVM: `_ind` só na exceção individual provada (F4-D14)."""
+    return "ind" if individual else "con"
+
+
+def _lucro_e_pl_do_emissor(
+    dre_emp: pd.DataFrame, bpp_emp: pd.DataFrame, modelo: str
+) -> tuple[controladores.Resultado, controladores.Resultado]:
+    """Individual sem controladas: lucro e PL do próprio emissor pelos pares da ficha."""
+    return (
+        controladores.do_emissor(_ler(dre_emp, "lucro_liquido", modelo, True), "lucro"),
+        controladores.do_emissor(_ler(bpp_emp, "pl_total", modelo, True), "PL"),
+    )
+
+
+def _modelo_do_bpp(bpp: pd.DataFrame, individual: bool = False) -> str | None:
+    """Modelo "banco" ou "empresa" pelo par do PL no BPP; `None` sem nenhum ou com os dois."""
+    banco, empresa = (
+        isinstance(_ler(bpp, "pl_total", m, individual), contas_cvm.Leitura)
+        for m in ("banco", "empresa")
+    )
+    if banco == empresa:
+        return None
+    return "banco" if banco else "empresa"
+
+
+def _prova_individual(
+    bpa_emp: pd.DataFrame, bpp_emp: pd.DataFrame, dre_emp: pd.DataFrame, dt_refer
+) -> tuple[dict | None, str | None]:
+    """A exceção individual de um documento (ficha F4-D01d): a prova ou o motivo.
+
+    Modelo pela estrutura do BPP individual, DRE do exercício das contas patrimoniais e
+    ausência de controladas no BPA individual do mesmo documento (linhas `ÚLTIMO`).
+    """
+    modelo = _modelo_do_bpp(bpp_emp, individual=True)
+    if modelo is None:
+        return None, individuais.MOTIVO_MODELO
+    janelas = set(
+        zip(dre_emp["DT_INI_EXERC"].astype(str), dre_emp["DT_FIM_EXERC"].astype(str))
+    )
+    if len(janelas) != 1:
+        return None, individuais.MOTIVO_EXERCICIO
+    ((inicio, fim),) = janelas
+    try:
+        meses = series_cvm._meses(date.fromisoformat(inicio), date.fromisoformat(fim))
+    except ValueError:
+        return None, individuais.MOTIVO_EXERCICIO
+    if fim != str(dt_refer) or meses != 12:
+        return None, individuais.MOTIVO_EXERCICIO
+    prova = individuais.sem_controladas(
+        bpa_emp.to_dict("records"), modelo, contas_cvm.tabela()
+    )
+    if isinstance(prova, str):
+        return None, prova
+    pares = {
+        nome: f"{leitura.codigo} {leitura.descricao}"
+        if isinstance(leitura := _ler(df, campo, modelo, True), contas_cvm.Leitura)
+        else None
+        for nome, df, campo in (
+            ("pl", bpp_emp, "pl_total"), ("lucro", dre_emp, "lucro_liquido")
+        )
+    }
+    return {
+        "perimetro": individuais.PROVENIENCIA,
+        "modelo": modelo,
+        "controladas": list(prova.contas),
+        "pares": pares,
+    }, None
 
 
 def _pares_de_todos_os_modelos(campo: str) -> tuple[contas_cvm.Conta, ...]:
@@ -110,7 +183,7 @@ def _pares_de_todos_os_modelos(campo: str) -> tuple[contas_cvm.Conta, ...]:
     união preserva isso (o banco sem setor no índice segue achando "aos sócios").
     """
     vistos: dict[tuple[str, str], contas_cvm.Conta] = {}
-    for conta in contas_cvm.tabela():
+    for conta in contas_cvm.tabela_do_perimetro():
         if conta.campo == campo:
             vistos.setdefault(
                 (conta.codigo, conta.descricao), replace(conta, modelo="empresa")
@@ -412,7 +485,7 @@ class CVMProvider:
 
         Filtros aplicados:
         - ORDEM_EXERC == "ÚLTIMO"  (descarta reapresentações)
-        - GRUPO_DFP contém "Consolidado"
+        - GRUPO_DFP contém "Consolidado" (ou "Individual" nos tipos `*_ind`, F4-D14)
         """
         stat = Path(zip_path).stat()
         chave = (
@@ -460,7 +533,8 @@ class CVMProvider:
         if "ORDEM_EXERC" in df.columns:
             df = df[df["ORDEM_EXERC"] == "ÚLTIMO"]
         if "GRUPO_DFP" in df.columns:
-            df = df[df["GRUPO_DFP"].str.contains("Consolidado", na=False)]
+            grupo = "Individual" if tipo.endswith("_ind") else "Consolidado"
+            df = df[df["GRUPO_DFP"].str.contains(grupo, na=False)]
 
         df["VL_CONTA"] = pd.to_numeric(df["VL_CONTA"], errors="coerce")
 
@@ -481,8 +555,12 @@ class CVMProvider:
 
         return df[cols].reset_index(drop=True)
 
-    def _dados_por_acao(self, zip_path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    def _dados_por_acao(
+        self, zip_path: Path, individual: bool = False
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
         """(linhas 3.99 da DRE consolidada, sem escala monetária; Composição do Capital).
+
+        Com `individual`, as linhas 3.99 da DRE individual (exceção provada, F4-D14).
 
         Frames vazios se o arquivo não existe ou não tem os CSVs: a CVM se abstém.
         """
@@ -491,12 +569,14 @@ class CVMProvider:
             stat = Path(zip_path).stat()
         except OSError:
             return vazio
-        chave = (str(Path(zip_path).resolve()), stat.st_mtime_ns, stat.st_size)
+        chave = (
+            str(Path(zip_path).resolve()), stat.st_mtime_ns, stat.st_size, individual
+        )
         with _cache_trava:
             if chave in _cache_por_acao:
                 return _cache_por_acao[chave]
         try:
-            dre = self._read_raw(zip_path, "DRE_con")
+            dre = self._read_raw(zip_path, f"DRE_{_escopo(individual)}")
             if "ORDEM_EXERC" in dre.columns:
                 dre = dre[dre["ORDEM_EXERC"] == "ÚLTIMO"]
             linhas_399 = dre[dre["CD_CONTA"].astype(str).str.startswith("3.99")][
@@ -517,13 +597,46 @@ class CVMProvider:
         return linhas_399, cc
 
 
+    def _abertura_individual(
+        self, zip_path: Path, cd_cvm: int, metadata: dict, modelo: str
+    ) -> str | None:
+        """Prova de abertura pelo BPA individual comparativo do mesmo documento (D5)."""
+        try:
+            bruto = self._read_raw(zip_path, "BPA_ind")
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            return individuais.MOTIVO_ABERTURA_NAO_DEMONSTRADA
+        doc = bruto[
+            (pd.to_numeric(bruto["CD_CVM"], errors="coerce") == cd_cvm)
+            & (bruto["DT_REFER"].astype(str) == str(metadata.get("cvm_dt_refer")))
+            & (bruto["VERSAO"].astype(str) == str(metadata.get("cvm_versao")))
+            & (bruto["ORDEM_EXERC"] == "PENÚLTIMO")
+        ]
+        return individuais.abertura(doc.to_dict("records"), modelo, contas_cvm.tabela())
+
+    def _individual_ou_vazio(self, zip_path: Path, tipo: str) -> pd.DataFrame:
+        """A DF individual do arquivo; sem o CSV, nenhuma linha (como antes do F4-D14)."""
+        try:
+            return self.parsear_demonstrativo(
+                zip_path, tipo, include_cd_cvm=True, include_versao=True,
+                include_periodo=tipo.startswith("DRE"),
+            )
+        except FileNotFoundError:
+            return pd.DataFrame()
+
     def _dva_do_documento(
-        self, zip_path: Path, cd_cvm: int, dt_refer: str | None, versao: str | None
+        self,
+        zip_path: Path,
+        cd_cvm: int,
+        dt_refer: str | None,
+        versao: str | None,
+        individual: bool = False,
     ) -> pd.DataFrame:
-        """Linhas da DVA consolidada do documento; frame vazio sem a DVA (a conta se abstém)."""
+        """Linhas da DVA consolidada (ou individual, F4-D14) do documento; frame vazio sem a
+        DVA (a conta se abstém)."""
         try:
             dva = self.parsear_demonstrativo(
-                zip_path, "DVA_con", include_cd_cvm=True, include_versao=True
+                zip_path, f"DVA_{_escopo(individual)}", include_cd_cvm=True,
+                include_versao=True,
             )
             return dva[
                 (dva["CD_CVM"] == cd_cvm)
@@ -584,6 +697,14 @@ class CVMProvider:
                 bpa_emp = _filtrar(bpa)
                 bpp_emp = _filtrar(bpp)
                 dre_emp = _filtrar(dre)
+                # F4-D14 (decisão 55): sem nenhuma linha consolidada da companhia, as
+                # individuais candidatam o documento; a prova vem depois da seleção.
+                individual = bpa_emp.empty and bpp_emp.empty and dre_emp.empty
+                if individual:
+                    bpa_emp, bpp_emp, dre_emp = (
+                        _filtrar(self._individual_ou_vazio(zip_path, tipo))
+                        for tipo in ("BPA_ind", "BPP_ind", "DRE_ind")
+                    )
 
                 # Descobre a maior VERSAO do DT_REFER mais recente
                 metadata: dict = {}
@@ -634,6 +755,20 @@ class CVMProvider:
                     bpp_emp = _filtrar_versao(bpp_emp)
                     dre_emp = _filtrar_versao(dre_emp)
 
+                prova_individual, motivo_individual = None, None
+                if individual and not (bpa_emp.empty and bpp_emp.empty and dre_emp.empty):
+                    prova_individual, motivo_individual = _prova_individual(
+                        bpa_emp, bpp_emp, dre_emp, metadata.get("cvm_dt_refer")
+                    )
+                if prova_individual is None:
+                    # Sem a prova, a leitura fica como sem o documento: abstém como antes.
+                    individual = False
+                    if motivo_individual is not None:
+                        bpa_emp, bpp_emp, dre_emp = (
+                            df.iloc[0:0] for df in (bpa_emp, bpp_emp, dre_emp)
+                        )
+                        metadata = {}  # nenhum documento usado: sem identidade nem proveniência
+
                 demonstrativos = {"bpa": bpa_emp, "bpp": bpp_emp, "dre": dre_emp}
                 valores: dict[str, float | None] = {}
                 leituras: dict[str, contas_cvm.Leitura | contas_cvm.Abstencao] = {}
@@ -646,7 +781,7 @@ class CVMProvider:
                         if chave == "receita_liquida":
                             contas_abstidas["margem_liquida"] = MOTIVO_SEM_SIGNIFICADO_BANCO
                         continue
-                    leitura = _ler(demonstrativos[demonstrativo], campo, modelo)
+                    leitura = _ler(demonstrativos[demonstrativo], campo, modelo, individual)
                     leituras[chave] = leitura
                     if isinstance(leitura, contas_cvm.Leitura):
                         valores[chave] = leitura.valor
@@ -668,10 +803,15 @@ class CVMProvider:
                      if not df.empty and "CNPJ_CIA" in df.columns),
                     None,
                 )
-                lucro_res = lucro_controladores_com_reserva(dre_emp, bpp_emp)
-                pl_res = pl_controladores_com_reserva(bpp_emp, dre_emp, modelo)
+                if prova_individual is not None:
+                    lucro_res, pl_res = _lucro_e_pl_do_emissor(
+                        dre_emp, bpp_emp, prova_individual["modelo"]
+                    )
+                else:
+                    lucro_res = lucro_controladores_com_reserva(dre_emp, bpp_emp)
+                    pl_res = pl_controladores_com_reserva(bpp_emp, dre_emp, modelo)
                 lucro_ctrl, pl_ctrl = lucro_res.valor, pl_res.valor
-                linhas_399, cc = self._dados_por_acao(zip_path)
+                linhas_399, cc = self._dados_por_acao(zip_path, individual)
                 if not linhas_399.empty and cnpj:
                     linhas_399 = linhas_399[
                         (linhas_399["CNPJ_CIA"] == cnpj)
@@ -684,19 +824,31 @@ class CVMProvider:
                     cc, cnpj, metadata.get("cvm_dt_refer"), metadata.get("cvm_versao")
                 )
                 roe_ctrl, motivo_roe = roe_dos_controladores(lucro_ctrl, pl_ctrl)
+                if prova_individual is not None and roe_ctrl is not None:
+                    # Ficha F4-D01d (D5): o ROE exige a prova também na abertura.
+                    abertura = self._abertura_individual(
+                        zip_path, cd_cvm, metadata, prova_individual["modelo"]
+                    )
+                    if abertura is not None:
+                        roe_ctrl, motivo_roe = None, abertura
                 alavancagem = divida_liquida.medir(
                     modelo=modelo,
                     contas={
-                        campo: _ler(demonstrativos[_DEMONSTRATIVO_DA_DIVIDA[campo]], campo, "empresa")
+                        campo: _ler(
+                            demonstrativos[_DEMONSTRATIVO_DA_DIVIDA[campo]],
+                            campo, "empresa", individual,
+                        )
                         for campo in divida_liquida.CAMPOS_DA_DIVIDA
                     },
                     ebit=leituras["ebit"],
                     depreciacao=_ler(
                         self._dva_do_documento(
-                            zip_path, cd_cvm, metadata.get("cvm_dt_refer"), metadata.get("cvm_versao")
+                            zip_path, cd_cvm, metadata.get("cvm_dt_refer"),
+                            metadata.get("cvm_versao"), individual,
                         ),
                         "depreciacao_amortizacao",
                         "empresa",
+                        individual,
                     ),
                     pl=pl,
                 )
@@ -752,6 +904,14 @@ class CVMProvider:
                     ),
                 }
                 ind["roe"] = roe_ctrl
+                if prova_individual is not None:
+                    ind["individual"] = prova_individual
+                    if isinstance(ind["proveniencia"], dict):
+                        ind["proveniencia"] = {
+                            **ind["proveniencia"], "perimetro": individuais.PROVENIENCIA
+                        }
+                elif motivo_individual is not None:
+                    ind["individual_motivo"] = motivo_individual
 
                 if receita and receita != 0 and lucro is not None:
                     ind["margem_liquida"] = lucro / receita
@@ -996,20 +1156,20 @@ class CVMProvider:
                     doc.loc[doc["ESCALA_MOEDA"] == "MIL", "VL_CONTA"] *= 1000
                 return doc
 
-            dre = linhas("DRE_con", "ÚLTIMO")
-            bpp = linhas("BPP_con", "ÚLTIMO")
-            dva = linhas("DVA_con", "ÚLTIMO")
+            # F4-D14: na exceção individual provada, as DFs individuais do mesmo documento.
+            individual = bool(ind.get("individual"))
+            escopo = _escopo(individual)
+            dre = linhas(f"DRE_{escopo}", "ÚLTIMO")
+            bpp = linhas(f"BPP_{escopo}", "ÚLTIMO")
+            dva = linhas(f"DVA_{escopo}", "ÚLTIMO")
             if dre.empty or bpp.empty or dva.empty:
-                return {"abstencao": "DFP anual sem DRE, BPP ou DVA consolidada"}
+                rotulo = "individual" if individual else "consolidada"
+                return {"abstencao": f"DFP anual sem DRE, BPP ou DVA {rotulo}"}
             # F2B-32: o modelo banco lê as contas do próprio modelo (ficha bancos 1.1, §2);
             # o escopo de cada lente fica com o motor e a fronteira (`gordon_cvm.entradas`).
-            banco, empresa = (
-                isinstance(_ler(bpp, "pl_total", m), contas_cvm.Leitura)
-                for m in ("banco", "empresa")
-            )
-            if banco == empresa:
+            modelo = _modelo_do_bpp(bpp, individual)
+            if modelo is None:
                 return {"abstencao": MOTIVO_MODELO_DO_BPP}
-            modelo = "banco" if banco else "empresa"
             janelas = set(
                 zip(dre["DT_INI_EXERC"].astype(str), dre["DT_FIM_EXERC"].astype(str))
             )
@@ -1025,29 +1185,36 @@ class CVMProvider:
             )
             if fim != referencia:
                 return {"abstencao": "fim do exercício difere da referência da DFP"}
-            inicial = linhas("BPP_con", "PENÚLTIMO")
-            inicial = inicial[
-                inicial["DT_FIM_EXERC"].astype(str)
-                == (inicio - timedelta(days=1)).isoformat()
-            ]
+            saldo_inicial = (inicio - timedelta(days=1)).isoformat()
+
+            def da_abertura(tipo: str) -> pd.DataFrame:
+                doc = linhas(tipo, "PENÚLTIMO")
+                return doc[doc["DT_FIM_EXERC"].astype(str) == saldo_inicial]
+
+            inicial = da_abertura(f"BPP_{escopo}")
             if inicial.empty:
                 return {"abstencao": "PL inicial ausente do comparativo da mesma DFP"}
-            dre_inicial = linhas("DRE_con", "PENÚLTIMO")
-            dre_inicial = dre_inicial[
-                dre_inicial["DT_FIM_EXERC"].astype(str)
-                == (inicio - timedelta(days=1)).isoformat()
-            ]
-            pl_inicial = controladores.pl_dos_controladores(
-                _ler(inicial, "pl_total", modelo),
-                _ler(inicial, "pl_nao_controladores", modelo),
-                _ler(dre_inicial, "lucro_nao_controladores", modelo),
-            )
+            if individual:
+                # D5: ausência de controladas provada também na abertura.
+                motivo = individuais.abertura(
+                    da_abertura("BPA_ind").to_dict("records"), modelo, contas_cvm.tabela()
+                )
+                if motivo is not None:
+                    return {"abstencao": motivo}
+                lucro, pl_inicial = _lucro_e_pl_do_emissor(dre, inicial, modelo)
+            else:
+                lucro = lucro_controladores_com_reserva(dre, bpp)
+                pl_inicial = controladores.pl_dos_controladores(
+                    _ler(inicial, "pl_total", modelo),
+                    _ler(inicial, "pl_nao_controladores", modelo),
+                    _ler(da_abertura("DRE_con"), "lucro_nao_controladores", modelo),
+                )
             total = gordon_cvm.proventos_da_dva(
-                _ler(dva, "dividendos", modelo),
-                _ler(dva, "jcp", modelo),
-                _ler(dva, "dva_nao_controladores", modelo),
-                _ler(dre, "lucro_nao_controladores", modelo),
-                _ler(bpp, "pl_nao_controladores", modelo),
+                _ler(dva, "dividendos", modelo, individual),
+                _ler(dva, "jcp", modelo, individual),
+                _ler(dva, "dva_nao_controladores", modelo, individual),
+                _ler(dre, "lucro_nao_controladores", modelo, individual),
+                _ler(bpp, "pl_nao_controladores", modelo, individual),
             )
             if isinstance(total, gordon_cvm.Abstencao):
                 return {"abstencao": total.motivo}
@@ -1076,7 +1243,7 @@ class CVMProvider:
                 "data_entrega": prov["data_entrega"],
                 "versao": str(versao),
                 "cnpj": ind["cnpj"],
-                "lucro_controladores": lucro_controladores_com_reserva(dre, bpp).valor,
+                "lucro_controladores": lucro.valor,
                 "pl_inicial_controladores": pl_inicial.valor,
                 "proventos_controladores": total,
                 "hipotese_dva_anual": anual,
@@ -1095,11 +1262,15 @@ class CVMProvider:
         empresa, "seguradora" se alguma conta do BPP descreve provisões técnicas, contratos
         de seguro/resseguro ou a atividade seguradora (decisão do Marcos de 25/10/2026), e
         "empresa" sem elas (holdings inclusive). `None` sem o BPP do documento, sem nenhum
-        dos dois pares ou com os dois (conflito). Não é o rótulo do setor.
+        dos dois pares ou com os dois (conflito). Não é o rótulo do setor. Na exceção individual
+        provada (F4-D14), o BPP individual do mesmo documento, pelos pares da ficha.
         """
+        individual = bool(ind.get("individual"))
         try:
             referencia = date.fromisoformat(ind["cvm_dt_refer"])
-            bruto = self._read_raw(self.baixar_dfp(referencia.year), "BPP_con")
+            bruto = self._read_raw(
+                self.baixar_dfp(referencia.year), f"BPP_{_escopo(individual)}"
+            )
             bpp = bruto[
                 (pd.to_numeric(bruto["CD_CVM"], errors="coerce") == cd_cvm)
                 & (bruto["DT_REFER"].astype(str) == referencia.isoformat())
@@ -1111,14 +1282,9 @@ class CVMProvider:
         if bpp.empty:
             return None
         bpp["VL_CONTA"] = pd.to_numeric(bpp["VL_CONTA"], errors="coerce")
-        banco, empresa = (
-            isinstance(_ler(bpp, "pl_total", modelo), contas_cvm.Leitura)
-            for modelo in ("banco", "empresa")
-        )
-        if banco == empresa:
-            return None
-        if banco:
-            return "banco"
+        modelo = _modelo_do_bpp(bpp, individual)
+        if modelo != "empresa":
+            return modelo
         descricoes = bpp["DS_CONTA"].map(contas_cvm.normalizar_descricao)
         if descricoes.str.contains(_CONTAS_DE_SEGURADORA).any():
             return "seguradora"
@@ -1131,15 +1297,18 @@ class CVMProvider:
         dt_refer: str | None,
         versao: str | None,
         modelo: str = "empresa",
+        individual: bool = False,
     ) -> dict:
-        """Dividendos e JCP declarados na DVA consolidada do documento, pela tabela de contas.
+        """Dividendos e JCP declarados na DVA consolidada do documento, pela tabela de contas
+        (a DVA individual na exceção provada, F4-D14).
 
         Por competência (`series_cvm.COMPETENCIA`). Sem a linha ou a DVA, o campo fica `None`
         e o motivo vai para `proventos_motivos`.
         """
         try:
             dva = self.parsear_demonstrativo(
-                zip_path, "DVA_con", include_cd_cvm=True, include_versao=True
+                zip_path, f"DVA_{_escopo(individual)}", include_cd_cvm=True,
+                include_versao=True,
             )
             dva = dva[
                 (dva["CD_CVM"] == cd_cvm)
@@ -1156,7 +1325,7 @@ class CVMProvider:
                     "proventos_motivos": {"dividendos": motivo, "jcp": motivo}}
         saida: dict = {"proventos_motivos": {}}
         for campo in ("dividendos", "jcp"):
-            leitura = _ler(dva, campo, modelo)
+            leitura = _ler(dva, campo, modelo, individual)
             if isinstance(leitura, contas_cvm.Leitura):
                 saida[campo] = leitura.valor
             else:
@@ -1222,15 +1391,18 @@ class CVMProvider:
     def _versao_comprovada(
         self, arquivo: Path, cd_cvm: int, referencia: date, ano: int
     ) -> tuple[int, str, str] | None:
-        """A referência mais recente e sua maior versão entregue antes do corte."""
-        dre = self.parsear_demonstrativo(
-            arquivo, "DRE_con", include_cd_cvm=True, include_versao=True, include_periodo=True
-        )
+        """A referência mais recente e sua maior versão entregue antes do corte.
+
+        Sem nenhuma linha da DRE consolidada da companhia no arquivo, a DRE individual
+        candidata o documento; a exceção individual é provada na leitura (F4-D14).
+        """
         try:
             entregas = self._entregas(arquivo)
         except StopIteration as exc:
             raise OSError("DFP sem índice de entregas") from exc
-        da_companhia = dre[dre["CD_CVM"] == cd_cvm]
+        da_companhia = self._dre_da_companhia(arquivo, cd_cvm, "DRE_con")
+        if da_companhia.empty:
+            da_companhia = self._dre_da_companhia(arquivo, cd_cvm, "DRE_ind")
         comprovadas: list[tuple[str, int, str]] = []
         for _, linha in da_companhia.iterrows():
             inicio = date.fromisoformat(str(linha["DT_INI_EXERC"]))
@@ -1259,6 +1431,18 @@ class CVMProvider:
             return date.fromisoformat(dt_refer).year, versao, dt_refer
         return None
 
+    def _dre_da_companhia(self, arquivo: Path, cd_cvm: int, tipo: str) -> pd.DataFrame:
+        """Linhas da DRE do tipo para a companhia; o arquivo sem a DRE individual não tem nenhuma."""
+        try:
+            dre = self.parsear_demonstrativo(
+                arquivo, tipo, include_cd_cvm=True, include_versao=True, include_periodo=True
+            )
+        except FileNotFoundError:
+            if tipo == "DRE_con":
+                raise
+            return pd.DataFrame()
+        return dre[dre["CD_CVM"] == cd_cvm]
+
     def pl_inicial_do_documento(
         self,
         zip_path: Path,
@@ -1267,8 +1451,14 @@ class CVMProvider:
         versao: str,
         inicio: str,
         modelo: str,
+        individual: dict | None = None,
     ) -> dict:
-        """PL de abertura no comparativo da mesma DFP, sem exigir a DVA."""
+        """PL de abertura no comparativo da mesma DFP, sem exigir a DVA.
+
+        Na exceção individual (`individual`, a prova do fechamento, F4-D14), o BPP individual
+        do comparativo, com a ausência de controladas provada também na abertura (D5).
+        """
+        escopo = _escopo(bool(individual))
         try:
             data_saldo = (date.fromisoformat(inicio) - timedelta(days=1)).isoformat()
 
@@ -1290,24 +1480,36 @@ class CVMProvider:
                     doc.loc[doc["ESCALA_MOEDA"] == "MIL", "VL_CONTA"] *= 1000
                 return doc
 
-            bpp = comparativo("BPP_con")
+            bpp = comparativo(f"BPP_{escopo}")
             if bpp.empty:
                 return {
                     "valor": None,
                     "motivo": "PL inicial ausente do comparativo da mesma DFP",
                 }
-            dre = comparativo("DRE_con")
-            leitura = controladores.pl_dos_controladores(
-                _ler(bpp, "pl_total", modelo),
-                _ler(bpp, "pl_nao_controladores", modelo),
-                _ler(dre, "lucro_nao_controladores", modelo),
-            )
+            if individual:
+                motivo = individuais.abertura(
+                    comparativo("BPA_ind").to_dict("records"),
+                    individual["modelo"],
+                    contas_cvm.tabela(),
+                )
+                if motivo is not None:
+                    return {"valor": None, "motivo": motivo}
+                leitura = controladores.do_emissor(
+                    _ler(bpp, "pl_total", individual["modelo"], True), "PL"
+                )
+            else:
+                dre = comparativo("DRE_con")
+                leitura = controladores.pl_dos_controladores(
+                    _ler(bpp, "pl_total", modelo),
+                    _ler(bpp, "pl_nao_controladores", modelo),
+                    _ler(dre, "lucro_nao_controladores", modelo),
+                )
             return {
                 "valor": leitura.valor,
                 "motivo": leitura.motivo,
                 "proveniencia": {
                     "arquivo": zip_path.name,
-                    "demonstrativo": "BPP_con PENÚLTIMO",
+                    "demonstrativo": f"BPP_{escopo} PENÚLTIMO",
                     "data_saldo": data_saldo,
                     "referencia": str(dt_refer),
                     "versao": str(versao),
@@ -1342,15 +1544,17 @@ class CVMProvider:
             **extra,
         )
         for ano, ind in indicadores.items():
+            individual = ind.get("individual")
+            escopo = _escopo(bool(individual))
             try:
-                dre_periodo = self.parsear_demonstrativo(self.baixar_dfp(ano), "DRE_con", include_cd_cvm=True, include_versao=True, include_periodo=True)
+                dre_periodo = self.parsear_demonstrativo(self.baixar_dfp(ano), f"DRE_{escopo}", include_cd_cvm=True, include_versao=True, include_periodo=True)
                 if {"CD_CVM", "DT_REFER", "VERSAO", "DT_INI_EXERC", "DT_FIM_EXERC"}.issubset(dre_periodo.columns):
                     doc = dre_periodo[(dre_periodo["CD_CVM"] == cd_cvm) & (dre_periodo["DT_REFER"].astype(str) == str(ind.get("cvm_dt_refer"))) & (dre_periodo["VERSAO"].astype(str) == str(ind.get("cvm_versao")))]
                     janelas = set(zip(doc["DT_INI_EXERC"].astype(str), doc["DT_FIM_EXERC"].astype(str), strict=True))
                     if len(janelas) == 1:
                         ind["inicio"], ind["fim"] = next(iter(janelas))
                         bpp = self.parsear_demonstrativo(
-                            self.baixar_dfp(ano), "BPP_con",
+                            self.baixar_dfp(ano), f"BPP_{escopo}",
                             include_cd_cvm=True, include_versao=True,
                         )
                         bpp = bpp[
@@ -1361,6 +1565,7 @@ class CVMProvider:
                         prova = self._prova_comparabilidade(
                             doc, bpp, modelo, self.baixar_dfp(ano).name,
                             str(ind.get("cvm_dt_refer")), str(ind.get("cvm_versao")),
+                            individual=bool(individual),
                         )
                         if prova:
                             ind.update(
@@ -1389,6 +1594,7 @@ class CVMProvider:
                     ind.get("cvm_versao"),
                     ind.get("inicio"),
                     modelo,
+                    individual,
                 )
             except (OSError, KeyError, ValueError, zipfile.BadZipFile) as erro:
                 abertura = {"valor": None, "motivo": f"PL inicial indisponível: {erro}"}
@@ -1400,6 +1606,7 @@ class CVMProvider:
                 proventos = self.proventos_do_documento(
                     self.baixar_dfp(ano), cd_cvm,
                     ind.get("cvm_dt_refer"), ind.get("cvm_versao"), modelo,
+                    bool(individual),
                 )
             except (OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
                 proventos = {
@@ -1415,11 +1622,12 @@ class CVMProvider:
     @staticmethod
     def _prova_comparabilidade(
         dre: pd.DataFrame, bpp: pd.DataFrame, modelo: str,
-        arquivo: str, referencia: str, versao: str,
+        arquivo: str, referencia: str, versao: str, *, individual: bool = False,
     ) -> dict[str, str]:
         """Critério aprovado em09/11: identidade, modelo BPP e reservas D20 válidas.
 
-        A contiguidade é conferida pelo consumidor. Não detecta reorganizações.
+        A contiguidade é conferida pelo consumidor. Não detecta reorganizações. Na exceção
+        individual (F4-D14), lucro e PL do próprio emissor e o perímetro individual.
         """
         if dre.empty or bpp.empty or any("CNPJ_CIA" not in d for d in (dre, bpp)):
             return {}
@@ -1434,7 +1642,7 @@ class CVMProvider:
             return {}
         modelos = {
             m for m in ("empresa", "banco")
-            if isinstance(_ler(bpp, "pl_total", m), contas_cvm.Leitura)
+            if isinstance(_ler(bpp, "pl_total", m, individual), contas_cvm.Leitura)
         }
         if modelos != {modelo} or (
             modelo == "empresa"
@@ -1442,15 +1650,23 @@ class CVMProvider:
             .str.contains(_CONTAS_DE_SEGURADORA).any()
         ):
             return {}
-        lucro = lucro_controladores_com_reserva(dre, bpp)
-        pl = pl_controladores_com_reserva(bpp, dre, modelo)
+        if individual:
+            lucro, pl = _lucro_e_pl_do_emissor(dre, bpp, modelo)
+        else:
+            lucro = lucro_controladores_com_reserva(dre, bpp)
+            pl = pl_controladores_com_reserva(bpp, dre, modelo)
         if lucro.valor is None or pl.valor is None:
             return {}
+        perimetro = individuais.PROVENIENCIA if individual else "controladores"
+        base = (
+            "lucro e PL do próprio emissor, sem controladas no BPA individual"
+            if individual
+            else f"reserva D20 validada (lucro={lucro.reserva}, PL={pl.reserva})"
+        )
         return {
-            "perimetro": f"{cnpj}/{modelo}/controladores",
+            "perimetro": f"{cnpj}/{modelo}/{perimetro}",
             "evidencia_comparabilidade": (
-                f"mesmo CNPJ {cnpj}, modelo {modelo} demonstrado no BPP; "
-                f"reserva D20 validada (lucro={lucro.reserva}, PL={pl.reserva}); "
+                f"mesmo CNPJ {cnpj}, modelo {modelo} demonstrado no BPP; {base}; "
                 f"documento {arquivo}, referência {referencia}, versão {versao}; "
                 "contiguidade exigida na janela"
             ),

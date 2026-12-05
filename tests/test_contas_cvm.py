@@ -175,7 +175,10 @@ def test_tabela_cobre_os_campos_de_cada_modelo():
 def test_tabela_traz_a_evidencia_de_cada_par():
     for conta in TABELA:
         assert conta.arquivo.startswith("dfp_cia_aberta_"), conta
-        assert conta.arquivo.endswith(f"_con_{conta.ano}.csv"), conta
+        # F4-D14: os pares individuais (`_ind_`) só valem no perímetro individual
+        assert conta.arquivo.endswith(
+            (f"_con_{conta.ano}.csv", f"_ind_{conta.ano}.csv")
+        ), conta
         assert 2021 <= conta.ano <= 2025, conta
         assert conta.empresa, conta
         assert conta.descricao == cc.normalizar_descricao(conta.descricao)

@@ -111,6 +111,18 @@ def tabela() -> tuple[Conta, ...]:
     return ler_tabela()
 
 
+def par_individual(conta: Conta) -> bool:
+    """Par conferido numa DF individual (`*_ind_*`, F4-D14): só vale no perímetro individual."""
+    return "_ind_" in conta.arquivo
+
+
+def tabela_do_perimetro(individual: bool = False) -> tuple[Conta, ...]:
+    """Os pares do perímetro: o consolidado não lê os pares das DFs individuais (decisão 55)."""
+    if individual:
+        return tabela()
+    return tuple(c for c in tabela() if not par_individual(c))
+
+
 def _numero(valor: object) -> float | None:
     try:
         numero = float(str(valor).strip()) if isinstance(valor, str) else float(valor)
@@ -160,6 +172,6 @@ def ler_conta(
             return Abstencao(MOTIVO_LINHAS_DIVERGENTES, rotulo)
         return Leitura(valores[0], conta.codigo, conta.descricao)
     if divergentes:
-        return Abstencao(MOTIVO_SEM_CORRESPONDENCIA, "; ".join(divergentes))
+        return Abstencao(MOTIVO_SEM_CORRESPONDENCIA, "; ".join(dict.fromkeys(divergentes)))
     codigos = ", ".join(c.codigo for c in candidatas)
     return Abstencao(MOTIVO_LINHA_AUSENTE, f"{campo}: {codigos}")

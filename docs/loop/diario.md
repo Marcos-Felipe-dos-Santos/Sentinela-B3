@@ -1642,3 +1642,62 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
   - Conferência pelo banco: os exercícios de 2010 a 2014, com D em 01/06/2018, têm índices (2011: 1,0650; 2012: 1,1272, iguais ao IPCA oficial). Com D em 01/06/2016, a leitura continua abstendo.
 - **Resíduo da revisão final do F4-D12c** (`b9c45e0`), registrado em `pendencias.md` (bloco 2) neste commit: `MOTIVO_VERSAO` sem teste com entregas duplicadas de proveniência distinta, `MOTIVO_AUSENTE` quando a janela da DFP falha e o literal de `series_cvm._por_acao`.
 - **Fora do aceite** (`pendencias.md`): `ipca_da_janela` (IPCA de 12 meses da janela contábil) ainda exige a data do próprio mês na agenda.
+
+## 2026-12-05 · F4-D14 · feat · claude-code
+- **Regra:** decisão 55 (L4), ficha por ação F4-D01d e D5 da ficha de bancos, aprovadas pelo Marcos em 03/12/2026. Na DFP sem nenhuma linha consolidada da companhia, o BPP e a DRE individuais do mesmo documento valem para o modelo e para as contas quando o BPA individual prova a ausência de controladas.
+- **Prova** (`sentinela/data/individuais.py`, módulo novo e puro):
+  - `sem_controladas` exige ao menos um par aplicável do modelo (empresa `1.02.02.01.02`; banco `1.03.01.02` e `1.05.03`) numérico, finito e zero. Uma linha aplicável não nula, inválida ou conflitante impede a prova, mesmo ao lado de uma zerada. Conta ausente abstém. Coligadas não contam.
+  - `abertura` aplica a mesma regra ao BPA comparativo e dá «perímetro de abertura incompatível» (controlada na abertura) ou «perímetro de abertura não demonstrado».
+- **Pares** (`contas_cvm.csv`): PL e lucro individuais de empresa (`2.03` e `3.11`, BRAP3 DFP 2024) e de banco (`2.07` e `3.11`, ABCB4 DFP 2025), mais os pares de controladas.
+  - `contas_cvm.tabela_do_perimetro` impede que o consolidado leia os pares `_ind_`, e o golden fica igual.
+  - O teste de evidência da tabela passou a aceitar arquivos `_ind_`.
+  - `ler_conta` não repete mais o mesmo código divergente no detalhe.
+- **Leitura** (`cvm_provider.py`):
+  - A seleção do documento (`_versao_comprovada`) usa a DRE individual só sem nenhuma linha da DRE consolidada da companhia no arquivo.
+  - `calcular_indicadores` lê BPA, BPP e DRE individuais e prova: modelo pela estrutura do BPP individual, DRE do exercício (12 meses até a referência) e o BPA. Sem prova, os campos ficam `None`, como antes, com `individual_motivo`.
+  - Com prova: lucro e PL são do próprio emissor (`controladores.do_emissor`, sem reserva D20); as linhas 3.99, a DVA da D&A e as contas da dívida vêm das individuais; `ind["individual"]` registra perímetro, modelo, conta de controladas zerada e pares de PL e lucro; a proveniência ganha `perimetro`.
+  - `modelo_do_documento`, `indicadores_da_serie` (perímetro `…/individual, sem controladas`), `pl_inicial_do_documento`, `proventos_do_documento` e `gordon_do_documento` leem o escopo do documento.
+  - O PL inicial e o Gordon exigem a prova também na abertura (D5).
+  - O BPP consolidado entregue sem números (GA2b) não aciona a exceção.
+- **`data_quality.py`:** sem mudança. A completude lê o `modelo_bpp` gravado pela cascata (F2B-63), que agora vem do documento individual.
+- **Testes:** `tests/test_demonstracoes_individuais.py`, 31 casos. O vermelho antes do código está em `outputs/F4-D14/vermelho.txt`: 9 casos `[e2e]` falhando porque a seleção só lia a DRE consolidada.
+  - **Prova pura:** zero; coligadas; dois pares de banco; só `1.05.03`; não nula; negativa; NaN; vazia; conflito; um par de banco zerado com outro não nulo; outra descrição zerada; mesmo código com outra descrição e valor; banco e seguradora sem par; lista vazia.
+  - **Perímetro da tabela:** o consolidado não lê os pares individuais.
+  - **`[e2e]`** (ZIP oficial → `carga_cvm` → banco → `CVMProviderEm`):
+    - BRAP3 da ficha: PL R$ 8.483.367 mil, lucro R$ 1.192.208 mil, modelo empresa, proveniência, série, PL inicial, proventos e Gordon;
+    - ABCB4 da ficha: rota de banco, a 2.03 (Provisões) recusada como PL, Gordon do banco;
+    - controlada na abertura e abertura sem prova;
+    - banco sem DVA;
+    - com controladas, conta ausente, valor inválido, DRE fora do exercício e PL de empresa e de banco juntos (abstêm como antes);
+    - consolidado entregue sem números;
+    - entrega em D;
+    - lucro e PL de abertura do emissor ausentes ou inválidos.
+- **Banco único** (só leitura, `outputs/F4-D14/sonda.py` → `sonda.json`):
+  - BRAP3 (DFP 2024 V1, D = 02/06/2025): PL 8.483.367.000, lucro 1.192.208.000, ROE 14,1%, modelo empresa, LPA ON 2,848 e PN 3,133. Gordon lê o PL inicial de 7.834.019.000.
+  - ABCB4 (DFP 2025 V1, D = 01/06/2026): modelo banco, PL 6.758.948.000 (2.07), lucro 1.002.000.000. Gordon abstém porque a estrutura da DVA não permite atribuir os proventos; a ficha não pressupõe lente numérica.
+- **Mutação** (`outputs/F4-D14/mutacao-resumo.txt`), todas as funções tocadas ≥ 80%:
+  - `calcular_indicadores`: 607/659 (92,1%);
+  - `gordon_do_documento`: 419/478 (87,7%);
+  - `indicadores_da_serie`: 254/283;
+  - `pl_inicial_do_documento`: 171/198;
+  - `_prova_comparabilidade`: 76/89;
+  - `_abertura_individual`: 49/51;
+  - `proventos_do_documento`: 71/77;
+  - `_dva_do_documento`: 25/29;
+  - `_prova_individual`: 62/64;
+  - `sem_controladas`: 31/32;
+  - `abertura`, `do_emissor` e `par_individual`: 100%.
+  - O cache de `tabela_do_perimetro` saiu: com ele, os mutantes de `par_individual` não eram exercitados. A tabela tem 63 linhas.
+- **Gate** (`python scripts/gate.py --item F4-D14`): 5845 → 5876 passed, 1 skipped, 25 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`).
+  - O aviso "fora da linha do item" aponta `contas_cvm.py`, o módulo novo `individuais.py` e os testes.
+  - A fila lista `contas_cvm.csv` e "testes". O leitor da tabela, o módulo puro da prova e o teste da evidência da tabela são parte desse mesmo aceite.
+- **Revisão** (`/review-diff`, rodada 1: pode commitar, sem crítico). Ajustes feitos antes do commit:
+  - o ROE da cascata também exige a prova de abertura (D5);
+  - sem prova, a identidade do documento não fica preenchida (como antes);
+  - a evidência de comparabilidade individual ganhou texto próprio, sem citar reserva D20;
+  - o mesmo código com outra descrição e valor não nulo conta como linha conflitante;
+  - testes para `MOTIVO_EXERCICIO` e `MOTIVO_MODELO` e a asserção do documento no caso GA2b (31 casos no total).
+- **Decisão delegada DD-106** (`pendencias.md`, para ratificar): a continuidade no exercício (D5) é a prova no fechamento e na abertura da mesma DFP, sem os ITRs.
+- **Ressalvas:**
+  - vão para o F4-D15 e o F4-D16: TTM, segunda fonte de abertura, janela que junta perímetros e o ganho em 12 meses;
+  - vão para o bloco 2: as médias das rodadas 1 e 2 da revisão (rodada 2: pode commitar, sem crítico).

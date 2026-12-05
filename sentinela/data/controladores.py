@@ -142,3 +142,11 @@ def pl_dos_controladores(
     if not _ausente_ou_zerada(lucro_nao_controladores):
         return Resultado(None, motivo=MOTIVO_PL_COM_MINORITARIOS)
     return Resultado(pl_total.valor, reserva=RESERVA_PL)
+
+
+def do_emissor(total: Leitura | Abstencao, rotulo: str) -> Resultado:
+    """Individual sem controladas (F4-D14): o total é do próprio emissor, sem subcontas de não
+    controladores nem reserva D20; sem a leitura, a abstenção com o motivo dela."""
+    if isinstance(total, Leitura):
+        return Resultado(total.valor)
+    return Resultado(None, motivo=f"{rotulo} individual: {total.motivo}")

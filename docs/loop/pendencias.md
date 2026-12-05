@@ -395,3 +395,18 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - com a janela anual da DFP indisponível (`janela_motivo`), o FRE é consultado sem `inicio`/`fim`, e a abstenção sai como `MOTIVO_AUSENTE`, não pela janela da DFP (abstém, mas com o motivo errado);
   - `"PL dos controladores inválido"` em `series_cvm._por_acao` é literal, sem constante.
 - 2026-12-05 · F4-D13 → bloco 2 · claude-code · `macro.ipca_da_janela` (IPCA de 12 meses da janela contábil) ainda exige a data do próprio mês na agenda. A regra do BUG-4-53 (mês anterior à agenda provado pela primeira referência) não foi aplicada ali porque o aceite do F4-D13 cobre só `gravar_series` e `indices_ipca`. Hoje o efeito se limita à janela do exercício de 2016 com D em 2017.
+- 2026-12-05 · F4-D14 → F4-D15/F4-D16 · claude-code · limites da exceção individual, fora do aceite:
+  - o TTM (ITR) continua só consolidado: a companhia só com DFs individuais segue sem TTM;
+  - a prova de abertura usa só o BPA comparativo da mesma DFP. A segunda fonte da Junta D16 (BPA elegível do exercício anterior) não foi ligada: sem o comparativo, o PL inicial abstém com «perímetro de abertura não demonstrado»;
+  - a continuidade no exercício (D5) é lida como prova no fechamento e na abertura da mesma DFP, sem os ITRs do meio do ano;
+  - pela regra vigente (`test_reorganizacao_nao_abstem_documentos_validos`), a janela de cinco exercícios pode juntar anos consolidados e individuais da mesma companhia. Os perímetros ficam distintos (`…/controladores` e `…/individual, sem controladas`), e o aviso de reorganização continua o mesmo;
+  - o ganho em 12 meses (esperado +6) fica para a sonda do F4-D15.
+- 2026-12-05 · claude-code · decisão delegada DD-106: F4-D14, «continuidade no exercício» (D5 da ficha de bancos e da ficha por ação) → prova de ausência de controladas no BPA individual do fechamento e no comparativo de abertura da mesma DFP, sem os ITRs intermediários; sem a prova de abertura, abstêm o ROE da cascata, o PL inicial e o Gordon, com «perímetro de abertura incompatível» ou «não demonstrado». Argumento: pelo CPC 36, quem teve controlada em algum momento do exercício apresenta DF consolidada, e a exceção só vale sem nenhuma linha consolidada (classe 2, desempate 1; alternativas: exigir também os BPA individuais dos ITRs do exercício; abster o ROE só nas lentes, deixando o da cascata com o fechamento)
+- 2026-12-05 · revisão do F4-D14 → bloco 2 · claude-code · ressalvas médias:
+  - `calcular_indicadores` individual lê as contas gerais pelo `modelo` da cascata (setor) e lucro e PL do emissor pelo modelo da estrutura do BPP individual. Com o setor divergente da estrutura, o registro mistura um campo `None` com outro preenchido, sem número errado;
+  - a extração de `_modelo_do_bpp` e `da_abertura` entrou no mesmo commit do feat, em vez de um refactor separado;
+  - `scripts/levantamento_fase2b.py` usa `contas_cvm.tabela()` inteira e, numa nova execução, veria os pares `_ind_`.
+- 2026-12-05 · revisão do F4-D14, rodada 2 → bloco 2 · claude-code · ressalvas médias:
+  - `_abertura_individual` (ROE da cascata) não filtra `DT_FIM_EXERC = início − 1 dia`, ao contrário do Gordon e do PL inicial. Na DFP anual o comparativo tem uma data só, e o resultado é o mesmo;
+  - nesse mesmo método, coluna faltando no BPA individual escapa do `try` e abstém o exercício inteiro, em vez de só o ROE (arquivo malformado);
+  - `MOTIVO_EXERCICIO` só tem teste pelo ramo de duas janelas. Ficam sem teste os ramos de 12 meses, `fim ≠ referência` e data inválida, assim como o valor do ROE no caso BRAP3 e a deduplicação do detalhe de `ler_conta`.
