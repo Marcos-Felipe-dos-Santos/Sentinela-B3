@@ -1540,3 +1540,35 @@ python scripts/auditar.py codex ficha --fase 4 --arquivo docs/metodologia/fii.md
 - **Mutação** (`outputs/F4-C44/mutar.py`): `_dados_por_acao` com 54 de 57 (94,7%). As três sobreviventes estão em linhas anteriores ao item: a chave do cache e o `drop` do `reset_index`.
 - **Resíduos:** `outputs/F4-C44/` e `outputs/F4-D12c/ligacao.patch`, fora do git.
 - **Decisões que ficaram para o Marcos:** nenhuma.
+
+### F4-D12c — ligação do FRE: parada `[!]` no critério da metade
+- **Data:** 2026-12-04
+- **Executor:** claude-code (Opus 5.5)
+- **Status:** `[!]` (política §3.8: aceite escrito cujo cumprimento depende de uma leitura que não cabe ao executor)
+- **O que foi feito (não commitado; `stash@{0}` e `outputs/F4-D12c/ligacao-completa.patch`):**
+  - A ligação pelo produtor real:
+    - `CVMProviderEm.fre_do_cnpj` lê `fre_linhas` e `fre_entregas`, com arquivo, fonte, coleta e SHA-256;
+    - `indicadores_da_serie` anexa o FRE só ao exercício de 2010 a 2019 sem Composição do Capital;
+    - `series_cvm._ligacao_fre` chama `acoes_fre.acoes_do_fre`, que dá ações e VPA, enquanto o LPA continua o divulgado (item 5 da ficha);
+    - as linhas 3.99.01.xx entram na proveniência do lado da DFP.
+  - `tests/test_ligacao_fre.py`, com 25 casos: o `[e2e]` com a DFP aberta de 2019 e um FRE sintético pelo banco; entrega em D; Unidade contradita; intervalo; unidade ausente; unit; precedência da composição; anos fora da janela; leitura falha; PL.
+  - Suíte: 5832 passed, 1 skipped, 25 xfailed, sem o gate.
+  - Mutação: `_ligacao_fre` 92/92; `_por_acao` 182/188; `fre_do_cnpj` 43/58, e as 15 sobreviventes são equivalentes (caixa do SQL e `strict` do `zip`); `selecionar` 242/247.
+  - No caminho, o BUG-4-52 (F4-C44, `230b99a`): sem a correção, a ligação abstinha sempre por falta de LPA.
+- **Sonda no banco real** (só leitura, D = 01/01/2021, 985 códigos do índice de entregas da DFP de 2010 a 2019; `outputs/F4-D12c/sonda.json`, `detalhe.json` e `denominador.json`):
+  - Exercícios: 1971 ligados de 2869 com LPA. Cada exercício tem um só estado: 6316 sem DFP com números no ano, 1971 ligados e 1563 abstidos.
+  - As abstenções abaixo somam os 1563. A seleção do FRE roda antes da conferência do LPA, por isso elas incluem exercícios sem LPA; os 454 "sem LPA" ficam fora dos 2869.
+  - Abstenções principais:
+    - 454 sem LPA;
+    - 328 sem conta `f`;
+    - 273 com o FRE entregue em D ou depois (o FRE aberto só guarda a última versão);
+    - 263 com perímetro só individual;
+    - 203 com escala não conferida ou contradita.
+  - Companhias com algum exercício ligado: 370.
+  - Janelas com os cinco exercícios com ações: 99 até 2014 e 28 até 2019.
+  - O critério da metade depende do denominador:
+    - 553 companhias têm DRE consolidada na DFP de 2010 a 2019: 370 passam (66,9%), e a ligação fica;
+    - 969 têm qualquer DRE, inclusive só individual: 370 passam (38,2%), e a ligação para.
+    - As 416 só individuais não passam por construção enquanto a exceção individual (F4-D14) não existir.
+- **Próximo passo:** decisão do Marcos sobre o denominador. Com a leitura consolidada, o código volta do stash e o item segue para gate, revisão e commit. Com a outra, a limitação é declarada no F4-D16 e o stash vira resíduo.
+- **Resíduos:** `outputs/F4-D12c/` (patch, sonda e ZIPs remontados em `pit/`, 69 MB+), fora do git; `stash@{0}`.

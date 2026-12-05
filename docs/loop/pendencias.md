@@ -364,3 +364,8 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - O backfill pede o FRE desde 2010 (`ANO_INICIAL`), mas a carga real usou 2011 a 2021. A etapa `FRE:2010` deve ser conferida no próximo backfill.
   - A etapa do backfill só tem teste de presença; o caminho de carga é coberto pelos testes diretos de `carga_cvm`.
 - 2026-12-04 · revisão do F4-C44 → limpeza · claude-code · desde o BUG-4-52, `test_provedor_zip_sem_composicao_devolve_vazio` (`tests/test_market_engine_acoes_cvm.py`) só passa porque a DRE do ZIP é inválida, e o nome contradiz a regra nova; renomear num item de limpeza. Um CSV de composição ilegível também passa a sair como "sem Composição do Capital", com a mesma abstenção de ações e VPA.
+- 2026-12-04 · F4-D12c · claude-code · `[!]` para o Marcos: o aceite do F4-D12 manda interromper a ligação "se menos da metade das companhias com DFP passar". Na sonda do banco real (D = 01/01/2021), 370 companhias têm exercício ligado.
+  - Leitura (i): o denominador são as companhias com DRE consolidada na DFP de 2010 a 2019 (553). Dá 66,9%, e a ligação fica. A ficha exige perímetro consolidado, e as lentes de ações exigem BPP consolidado.
+  - Leitura (ii): o denominador são as companhias com qualquer DRE (969, inclusive só individual). Dá 38,2%; a ligação para, e a limitação entra no F4-D16.
+  - O F4-D14 (exceção individual) pode mudar a conta da leitura (ii).
+  - O código está no `stash@{0}`, e o patch em `outputs/F4-D12c/ligacao-completa.patch`.
