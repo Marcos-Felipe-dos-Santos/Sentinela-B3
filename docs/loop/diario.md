@@ -1982,3 +1982,21 @@ Executor: claude-code.
   - *Ligadas:* 546 companhias, 479 com consolidado e 67 só com individual.
   - *Razões do FRE:* 565 de 3.837 classes ficam fora de 1 ± 0,1, em 234 companhias. Delas, 23 classes de 14 companhias estão perto de 10 ou de 0,1, um fator inteiro de escala suspeito (armadilha 11). Vai para o F4-D16 como limitação.
   - *Abertura individual:* 25 abstenções (17 incompatíveis e 8 não demonstradas). Das 8, só 1 teria BPA anterior do mesmo CNPJ na data exata.
+
+## 2026-12-06 · F4-D16 · docs: declare the data gaps left after block 1
+
+Executor: claude-code.
+- **`docs/metodologia/backtest.md` §13:** o rascunho de 05/12 (commit `16a9165`) foi fechado com os números da sonda do F4-D15. Nenhum marcador «sonda F4-D15» ficou no texto.
+- **L6-C:** a sonda final dá 11, 10 e 9 observações com valor de lente sem retorno (no levantamento eram 7, 7 e 6).
+- **FII:**
+  - a medida da bonificação, com a cobertura e o denominador;
+  - o custo zero da tolerância de pregões e da banda de preço;
+  - o campo `fonte` com duas cargas (F4-D02e);
+  - o P/VP da análise de hoje sem VP datado (decisão do Marcos de 06/12/2026, opção b).
+- **Ações:**
+  - a conta da metade com as duas populações (69,5% e 56,3%) e o aviso de que os denominadores mudaram;
+  - as razões do FRE fora de 1 ± 0,1, com as 23 classes de 14 companhias perto de 10 ou de 0,1;
+  - a segunda fonte da abertura cobriria 1 de 8 casos.
+- **IPCA antes da agenda:** a prova citada é a primeira linha da agenda do IBGE (referência 12/2016, divulgada em 11/01/2017; DD-39).
+- **Itens parados:** o F4-A07c foi reaberto e nenhum item ficou `[!]` pelo prazo até aqui.
+- **README:** o link para a §13 perdeu a marca de rascunho.
