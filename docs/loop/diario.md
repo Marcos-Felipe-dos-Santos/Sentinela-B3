@@ -2032,3 +2032,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - a abstenção vira campo faltante, e o motivo fica só em `vp_fii`;
   - falta o caso literal de fundo de papel;
   - o e2e cobre só o P/VP que passa.
+
+### F4-C47 — fix: cut the B3 cash supplement at the historical analysis date
+- **Executor:** codex (GPT-6)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-63. Filtra o complemento por aprovação antes de D e ignora anúncio futuro sem data com na validação de identidade. A prova por par da DD-90 segue a opção (ii).
+- **Testes:** D27 em `tests/regressao/test_bug_4_63_complemento_b3_fora_do_corte.py`. Três vermelhos no produtor real (dois de retificação com data com anterior e um de anúncio sem data com) → três PASS. Evidência em `outputs/bug-4-63-vermelho-retificacao.txt`. Suíte da cópia exata do stage com 5986 passed, 1 skipped e 24 xfailed. Mutação relacao_ate 148/164 (90,24%) e conferir_emissor 131/133 (98,50%). Golden igual (SHA256 6ad8308191a7c971…).

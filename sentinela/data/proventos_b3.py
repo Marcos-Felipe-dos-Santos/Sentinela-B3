@@ -349,8 +349,12 @@ def conferir_emissor(
     for evento in complemento:
         if not isinstance(evento, Mapping):
             return f"{MOTIVO_IDENTIDADE}: provento do complemento ilegível"
+        anuncio = ler_data(evento.get("approvedOn"))
+        fora_do_corte = corte is not None and anuncio is not None and anuncio >= corte
         data_com = ler_data(evento.get("lastDatePrior"))
         if data_com is None or _decimal(evento.get("rate")) is None:
+            if fora_do_corte:
+                continue
             return f"{MOTIVO_IDENTIDADE}: provento do complemento ilegível"
         if (
             _unit_pareada(evento, lidos, acoes_por_unit)
@@ -362,11 +366,8 @@ def conferir_emissor(
         ):
             algum_na_relacao = True
             continue
-        anuncio = ler_data(evento.get("approvedOn"))
-        if corte is not None and anuncio is not None and anuncio >= corte:
-            continue
         # F4-D10 (ficha F4-D01b, C7): data com no corte ou depois também fica fora da prova.
-        if corte is not None and data_com >= corte:
+        if fora_do_corte or (corte is not None and data_com >= corte):
             continue
         return (
             f"{MOTIVO_IDENTIDADE}: provento do complemento {evento.get('label')} "

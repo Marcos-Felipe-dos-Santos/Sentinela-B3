@@ -850,7 +850,7 @@ def relacao_ate(
     declarado, sem os aprovados em D ou depois (a regra estrita do `proventos_ate`; o total
     desconta os retirados); a data com de cada registro é conferida na série
     (`proventos_b3.serie_12_meses`), como na cascata. O complemento em dinheiro é o da mesma
-    coleta (sem ele, abstém); os eventos em ações são os guardados do emissor, também sem os
+    coleta (sem ele, abstém); o complemento e os eventos em ações do emissor saem sem os
     aprovados em D ou depois (BUG-3-52); o de aprovação ilegível fica (a série o pesa
     pela data com). `isins_emissor` são os de `isins_do_emissor`, que o fator da base exige
     de cada evento usado (BUG-3-60). `acoes_por_unit` (BUG-4-36): a composição documentada
@@ -907,7 +907,11 @@ def relacao_ate(
         "total": total - (len(lidos_da_coleta) - len(registros)),  # conferido no leitor
         "eventos_acoes": eventos,
         "isins_emissor": isins_do_emissor(conn, emissor, cd_cvm, ticker, dia),
-        "dinheiro_complemento": json.loads(complemento[0]),
+        "dinheiro_complemento": [
+            evento
+            for evento in json.loads(complemento[0])
+            if not _aprovado_em_d_ou_depois(evento, dia, "approvedOn")
+        ],
         "coleta": coleta,
         "aprovacao_antes_de_d": True,  # a marca que `proventos_b3.entradas` exige (DD-65)
         "proveniencia": {
@@ -924,7 +928,7 @@ def _aprovado_em_d_ou_depois(
     registro: dict, dia: date, campo: str = "dateApproval"
 ) -> bool:
     """Aprovação legível em D ou depois; a ilegível fica para a série abster. O campo é o da
-    relação em dinheiro (`dateApproval`) ou o do evento em ações do complemento (`approvedOn`)."""
+    relação em dinheiro (`dateApproval`) ou o do suplemento em dinheiro ou ações (`approvedOn`)."""
     aprovacao = proventos_b3.ler_data(registro.get(campo))
     return aprovacao is not None and aprovacao >= dia
 
