@@ -1930,3 +1930,55 @@ Executor: claude-code.
   - os assuntos do bloco 2 ganham o item de aplicar o aceite 2 à análise de hoje, com predicado do golden;
   - a pergunta em `pendencias.md` foi marcada como decidida;
   - o aceite do F4-D16 ganha a limitação do P/VP de hoje sem VP datado (ressalva da revisão leve).
+
+## 2026-12-06 · F4-D15 · docs: measure the data gains of block 1 on the final probe
+
+Executor: claude-code.
+- **Sonda:**
+  - Rodou uma vez nas 8 datas do C3-SONDA, em segundo plano, com espera pelo PID 143845 (`FIM_EXECUCAO codigo=0` em 06/12, 00:00; o log não foi lido). A saída está em `outputs/f4-sonda/sonda/`.
+  - A parte de FII foi refeita depois do F4-D02e, com `k_PL = 0,5`. A saída está em `outputs/f4-sonda/fii/`, e a combinação em `outputs/f4-sonda/observacoes-combinadas.json`.
+  - Nenhuma escrita no banco real: o banco foi anexado só para leitura.
+- **Ganho agregado contra o C3-SONDA**, por observação de lente (ticker, lente, D, horizonte), com as 15.292 observações em comum. A tabela por lente, data e horizonte está em `outputs/f4-sonda/analise.txt` (ações) e `outputs/f4-sonda/fii/analise.txt` (FII). O ganho não foi atribuído a itens.
+
+  | Lente | 12 meses | 24 meses | 36 meses |
+  |---|---|---|---|
+  | Graham | 43 → 164 (+121) | 0 → 116 (+116) | 0 → 80 (+80) |
+  | Bazin | 83 → 148 (+65) | 63 → 116 (+53) | 46 → 88 (+42) |
+  | Lynch | 1 → 7 (+6) | 0 → 5 (+5) | 0 → 5 (+5) |
+  | Gordon | 189 → 189 | 150 → 150 | 110 → 110 |
+  | Bancos | 7 → 7 | 4 → 4 | 3 → 3 |
+  | Rendimento do FII | 0 → 276 de 896 (+276) | 0 → 236 de 746 (+236) | 0 → 198 de 590 (+198) |
+
+  - **Perdas:** nenhuma perda de valor nem de retorno, em todas as lentes e horizontes.
+  - **Retorno das ações:** passou a existir em +339, +270 e +214 janelas (ticker, D), ou seja +1695, +1350 e +1070 linhas de lentes. O FII continua sem retorno total, que é a herança F4-H14 do bloco 2.
+- **Comparação com o esperado do levantamento**, só no total e em 12 meses:
+  - *Retornos:* a soma dos itens dá cerca de 2.075 linhas de lentes. Esse total vem de F4-D04 a F4-D10 (sem o F4-D05, fechado com ganho zero), mais os 295 do F4-D11 e os 70 do F4-D17. O observado foi 1.695 linhas.
+    - A unidade dos esperados de F4-D04 a F4-D10 não está escrita na fila. Li como linhas de lentes, como no F4-D11; é leitura minha, não confirmada, e a pendência do F4-D17 continua aberta.
+  - *Bazin:* 129 esperados contra 65 observados.
+  - *Graham:* 130 esperados (F4-D12 mais F4-D14) contra 121 observados.
+  - *FII:* o teto do levantamento era +192 só com cotas constantes e +301 com emissões. Foram observados 276.
+- **Qualidade** (`outputs/f4-sonda/qualidade.py` refaz STOCK/UNIT pelo `MotorHistorico`; saída em `outputs/f4-sonda/qualidade/`):
+  - *Totais:* dos 1.016 pares (ticker, D) de 251 companhias, 709 quadros são comparáveis. Outros 229 de 105 companhias saem com «comparabilidade dos cinco exercícios não demonstrada». Os 78 restantes saem com «quadro não aplicável».
+  - *Indisponíveis por data:* 8, 15, 24, 28, 52, 53, 29 e 20, de 2018 a 2025.
+  - *Exercícios observados* entre os 229: cinco em 88 casos (quebra de CNPJ, modelo ou contiguidade), quatro em 64, três em 46, dois em 27, um em 3 e nenhum em 1.
+  - **DD-101 (abstenção sazonal):** nenhum caso. Nos 229, a DFP do exercício anterior tinha versão entregue até D (`entregas`, só leitura; `qualidade/sazonal.txt`). Era o esperado, porque as datas da sonda são de junho, depois do prazo da DFP. A DD-101 afeta a análise de hoje entre janeiro e a entrega, e essa janela a sonda não cobre.
+  - Só 5 pares «não aplicável» têm DFP entregue depois de D.
+- **Limite da ficha FII 1.4 (bonificação, aceite 4)**, medido em `outputs/f4-sonda/bonificacao.txt` com as capturas dos eventos de cota da B3 (fonte posterior ao corte, só para medir):
+  - *Regra de associação:* fundo pelo CNPJ e competência = mês da data do evento.
+  - *Cobertura da fonte:* 83 de 1.312 fundos.
+  - *Denominador:* 432 continuidades aceitas com `q ≥ 1e-6` nesses fundos.
+  - *Eventos:* 21 `stockDividends` (13 desdobramentos, 3 grupamentos, 4 «RESG TOTAL RV» e 1 bonificação). Desses, 13 têm par no Informe.
+  - *Resultado:* nenhum desdobramento, grupamento ou bonificação real foi aceito.
+    - 11 pares abstêm.
+    - O GGRC11 de 2024-04 é o mês seguinte ao desdobramento.
+    - O XPLG11 de 2020-03 é o recibo de subscrição.
+    - A única bonificação (FLMA11, 2006) é anterior aos Informes do banco.
+- **FII, tolerância de pregões e banda de preço:**
+  - Em 12 meses, nenhuma abstenção por lacuna de pregão e nenhuma por salto de preço, de modo que a tolerância zero teve custo zero nesta sonda.
+  - Continuidade: VP fora da banda em 13, suspeita de desdobramento ou bonificação em 10 e redução de cotas em 8.
+- **Conta da metade do F4-D12c, refeita depois do F4-D14** (`outputs/f4-sonda/metade/`):
+  - *Populações:* (i) DRE consolidada, 365/525 = 69,5%; (ii) qualquer DRE, 544/967 = 56,3%. As duas passam.
+  - *Denominadores:* mudaram em relação aos 553/969 do F4-D12c. A causa não foi investigada.
+  - *Ligadas:* 546 companhias, 479 com consolidado e 67 só com individual.
+  - *Razões do FRE:* 565 de 3.837 classes ficam fora de 1 ± 0,1, em 234 companhias. Delas, 23 classes de 14 companhias estão perto de 10 ou de 0,1, um fator inteiro de escala suspeito (armadilha 11). Vai para o F4-D16 como limitação.
+  - *Abertura individual:* 25 abstenções (17 incompatíveis e 8 não demonstradas). Das 8, só 1 teria BPA anterior do mesmo CNPJ na data exata.
