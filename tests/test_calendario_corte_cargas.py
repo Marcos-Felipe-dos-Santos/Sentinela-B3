@@ -5,7 +5,7 @@ banco único e lidos por `proventos_b3.calendario_do_banco(..., dia=D)`. Pela de
 de 05/12/2026 (noite), que substitui o corte por geração de 03/12/2026, a linha de um pregão
 anterior a D vale mesmo vinda de arquivo gerado em D ou depois: a publicação é a data do
 pregão (decisão 40), e o hash do arquivo entra na proveniência. Os casos do corte antigo foram
-reescritos para a regra nova e ficam em xfail estrito até o F4-D02e (BUG-4-56).
+reescritos para a regra nova no F4-D02d (BUG-4-56) e passam desde o F4-D02e.
 """
 
 import sqlite3
@@ -45,13 +45,6 @@ def _hash(conn, geracao):
     return h
 
 
-XFAIL_CORTE = pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="BUG-4-56: o corte por geração recusa o pregão publicado antes de D (F4-D02e)",
-)
-
-
 def _sem_prova(data):
     return proventos_b3.MOTIVO_CALENDARIO_INELEGIVEL.format(data=data.isoformat())
 
@@ -64,7 +57,6 @@ def test_i_carga_anterior_a_d_suficiente_passa(tmp_path):
         assert lido["cargas"] == {_hash(conn, ANTERIOR): ANTERIOR.isoformat()}
 
 
-@XFAIL_CORTE
 def test_ii_carga_gerada_em_d_ou_depois_prova_os_pregoes_anteriores_a_d(tmp_path):
     for geracao in (D, POSTERIOR):
         with closing(
@@ -90,7 +82,6 @@ def test_iii_anterior_carregada_primeiro_usa_so_a_anterior(tmp_path):
         assert _hash(conn, ANTERIOR) in lido["fonte"]
 
 
-@XFAIL_CORTE
 def test_iii_posterior_carregada_primeiro_prova_com_o_proprio_hash(tmp_path):
     with closing(
         _banco(tmp_path, (POSTERIOR, POSTERIOR), (ANTERIOR, ANTERIOR))
@@ -108,7 +99,6 @@ def test_iii_posterior_carregada_primeiro_prova_com_o_proprio_hash(tmp_path):
         assert _hash(conn, POSTERIOR) in lido["fonte"]
 
 
-@XFAIL_CORTE
 @pytest.mark.parametrize("perdido", [1, 2], ids=["so-o-ultimo", "dois-pregoes"])
 def test_iv_ultimo_pregao_so_na_posterior_prova_sem_encurtar(tmp_path, perdido):
     # A anterior (gerada em 19/03) parou antes do fim; a posterior é a única a mostrar o
@@ -140,7 +130,7 @@ def test_carga_sem_geracao_nao_e_elegivel(tmp_path):
     with closing(_banco(tmp_path, (ANTERIOR, ANTERIOR))) as conn:
         cargas = [{"arquivo": "COTAHIST_A2024.ZIP", "data_geracao": None,
                    "hash_sha256": _hash(conn, ANTERIOR)}]  # fmt: skip
-        assert proventos_b3.cargas_elegiveis(cargas, D) == {}
+        assert proventos_b3.cargas_elegiveis(cargas) == {}
 
 
 def test_sem_o_corte_o_calendario_nao_muda(tmp_path):
@@ -158,7 +148,6 @@ def test_intervalo_sem_pregao_antes_de_d_abstem(tmp_path):
         assert lido == proventos_b3.Abstencao(proventos_b3.MOTIVO_CALENDARIO_VAZIO)
 
 
-@XFAIL_CORTE
 def test_carga_ilegivel_nao_interrompe_as_seguintes():
     cargas = [
         {"data_geracao": "sem data", "hash_sha256": "a"},
@@ -166,7 +155,7 @@ def test_carga_ilegivel_nao_interrompe_as_seguintes():
         {"data_geracao": "2024-03-20", "hash_sha256": "c"},
     ]
     # Pela data do pregão, a carga gerada em D também vale (a ilegível continua fora).
-    assert proventos_b3.cargas_elegiveis(cargas, D) == {
+    assert proventos_b3.cargas_elegiveis(cargas) == {
         "b": "2024-03-19",
         "c": "2024-03-20",
     }

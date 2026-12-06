@@ -1906,3 +1906,17 @@ Executor: claude-code. O item foi pedido pelo Marcos em 05/12/2026 (noite) como 
   Os lugares que dependem da sonda estão marcados com «sonda F4-D15».
 - O `README.md` ganhou, em Status, uma frase com o link para a §13.
 - Na fila, a linha do F4-D14 passou a listar `sentinela/data/contas_cvm.py` e `sentinela/data/individuais.py` (ressalva da auditoria Codex 11).
+
+## 2026-12-06 · F4-D02e · feat: apply the publication-date cut, k_PL and the share de minimis
+
+Executor: claude-code. Começou depois que a sonda do F4-D15 terminou (PID 143845, `FIM_EXECUCAO codigo=0` às 00:00 de 06/12). O log não foi lido.
+
+- **Corte pela data do pregão:**
+  - `proventos_b3.cargas_elegiveis(cargas)` perdeu o parâmetro `dia`: toda carga registrada com geração legível vale. A geração só limita as datas que o próprio arquivo prova (DD-108a).
+  - `calendario_do_banco(..., dia=D)` termina no último pregão anterior a D. Ele devolve em `cargas` só as cargas que provaram pregões do intervalo, e passa a `calendario_anual` só essas. O hash de cada arquivo que provou linhas chega à proveniência por `cargas`; o campo `fonte` continua citando só a carga mais nova de cada ano (limitação no F4-D16).
+  - Em `MotorHistorico._continuidade_fii`, a chamada e o docstring foram atualizados.
+- **D1:** `K_PL_APROVADO = 0.5` e `DE_MINIMIS_COTAS = 1e-6`. Com `|q| < 1e-6`, o par conta como cotas constantes nos dois sentidos (`q ≤ −1e-6` é redução e `q ≥ 1e-6` é aumento, DD-108b).
+- **Regressões:** as 19 marcas do F4-D02d saíram (mais o docstring do módulo de corte atualizado e uma variável não usada do BUG-4-56 trocada por `_`), e os BUG-4-56, 4-57 e 4-58 ficaram corrigidos no README. O PVBI11 em 30/12/2025 passou a ter número pelos pregões publicados até 29/12.
+- **Mutação** (`outputs/F4-D02e/mutacao-resumo.txt`): `continuidade_de_cotas` 49/54, `calendario_do_banco` 82/94, `cargas_elegiveis` 12/13 e `_continuidade_fii` 117/131.
+- **Gate:** 5946 → 5965 passed (os 19 ex-xfails), 1 skipped e 24 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`). O aviso «fora da linha» aponta os testes do F4-D02d, que a linha do item lista.
+- **Revisão:** `/review-diff` aprovou sem crítico. As ressalvas médias (`fonte` com duas cargas usadas; fronteira exata de 1e-6 sem teste) foram para `pendencias.md`.

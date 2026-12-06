@@ -523,11 +523,6 @@ def test_fii_nao_distressed_tem_lente_numerica_pelo_servico(tmp_path, monkeypatc
     assert lente["distancia_ao_preco_pct"] == pytest.approx(100 * (valor / preco - 1))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="BUG-4-56: o corte por geração recusa o pregão publicado antes de D (F4-D02e)",
-)
 def test_fii_antes_da_geracao_do_cotahist_tem_lente_pelos_pregoes_publicados(
     tmp_path, monkeypatch
 ):

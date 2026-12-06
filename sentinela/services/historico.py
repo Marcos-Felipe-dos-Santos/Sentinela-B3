@@ -392,8 +392,8 @@ class MotorHistorico(MarketEngine):
 
         Sem o complemento da B3 em D, a continuidade por cota vem do Informe (D1, no
         consumidor) e do COTAHIST: âncora no último fechamento elegível do fundo no mês final
-        do Informe, pregões até o último anterior a D pelo calendário cortado nas cargas
-        geradas antes de D (F4-D02a), só com as linhas dessas cargas e do mesmo ISIN.
+        do Informe, pregões até o último anterior a D pelo calendário do banco, com as linhas
+        do mesmo ISIN que cada carga prova pela data do pregão (F4-D02e, DD-108).
         """
         informe = dados.get("informe_fii")
         if not isinstance(informe, dict) or "registros" not in informe:
@@ -414,8 +414,7 @@ class MotorHistorico(MarketEngine):
                 for g, h in self.conn.execute(
                     "SELECT data_geracao, hash_sha256 FROM cargas_cotahist"
                 )
-            ],
-            self.dia,
+            ]
         )
         fechamentos: dict[str, list[float]] = {}
         for data, centavos, fator, negocios, hash_carga in self.conn.execute(

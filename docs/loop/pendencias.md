@@ -449,3 +449,5 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   - (a) A linha com data posterior à geração do próprio arquivo continua sem provar o pregão (`test_linha_depois_da_geracao_da_carga_nao_prova` mantido). A decisão fala da linha de pregão anterior a D, e um arquivo não publica pregão posterior à sua geração.
   - (b) O de minimis compara a variação calculada `|q| = |Q_m/Q_(m−1) − 1|` com `< 1e-6`, sem tolerância extra. Na fronteira, o arredondamento binário decide.
   - Classe 4; desempates 1 (o mais conservador) e 6 (o mais simples de auditar). Alternativas: (a) aceitar qualquer linha com data anterior a D; (b) comparar as cotas absolutas.
+- 2026-12-06 · F4-D02e · limitação para o F4-D16: com duas cargas do mesmo ano provando pregões, `calendario_anual` cita em `fonte` só a mais nova; os dois hashes chegam à proveniência por `cargas`. Sem teste de `fonte` com duas cargas usadas (bloco 2)
+- 2026-12-06 · F4-D02e · revisão: a fronteira exata `|q| = 1e-6` não tem teste (os casos usam 9,9e-7 e 2e-6); a DD-108b aceita o arredondamento binário ali (bloco 2)

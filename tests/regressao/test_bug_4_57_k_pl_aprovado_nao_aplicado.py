@@ -11,19 +11,11 @@ from test_fii_continuidade_historica import _a_partir_de_julho, _avaliar
 from sentinela.data import fii_elegibilidade as fe
 from sentinela.data import rendimento_fii
 
-XFAIL = pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="BUG-4-57: o k_PL aprovado não é aplicado (F4-D02e)",
-)
 
-
-@XFAIL
 def test_limiar_aprovado_e_meio():
     assert fe.K_PL_APROVADO == 0.5
 
 
-@XFAIL
 @pytest.mark.parametrize(
     ("serie", "passa"),
     [
@@ -43,7 +35,6 @@ def test_emissao_pelo_limiar_aprovado(serie, passa):
         assert resultado == fe.Abstencao(fe.MOTIVO_SUSPEITA.format(mes="2023-02"))
 
 
-@XFAIL
 def test_emissao_com_pl_compativel_passa_pelo_produtor(tmp_path):
     medida, _ = _avaliar(tmp_path, _a_partir_de_julho("Cotas_Emitidas", 1.1))
     assert not isinstance(medida, rendimento_fii.Abstencao), medida

@@ -848,10 +848,12 @@ def calendario_anual(
     }
 
 
-def cargas_elegiveis(cargas: Iterable[Mapping], dia: date) -> dict[str, str]:
-    """`{hash: geração}` das cargas do COTAHIST geradas antes de `dia` (ficha FII 1.4, D2).
+def cargas_elegiveis(cargas: Iterable[Mapping]) -> dict[str, str]:
+    """`{hash: geração}` das cargas do COTAHIST com geração legível (ficha FII 1.4, D2).
 
-    Carga sem data de geração legível não é elegível.
+    Pela decisão do Marcos de 05/12/2026 (noite), a linha de um pregão anterior a D vale pela
+    data do pregão, também em arquivo gerado em D ou depois; a geração só limita as datas que
+    o próprio arquivo prova (DD-108). Carga sem data de geração legível não é elegível.
     """
     elegiveis = {}
     for carga in cargas:
@@ -859,8 +861,7 @@ def cargas_elegiveis(cargas: Iterable[Mapping], dia: date) -> dict[str, str]:
             geracao = date.fromisoformat(str(carga.get("data_geracao"))[:10])
         except ValueError:
             continue
-        if geracao < dia:
-            elegiveis[str(carga["hash_sha256"])] = geracao.isoformat()
+        elegiveis[str(carga["hash_sha256"])] = geracao.isoformat()
     return elegiveis
 
 
@@ -869,14 +870,13 @@ def calendario_do_banco(
 ) -> dict | Abstencao:
     """`calendario_anual` com os pregões e as cargas do COTAHIST do banco único.
 
-    Com `dia` (D, ficha FII 1.4, D2; F4-D02a), o corte das cargas vem antes dos pregões: só
-    valem as cargas geradas antes de D e as linhas de `precos` que elas inseriram, em datas
-    até a geração de cada uma. O intervalo termina no último pregão anterior a D provado pelas
-    cargas elegíveis (limite herdado da decisão 44, ficha 1.4: sem carga posterior, a carga
-    que parou antes de um pregão real não se distingue); uma data
-    do intervalo vista só em carga não elegível abstém por cobertura indeterminada, também
-    quando é o último pregão (o intervalo não encurta). A saída traz `cargas`, o
-    `{hash: geração}` elegível, para o consumidor filtrar os fechamentos.
+    Com `dia` (D, ficha FII 1.4, D2; F4-D02a e F4-D02e), o intervalo termina no último pregão
+    anterior a D. Pela decisão do Marcos de 05/12/2026 (noite), a publicação de uma linha é a
+    data do pregão: vale a linha de qualquer carga registrada com geração legível, também
+    gerada em D ou depois, em datas até a geração dela (DD-108). Uma data do intervalo vista
+    só em linha sem essa prova abstém por cobertura indeterminada, também quando é o último
+    pregão (o intervalo não encurta). A saída traz `cargas`, o `{hash: geração}` das cargas
+    que provam, para o consumidor filtrar os fechamentos e levar o hash à proveniência.
     """
     if conn is None:
         return Abstencao(MOTIVO_CALENDARIO_BANCO)
@@ -897,9 +897,9 @@ def calendario_do_banco(
             )
         ]
         return calendario_anual(pregoes, cargas, inicio, fim)
-    elegiveis = cargas_elegiveis(cargas, dia)
+    elegiveis = cargas_elegiveis(cargas)
     fim = min(fim, dia - timedelta(days=1))
-    vistas, provadas = set(), set()
+    vistas, provadas, usadas = set(), set(), set()
     for data, hash_carga in conn.execute(
         "SELECT DISTINCT data, hash_sha256 FROM precos "
         "WHERE tipo_mercado = ? AND data BETWEEN ? AND ?",
@@ -908,16 +908,17 @@ def calendario_do_banco(
         vistas.add(data)
         if hash_carga in elegiveis and data <= elegiveis[hash_carga]:
             provadas.add(data)
+            usadas.add(hash_carga)
     if sem_prova := vistas - provadas:
         return Abstencao(MOTIVO_CALENDARIO_INELEGIVEL.format(data=max(sem_prova)))
     if not provadas:
         return Abstencao(MOTIVO_CALENDARIO_VAZIO)
     calendario = calendario_anual(
         map(date.fromisoformat, provadas),
-        [c for c in cargas if str(c["hash_sha256"]) in elegiveis],
+        [c for c in cargas if str(c["hash_sha256"]) in usadas],
         inicio,
         date.fromisoformat(max(provadas)),
     )
     if isinstance(calendario, Abstencao):
         return calendario
-    return {**calendario, "cargas": elegiveis}
+    return {**calendario, "cargas": {h: elegiveis[h] for h in sorted(usadas)}}

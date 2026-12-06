@@ -17,11 +17,6 @@ from test_fii_continuidade_historica import D, _avaliar, _dias_uteis
 from sentinela.data import rendimento_fii
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="BUG-4-56: o corte por geração recusa o pregão publicado antes de D (F4-D02e)",
-)
 @pytest.mark.parametrize("geracao", [D, date(2024, 1, 31)], ids=["em-D", "depois-de-D"])
 def test_arquivo_gerado_em_d_ou_depois_prova_os_pregoes_anteriores(tmp_path, geracao):
     medida, dados = _avaliar(tmp_path, geracao_2024=geracao)
@@ -29,7 +24,7 @@ def test_arquivo_gerado_em_d_ou_depois_prova_os_pregoes_anteriores(tmp_path, ger
     cobertura = medida["continuidade_historica"]["cobertura"]
     assert (cobertura["ancora"], cobertura["fim"]) == ("2023-12-29", "2024-01-19")
     assert cobertura["pregoes"] == len(_dias_uteis(date(2024, 1, 1), date(2024, 1, 19)))
-    ((hash_carga, data_geracao),) = [
+    ((hash_carga, _),) = [
         (h, g) for h, g in cobertura["cargas"].items() if g == geracao.isoformat()
     ]
     assert len(hash_carga) == 64 and hash_carga in cobertura["fonte"]

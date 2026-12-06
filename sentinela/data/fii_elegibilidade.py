@@ -215,8 +215,11 @@ BANDA_PRECO = 0.25  # D2: −0,25 ≤ P_t/P_(t−1) − 1 ≤ 0,25
 # Só arredondamento de ponto flutuante: um 5 para 4 tem `p = 0` exato na conta, mas
 # `1,25 × 0,8` sobre VPs reais sai com resíduo da ordem de 1e-16. Não é parâmetro econômico.
 TOLERANCIA_NUMERICA = 1e-12
-# Sem aprovação escrita do Marcos, o limiar não existe (ficha 1.4, D1).
-K_PL_APROVADO: float | None = None
+# Aprovado pelo Marcos em 05/12/2026 (noite), depois da calibração do F4-D02c (ficha 1.4, D1).
+K_PL_APROVADO: float | None = 0.5
+# Variação relativa de cotas abaixo disto é resíduo de cotas fracionárias e conta como cotas
+# constantes, nos dois sentidos (decisão do Marcos de 05/12/2026, noite; DD-108).
+DE_MINIMIS_COTAS = 1e-6
 MOTIVO_SALTO_VP = "salto de VP por cota fora da banda de ±25% ({mes})"
 MOTIVO_REDUCAO = "redução de cotas ({mes}): continuidade não demonstrável"
 MOTIVO_EMISSAO = (
@@ -242,8 +245,8 @@ def continuidade_de_cotas(
 ) -> list[dict] | Abstencao:
     """D1 sobre `(mês, cotas, VP por cota)` do mais antigo ao mais recente, ou a abstenção.
 
-    Para cada par adjacente, `q`, `v` e `p` da ficha. Fora da banda de VP abstém; `q < 0`
-    abstém; `q > 0` com `p ≤ 0` abstém por suspeita de desdobramento ou bonificação; com
+    Para cada par adjacente, `q`, `v` e `p` da ficha. Fora da banda de VP abstém; `|q|`
+    abaixo de `DE_MINIMIS_COTAS` conta como cotas constantes; `q < 0` abstém; `q > 0` com `p ≤ 0` abstém por suspeita de desdobramento ou bonificação; com
     `p > 0`, sem `k_pl` aprovado abstém por evento inexplicado, e com ele exige `p/q ≥ k_pl`.
     Devolve, por par, cotas, VP e PL dos dois meses e `q`, `v` e `p`. Pré-condição: cotas e
     VP positivos e finitos (garantidos pelas guardas do Informe em `rendimento_fii.avaliar`).
@@ -254,9 +257,9 @@ def continuidade_de_cotas(
         p = (q1 * vp1) / (q0 * vp0) - 1
         if not -BANDA_VP <= v <= BANDA_VP:
             return Abstencao(MOTIVO_SALTO_VP.format(mes=mes))
-        if q < 0:
+        if q <= -DE_MINIMIS_COTAS:
             return Abstencao(MOTIVO_REDUCAO.format(mes=mes))
-        if q > 0:
+        if q >= DE_MINIMIS_COTAS:
             if p <= TOLERANCIA_NUMERICA or (k_pl is not None and p / q < k_pl):
                 return Abstencao(MOTIVO_SUSPEITA.format(mes=mes))
             if k_pl is None:
