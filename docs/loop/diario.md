@@ -2038,3 +2038,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Status:** sucesso
 - **O que foi feito:** BUG-4-63. Filtra o complemento por aprovação antes de D e ignora anúncio futuro sem data com na validação de identidade. A prova por par da DD-90 segue a opção (ii).
 - **Testes:** D27 em `tests/regressao/test_bug_4_63_complemento_b3_fora_do_corte.py`. Três vermelhos no produtor real (dois de retificação com data com anterior e um de anúncio sem data com) → três PASS. Evidência em `outputs/bug-4-63-vermelho-retificacao.txt`. Suíte da cópia exata do stage com 5986 passed, 1 skipped e 24 xfailed. Mutação relacao_ate 148/164 (90,24%) e conferir_emissor 131/133 (98,50%). Golden igual (SHA256 6ad8308191a7c971…).
+
+### F4-C48 — fix: require valid EPS for all documented classes in the FRE link
+- **Executor:** codex (GPT-6)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-64. A série passa as espécies do emissor e as classes preferenciais do índice oficial à ligação. A conferência exige LPA básico válido das classes documentadas, inclusive se a DRE omitiu ou zerou a linha.
+- **Testes:** D27 em `tests/regressao/test_bug_4_64_fre_classe_sem_lpa.py`. Os ZIPs de DFP, FRE e FCA passam pelos produtores históricos. Quatro casos vermelhos (PN ausente, PN zerada, PN sem sigla pelo motor e PNA identificada pelo motor sem LPA) ficaram verdes. Os dois controles com as classes válidas passam, inclusive PNA sem exigir um LPA genérico de PN. Evidências em `outputs/bug-4-64-vermelho-fca.txt` e `outputs/bug-4-64-vermelho-fca.txt.estrito`. Suíte do item registrada no gate final. Mutação conferir 72/74, acoes_do_fre 80/80, _ligacao_fre 101/101, _por_acao 187/196, exercicio 122/144 e MarketEngine._serie_cvm 214/238. Golden igual (SHA256 6ad8308191a7c971…).

@@ -1527,6 +1527,7 @@ class MarketEngine:
                 especie=dados.get('especie'),
                 classe=dados.get('classe_preferencial') or dados.get('especie'),
                 classes_preferenciais=dados.get('classes_preferenciais'),
+                especies_da_companhia=dados.get('especies_da_companhia') or (),
                 eh_unit=classifier.classify(ticker, dados) == AssetType.UNIT,
                 acoes_por_unit=dados.get('acoes_por_unit'),
             )

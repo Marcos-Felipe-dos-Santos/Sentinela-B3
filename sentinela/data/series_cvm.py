@@ -142,7 +142,9 @@ def proventos(
     )
 
 
-def _ligacao_fre(ano: int, ind: Mapping, eh_unit: bool) -> dict | None:
+def _ligacao_fre(
+    ano: int, ind: Mapping, eh_unit: bool, classes_documentadas: Iterable[str] = ()
+) -> dict | None:
     """Ações do FRE conferidas pelo LPA (F4-D12c, ficha F4-D01c) para o exercício sem
     Composição do Capital na DFP; `None` quando a ligação não se aplica."""
     fre = ind.get("fre")
@@ -171,6 +173,7 @@ def _ligacao_fre(ano: int, ind: Mapping, eh_unit: bool) -> dict | None:
         dia=fre["dia"],
         lucro_controladores=ind.get("lucro_controladores"),
         lpa_por_classe=ind.get("lpa_basico_por_classe") or {},
+        classes_documentadas=classes_documentadas,
         eh_unit=eh_unit,
         proveniencia_dfp={
             "documento": ind.get("proveniencia"),
@@ -194,6 +197,7 @@ def _por_acao(
     classes_preferenciais: list[str] | None,
     eh_unit: bool,
     acoes_por_unit: dict | None,
+    especies_da_companhia: Iterable[str] = (),
 ) -> dict:
     """LPA, VPA e ações do próprio documento (F2A-3 e D19), com os motivos das abstenções."""
     divulgados = acoes_cvm.divulgados_coerentes(
@@ -240,8 +244,14 @@ def _por_acao(
         saida["motivos"]["lpa"] = lpa.motivo
     else:
         saida["lpa"], saida["lpa_origem"] = lpa
+    classes_documentadas = set(especies_da_companhia)
+    if classes_preferenciais:
+        classes_documentadas.discard("PN")
+        classes_documentadas.update(classes_preferenciais)
     ligacao = (
-        _ligacao_fre(ano, ind, eh_unit) if por_acao is None and ano is not None else None
+        _ligacao_fre(ano, ind, eh_unit, classes_documentadas)
+        if por_acao is None and ano is not None
+        else None
     )
     if ligacao is not None:
         saida["acoes_fre"] = ligacao
@@ -279,6 +289,7 @@ def exercicio(
     classes_preferenciais: list[str] | None = None,
     eh_unit: bool = False,
     acoes_por_unit: dict | None = None,
+    especies_da_companhia: Iterable[str] = (),
 ) -> dict:
     """Um exercício da série, a partir do `calcular_indicadores` daquele ano e da DVA."""
     dividendos, jcp = ind.get("dividendos"), ind.get("jcp")
@@ -290,6 +301,7 @@ def exercicio(
         classes_preferenciais=classes_preferenciais,
         eh_unit=eh_unit,
         acoes_por_unit=acoes_por_unit,
+        especies_da_companhia=especies_da_companhia,
     )
     por_acao["motivos"].update(ind.get("proventos_motivos") or {})
     return {

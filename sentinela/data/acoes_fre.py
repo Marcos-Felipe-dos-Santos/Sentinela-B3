@@ -7,7 +7,7 @@ Ex-Tesouraria) do item 3.1 do Formulário de Referência dá o total de ações 
   e essa versão foi entregue (`DT_RECEB`) antes do dia de D;
 - o perímetro é o consolidado, o da DRE consolidada; campo vazio não prova perímetro;
 - a escala declarada (`Unidade` = 1, `Mil` = 1000) é a que o LPA básico de toda classe
-  documentada na DRE confirma, com `0,1 ≤ r ≤ 10`.
+  documentada no FCA ou na DRE confirma, com `0,1 ≤ r ≤ 10`.
 
 Funções puras: o provedor entrega as linhas dos CSVs (com o arquivo de origem em `_arquivo`) e
 o lucro e o LPA da DFP. O total confere só a magnitude: não dá a proporção ON/PN nem a unit.
@@ -223,12 +223,14 @@ def conferir(
     lucro_controladores: object,
     lpa_por_classe: Mapping,
     eh_unit: bool,
+    classes_documentadas: Iterable[str] = (),
 ) -> dict | Abstencao:
     """Itens 3 a 5 da ficha: quantidade, escala declarada e conferência pelo LPA básico.
 
     `lpa_por_classe` é o `lpa_basico_por_classe` da DRE do mesmo exercício (lista de valores
     ou `Abstencao` por classe). Toda classe documentada precisa de um LPA válido e único e da
-    mesma escala, igual à declarada; nenhuma classe é escolhida pela razão que mais convém.
+    mesma escala, igual à declarada. `classes_documentadas` inclui as classes do FCA mesmo
+    quando a DRE omite a linha ou traz zero (sem LPA informado).
     """
     if eh_unit:
         return Abstencao(MOTIVO_UNIT)
@@ -240,11 +242,12 @@ def conferir(
         return Abstencao(MOTIVO_UNIDADE)
     if not _finito_nao_nulo(lucro_controladores):
         return Abstencao(MOTIVO_LUCRO)
-    if not lpa_por_classe:
+    classes = set(lpa_por_classe).union(classes_documentadas)
+    if not classes:
         return Abstencao(MOTIVO_SEM_LPA)
     razoes = {}
-    for classe in sorted(lpa_por_classe):
-        valores = lpa_por_classe[classe]
+    for classe in sorted(classes):
+        valores = lpa_por_classe.get(classe)
         if (
             isinstance(valores, Abstencao)
             or not isinstance(valores, (list, tuple))
@@ -287,6 +290,7 @@ def acoes_do_fre(
     eh_unit: bool,
     proveniencia_dfp: Mapping | None,
     perimetro: str = PERIMETRO,
+    classes_documentadas: Iterable[str] = (),
 ) -> dict | None:
     """A ligação inteira, com a proveniência dos dois documentos (item 6 da ficha).
 
@@ -315,6 +319,7 @@ def acoes_do_fre(
         lucro_controladores=lucro_controladores,
         lpa_por_classe=lpa_por_classe,
         eh_unit=eh_unit,
+        classes_documentadas=classes_documentadas,
     )
     if isinstance(conferida, Abstencao):
         return registro | {"motivo": conferida.motivo, "etapa": "conferência"}
