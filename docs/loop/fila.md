@@ -174,6 +174,8 @@ Ordem do levantamento com as mudanças do Marcos (adendos 1 e 2): primeiro as qu
 
 - [x] **F4-C48** · fix · `fix: require valid EPS for all documented classes in the FRE link` — BUG-4-64 (Gemini, R2 do bloco 1). Arquivos: `market_engine.py`, `sentinela/data/series_cvm.py`, `sentinela/data/acoes_fre.py`, `tests/regressao/test_bug_4_64_fre_classe_sem_lpa.py`, `tests/regressao/README.md`. **Aceite:** A série passa as espécies do emissor e as classes preferenciais do índice oficial à ligação. A conferência exige LPA básico válido das classes documentadas, inclusive se a DRE omitiu ou zerou a linha. D27, mutação ≥ 80%, golden igual e revisão.
 
+- [x] **F4-C49** · fix · `fix: require annual trading coverage through the historical cut` — BUG-4-65 (Gemini, R2 do bloco 1). Arquivos: `sentinela/data/proventos_b3.py`, `tests/regressao/test_bug_4_65_fim_do_calendario_historico.py`, `tests/regressao/README.md`. **Aceite:** Verifica cobertura até o corte do calendário histórico, preservando a virada sem pregão. No fim de mês regular, a existência de um pregão mais cedo na carga não demonstra cobertura até o fechamento. D27, mutação ≥ 80%, golden igual e revisão.
+
 - [ ] **[DECISÃO] Checkpoint do bloco 1.** R2: auditoria pela outra família dos commits do bloco 1, registrada num commit `docs:`; o executor escreve a proposta detalhada do bloco 2 (aceites, arquivos e pacote de decisões), que passa pela auditoria DOCUMENTO antes de o Marcos ativá-la.
 
 ## Bloco 2 — Assuntos (detalhados no checkpoint do bloco 1)

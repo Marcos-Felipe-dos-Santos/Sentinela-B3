@@ -43,6 +43,8 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, DecimalException, InvalidOperation
 from zoneinfo import ZoneInfo
 
+from pandas.tseries.offsets import Easter
+
 FUSO = ZoneInfo("America/Sao_Paulo")
 NATUREZAS = {"DIVIDENDO": "dividendo", "JRS CAP PROPRIO": "jcp"}
 # Hipótese declarada: a B3 não fica sete dias seguidos sem pregão; data com até sete dias
@@ -802,8 +804,49 @@ def _ate_o_ultimo_pregao(necessario: date, pregoes: set[date]) -> date:
     return max(do_mes, default=necessario)
 
 
+# Fechamentos recorrentes do mercado listado, conforme o calendário da B3.
+_FERIADOS_FIXOS_LISTADO = (
+    (1, 1),
+    (4, 21),
+    (5, 1),
+    (9, 7),
+    (10, 12),
+    (11, 2),
+    (11, 15),
+    (12, 24),
+    (12, 25),
+)
+
+
+def _feriados_do_listado(ano: int) -> set[date]:
+    pascoa = (date(ano, 1, 1) + Easter()).date()
+    virada = date(ano, 12, 31)
+    ultimo_dia_util = virada - timedelta(days=max(0, virada.weekday() - 4))
+    feriados = {date(ano, mes, dia) for mes, dia in _FERIADOS_FIXOS_LISTADO}
+    feriados.update(pascoa + timedelta(days=dias) for dias in (-48, -47, -2, 60))
+    feriados.add(ultimo_dia_util)
+    # Ofício Circular B3 215/2023-PRE: feriado nacional a partir de 2024.
+    if ano >= 2024:
+        feriados.add(date(ano, 11, 20))
+    return feriados
+
+
+def _fim_de_cobertura_historica(fim: date, pregoes: set[date]) -> date:
+    """Recua em dias sem sessão, preservando os pregões comprovados pelo arquivo."""
+    while fim not in pregoes and (
+        fim.weekday() >= 5 or fim in _feriados_do_listado(fim.year)
+    ):
+        fim -= timedelta(days=1)
+    return fim
+
+
 def calendario_anual(
-    pregoes: Iterable[date], cargas: Iterable[Mapping], inicio: date, fim: date
+    pregoes: Iterable[date],
+    cargas: Iterable[Mapping],
+    inicio: date,
+    fim: date,
+    *,
+    historico: bool = False,
 ) -> dict | Abstencao:
     """Calendário de `inicio` a `fim` (inclusive) para `calendario_proventos_b3`, ou o motivo.
 
@@ -811,8 +854,10 @@ def calendario_anual(
     do intervalo precisa de uma carga do arquivo anual cuja geração alcance `fim` naquele ano
     (o ano todo, se gerado em ou depois de 31/12); quando o fim é o último dia de um mês, basta
     a geração no último pregão guardado do mês (decisão 44); vale a carga de geração mais nova, e no empate
-    a primeira na ordem recebida. Os pregões são
-    os de `pregoes` dentro do intervalo.
+    a primeira na ordem recebida. No histórico de FII, exigir geração até o fim pedido,
+    descontando fins de semana e os feriados recorrentes do mercado listado.
+    Uma carga parcial não prova em que dia o mês encerrou. Os pregões são os de `pregoes`
+    dentro do intervalo.
     """
     melhores: dict[int, Mapping] = {}
     for carga in cargas:
@@ -824,11 +869,18 @@ def calendario_anual(
             melhores[ano] = carga
     usadas = []
     guardados = {p for p in pregoes if inicio <= p <= fim}
+    if historico:
+        fim = _fim_de_cobertura_historica(fim, guardados)
     for ano in range(inicio.year, fim.year + 1):
         carga = melhores.get(ano)
         if carga is None:
             return Abstencao(MOTIVO_CALENDARIO_SEM_ANO.format(ano=ano))
-        necessario = _ate_o_ultimo_pregao(min(fim, date(ano, 12, 31)), guardados)
+        limite = min(fim, date(ano, 12, 31))
+        necessario = (
+            _fim_de_cobertura_historica(limite, guardados)
+            if historico
+            else _ate_o_ultimo_pregao(limite, guardados)
+        )
         if str(carga["data_geracao"]) < necessario.isoformat():
             return Abstencao(
                 MOTIVO_CALENDARIO_GERACAO.format(
@@ -872,8 +924,8 @@ def calendario_do_banco(
     """`calendario_anual` com os pregões e as cargas do COTAHIST do banco único.
 
     Com `dia` (D, ficha FII 1.4, D2; F4-D02a e F4-D02e), o intervalo termina no último pregão
-    anterior a D. Pela decisão do Marcos de 05/12/2026 (noite), a publicação de uma linha é a
-    data do pregão: vale a linha de qualquer carga registrada com geração legível, também
+    anterior a D. Pela decisão do Marcos de 05/12/2026 (noite), a publicação de uma linha é
+    a data do pregão: vale a linha de qualquer carga registrada com geração legível, também
     gerada em D ou depois, em datas até a geração dela (DD-108). Uma data do intervalo vista
     só em linha sem essa prova abstém por cobertura indeterminada, também quando é o último
     pregão (o intervalo não encurta). A saída traz `cargas`, o `{hash: geração}` das cargas
@@ -918,7 +970,8 @@ def calendario_do_banco(
         map(date.fromisoformat, provadas),
         [c for c in cargas if str(c["hash_sha256"]) in usadas],
         inicio,
-        date.fromisoformat(max(provadas)),
+        fim,
+        historico=True,
     )
     if isinstance(calendario, Abstencao):
         return calendario
