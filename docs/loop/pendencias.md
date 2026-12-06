@@ -454,3 +454,8 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
 - 2026-12-06 · F4-D02e · revisão: a fronteira exata `|q| = 1e-6` não tem teste (os casos usam 9,9e-7 e 2e-6); a DD-108b aceita o arredondamento binário ali (bloco 2)
 - 2026-12-06 · F4-D15/F4-D16 · claude-code · bloco 2: os denominadores da conta da metade do F4-D12c mudaram entre a sonda do F4-D12c (553 com DRE consolidada, 969 com alguma DRE) e a sonda final (525 e 967); a causa não foi investigada. Conferir a população de companhias com DFP nas duas sondas (`outputs/F4-D12c/` e `outputs/f4-sonda/metade/`).
 - 2026-12-06 · F4-D15 · claude-code · para o checkpoint: o ganho observado em 12 meses ficou abaixo do esperado do levantamento no Bazin (65 contra 129) e nos retornos (1.695 contra cerca de 2.075 linhas de lentes; unidade dos esperados não escrita na fila). Graham (121 contra 130) e FII (276 contra o teto de 301) ficaram perto.
+- 2026-12-06 · F4-A07c · claude-code · ressalvas da revisão (bloco 2, sem bloqueio):
+  - o P/VP abstido continua em `valores_por_fonte['CVM']['pvp']` (registro do que a fonte entregou); sem fonte de mercado no histórico, `_alertas_pvp_do_fii` não o usa, mas o número fica no retrato;
+  - na abstenção, `pvp` entra em `campos_faltantes` e `fundamentos_incompletos` fica verdadeiro; o motivo próprio fica só em `raw["vp_fii"]`, sem ir a `riscos_dados` nem à rastreabilidade;
+  - falta o teste literal do aceite com fundo de papel abstido na lente e base comprovada (coberto pelo caso de salto de VP, porque a D2 não depende do segmento);
+  - o e2e pelo serviço cobre só o P/VP que passa; `MOTIVO_PVP_IDADE` escreve «três meses» por extenso em vez de usar `IDADE_MAXIMA_MESES`.

@@ -2000,3 +2000,35 @@ Executor: claude-code.
 - **IPCA antes da agenda:** a prova citada é a primeira linha da agenda do IBGE (referência 12/2016, divulgada em 11/01/2017; DD-39).
 - **Itens parados:** o F4-A07c foi reaberto e nenhum item ficou `[!]` pelo prazo até aqui.
 - **README:** o link para a §13 perdeu a marca de rascunho.
+
+## 2026-12-06 · F4-A07c · feat: show the FII book value month and age and abstain on stale or unproven bases
+
+Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `MotorHistorico`, com o golden igual.
+- **Código:**
+  - O `MotorHistorico._pvp_fii` roda depois da continuidade D2. Ele grava em `dados["vp_fii"]` a competência do VP (`AAAA-MM`), a idade em meses civis (mês de D menos o mês de referência), o valor da cota e o motivo da abstenção do P/VP.
+  - O P/VP abstém em três casos:
+    - VP ausente ou inválido (`MOTIVO_PVP_VP_INVALIDO`);
+    - VP com mais de três meses civis (`MOTIVO_PVP_IDADE`, com a competência e a idade; `rendimento_fii.IDADE_MAXIMA_MESES`);
+    - «base entre VP e preço indeterminada» (`MOTIVO_PVP_BASE`), quando a cobertura D2 não está provada, ou começa em outro mês que não o do próprio VP, ou o P/VP não é positivo.
+  - Na abstenção, saem o `pvp` e a fonte dele em `_field_sources`, e a proveniência montada no fim da cascata não o atribui à CVM.
+  - A abstenção da lente de rendimento não tira o P/VP.
+  - Arquivos: `fii_engine.py` e `market_engine.py`, previstos na linha, não mudaram, e a linha da fila foi ajustada.
+- **Testes:** `tests/test_fii_pvp_historico.py`, com 18 casos.
+  - *D27:* os 9 de ponta a ponta nasceram em xfail estrito e falharam pelo motivo certo (`KeyError: 'vp_fii'`) antes do código.
+  - *Pelo produtor real:* o Informe oficial de 2023 entra por `carga_cvm` e o COTAHIST por `b3_cotahist.carregar`. Os casos cobrem:
+    - base comprovada;
+    - idade 3, que passa, e idade 4, que abstém;
+    - lacuna de pregão e Informe sem ISIN, os dois com base indeterminada;
+    - VP zerado e fundo sem CNPJ, os dois como VP inválido;
+    - salto de VP, em que a lente abstém e o P/VP fica.
+  - *[e2e] pelo serviço:* PVBI11 em 02/01/2026, pelos recortes públicos, com competência 2025-11, idade 2 e P/VP = 82 ÷ VP de novembro.
+  - *Diretos de `_pvp_fii`:* 9 casos, acrescentados pela mutação.
+- **Mutação** (`outputs/F4-A07c/mutacao-resumo.txt`): `_pvp_fii` 86/86 e `_competencia` 6/6.
+  - Na primeira rodada deu 83/92. O `pop` em `field_provenance` não tinha efeito, porque esse campo só é montado no fim da cascata, e foi trocado por `_field_sources`. Os testes diretos cobriram os outros sobreviventes.
+- **Gate:** 5965 → 5983 passed, 1 skipped e 24 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`).
+  - Só o teste novo foi formatado. O `historico.py` já estava fora do `ruff format` antes do item e não foi reformatado inteiro.
+- **Revisão:** o `/review-diff` aprovou sem crítico. As ressalvas médias foram para `pendencias.md` (bloco 2):
+  - o `pvp` residual em `valores_por_fonte`;
+  - a abstenção vira campo faltante, e o motivo fica só em `vp_fii`;
+  - falta o caso literal de fundo de papel;
+  - o e2e cobre só o P/VP que passa.

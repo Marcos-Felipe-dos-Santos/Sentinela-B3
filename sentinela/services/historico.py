@@ -56,6 +56,13 @@ PREGOES_DO_HISTORICO = 300
 MOTIVO_SEM_PRECO = "sem pregão do código antes da data no COTAHIST guardado"
 MOTIVO_FONTE_CORRENTE = "fonte só disponível como consulta corrente; desligada na data passada"
 RISCO_IFDATA = f"Basileia e inadimplência sem fonte histórica (IF.data: {MOTIVO_FONTE_CORRENTE})"
+# Ficha FII 1.4, §3d, aceite 2: os motivos do próprio P/VP no histórico (F4-A07c).
+MOTIVO_PVP_VP_INVALIDO = "VP por cota ausente ou inválido no corte"
+MOTIVO_PVP_IDADE = (
+    "VP por cota com mais de três meses civis no corte (competência {competencia}, "
+    "{idade} meses)"
+)
+MOTIVO_PVP_BASE = "base entre VP e preço indeterminada"
 _FUSO = ZoneInfo("America/Sao_Paulo")
 
 
@@ -75,6 +82,14 @@ def remontagens_compartilhadas() -> Iterator[dict]:
         yield memoria
     finally:
         _REMONTAGENS.reset(marca)
+
+
+def _competencia(referencia: object) -> str | None:
+    """`AAAA-MM` da data de referência do Informe (`AAAA-MM-DD`); ilegível, `None`."""
+    try:
+        return date.fromisoformat(str(referencia)).strftime("%Y-%m")
+    except ValueError:
+        return None
 
 
 def _memoria(remontagens: dict | None) -> dict:
@@ -386,6 +401,47 @@ class MotorHistorico(MarketEngine):
             }
             self._dy_do_informe(dados)
             self._continuidade_fii(ticker, dados)
+        if self._is_fii_ticker(ticker, dados):
+            self._pvp_fii(dados)
+
+    def _pvp_fii(self, dados: dict[str, Any]) -> None:
+        """O aceite 2 da ficha FII 1.4 (§3d) no P/VP do Informe (F4-A07c).
+
+        Decisão do Marcos de 06/12/2026, opção (b): só no caminho histórico. A competência e a
+        idade do VP (meses civis do mês de referência ao mês de D) ficam visíveis em
+        `vp_fii`. O P/VP abstém com VP ausente ou inválido, com mais de três meses civis ou
+        sem a cobertura D2 provada a partir do mês do próprio VP até o preço; a abstenção da
+        lente de rendimento não o tira.
+        """
+        competencia = _competencia(dados.get("cvm_fii_dt_referencia"))
+        vp = dados.get("vpa")
+        idade = None
+        if competencia is None or not fii_elegibilidade.positivo(vp):
+            motivo = MOTIVO_PVP_VP_INVALIDO
+        else:
+            ano, mes = map(int, competencia.split("-"))
+            idade = (self.dia.year * 12 + self.dia.month) - (ano * 12 + mes)
+            continuidade = dados.get("continuidade_fii") or {}
+            if idade > rendimento_fii.IDADE_MAXIMA_MESES:
+                motivo = MOTIVO_PVP_IDADE.format(competencia=competencia, idade=idade)
+            elif (
+                "cobertura" not in continuidade
+                or continuidade.get("mes_final") != competencia
+                or not fii_elegibilidade.positivo(dados.get("pvp"))
+            ):
+                motivo = MOTIVO_PVP_BASE
+            else:
+                motivo = None
+        dados["vp_fii"] = {
+            "competencia": competencia,
+            "idade_meses": idade,
+            "valor_cota": None if motivo == MOTIVO_PVP_VP_INVALIDO else vp,
+            "abstencao_pvp": motivo,
+        }
+        if motivo is not None:
+            dados.pop("pvp", None)
+            # sem a fonte, a proveniência montada no fim da cascata não atribui o P/VP à CVM
+            (dados.get("_field_sources") or {}).pop("pvp", None)
 
     def _continuidade_fii(self, ticker: str, dados: dict[str, Any]) -> None:
         """A cobertura D2 da ficha FII 1.4 (§3d) para `rendimento_fii.avaliar` (F4-D02b).
