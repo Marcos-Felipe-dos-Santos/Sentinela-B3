@@ -1920,3 +1920,13 @@ Executor: claude-code. Começou depois que a sonda do F4-D15 terminou (PID 14384
 - **Mutação** (`outputs/F4-D02e/mutacao-resumo.txt`): `continuidade_de_cotas` 49/54, `calendario_do_banco` 82/94, `cargas_elegiveis` 12/13 e `_continuidade_fii` 117/131.
 - **Gate:** 5946 → 5965 passed (os 19 ex-xfails), 1 skipped e 24 xfailed; Ruff limpo; golden igual (`6ad8308191a7c971…`). O aviso «fora da linha» aponta os testes do F4-D02d, que a linha do item lista.
 - **Revisão:** `/review-diff` aprovou sem crítico. As ressalvas médias (`fonte` com duas cargas usadas; fronteira exata de 1e-6 sem teste) foram para `pendencias.md`.
+
+## 2026-12-06 · docs: decisão do Marcos sobre o F4-A07c
+
+Executor: claude-code.
+- **Registro:** a opção (b) foi registrada em `decisoes-fase4.md`. A regra do aceite 2 da ficha FII 1.4 vale só no `MotorHistorico`, com o golden igual.
+- **Fila:**
+  - o F4-A07c volta de `[!]` para `[ ]` e será feito depois do F4-D15 e do F4-D16;
+  - os assuntos do bloco 2 ganham o item de aplicar o aceite 2 à análise de hoje, com predicado do golden;
+  - a pergunta em `pendencias.md` foi marcada como decidida;
+  - o aceite do F4-D16 ganha a limitação do P/VP de hoje sem VP datado (ressalva da revisão leve).

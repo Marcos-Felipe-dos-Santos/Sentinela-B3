@@ -407,3 +407,14 @@ revisão e commit:
 6. **DD-107** (divisão do F4-D02 em a, b e c) ratificada.
 
 Ordem dada: as regressões D27 de (1) a (3) como xfail estritas e o rascunho do F4-D16 enquanto a sonda do F4-D15 (PID 143845) roda; a implementação no F4-D02 só depois que ela terminar, e então a parte de FII da sonda de novo antes de fechar o F4-D15 e o F4-D16.
+
+## Decisão do Marcos de 06/12/2026 sobre o `[!]` do F4-A07c
+
+**Opção (b).** A regra do aceite 2 da ficha FII 1.4 vale só no caminho histórico (`MotorHistorico`), com o golden igual:
+- a competência e a idade do VP ficam visíveis;
+- o próprio P/VP abstém quando o VP é inválido, ausente, tem mais de três meses civis ou tem base indeterminada.
+
+O caminho de hoje fica como está nesta fase:
+- **Declarado no F4-D16:** o P/VP de hoje ainda pode vir de fonte sem VP datado.
+- **Bloco 2:** entra o item "aplicar o aceite 2 da ficha FII 1.4 à análise de hoje (com predicado do golden)".
+- **Ordem:** o F4-A07c volta de `[!]` para `[ ]` e é feito pelas regras de sempre (D27, mutação ≥ 80%, revisão e commit), depois do F4-D15 e do F4-D16, que já estão em andamento.
