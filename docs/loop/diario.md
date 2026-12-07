@@ -1954,7 +1954,7 @@ Executor: claude-code.
 - **Comparação com o esperado do levantamento**, só no total e em 12 meses:
   - *Retornos:* a soma dos itens dá cerca de 2.075 linhas de lentes. Esse total vem de F4-D04 a F4-D10 (sem o F4-D05, fechado com ganho zero), mais os 295 do F4-D11 e os 70 do F4-D17. O observado foi 1.695 linhas.
     - A unidade dos esperados de F4-D04 a F4-D10 não está escrita na fila. Li como linhas de lentes, como no F4-D11; é leitura minha, não confirmada, e a pendência do F4-D17 continua aberta.
-  - *Bazin:* 129 esperados contra 65 observados.
+  - *Bazin:* 65 avaliações adicionais sobre o C3-SONDA pós-C3-02 (83 → 148). Os 129 do levantamento vêm de uma base pré-C3-02 (206 avaliações) e somam estimativas com sobreposição. As duas contagens usam bases diferentes.
   - *Graham:* 130 esperados (F4-D12 mais F4-D14) contra 121 observados.
   - *FII:* o teto do levantamento era +192 só com cotas constantes e +301 com emissões. Foram observados 276.
 - **Qualidade** (`outputs/f4-sonda/qualidade.py` refaz STOCK/UNIT pelo `MotorHistorico`; saída em `outputs/f4-sonda/qualidade/`):
@@ -1974,10 +1974,10 @@ Executor: claude-code.
     - O XPLG11 de 2020-03 é o recibo de subscrição.
     - A única bonificação (FLMA11, 2006) é anterior aos Informes do banco.
 - **FII, tolerância de pregões e banda de preço:**
-  - Em 12 meses, nenhuma abstenção por lacuna de pregão e nenhuma por salto de preço, de modo que a tolerância zero teve custo zero nesta sonda.
+  - Em 12 meses, os primeiros motivos registrados somaram zero lacunas de pregão e zero saltos de preço fora de ±25%. A D1 é avaliada primeiro e pode ocultar ocorrências da D2.
   - Continuidade: VP fora da banda em 13, suspeita de desdobramento ou bonificação em 10 e redução de cotas em 8.
 - **Conta da metade do F4-D12c, refeita depois do F4-D14** (`outputs/f4-sonda/metade/`):
-  - *Populações:* (i) DRE consolidada, 365/525 = 69,5%; (ii) qualquer DRE, 544/967 = 56,3%. As duas passam.
+  - *População total:* 546/985 = 55,4% em `metade/saida.txt`. *Recorte sem Composição do Capital* (`metade/leitura.txt`): DRE consolidada, 365/525 = 69,5%; qualquer DRE, 544/967 = 56,3%.
   - *Denominadores:* mudaram em relação aos 553/969 do F4-D12c. A causa não foi investigada.
   - *Ligadas:* 546 companhias, 479 com consolidado e 67 só com individual.
   - *Razões do FRE:* 565 de 3.837 classes ficam fora de 1 ± 0,1, em 234 companhias. Delas, 23 classes de 14 companhias estão perto de 10 ou de 0,1, um fator inteiro de escala suspeito (armadilha 11). Vai para o F4-D16 como limitação.
@@ -1990,7 +1990,7 @@ Executor: claude-code.
 - **L6-C:** a sonda final dá 11, 10 e 9 observações com valor de lente sem retorno (no levantamento eram 7, 7 e 6).
 - **FII:**
   - a medida da bonificação, com a cobertura e o denominador;
-  - o custo zero da tolerância de pregões e da banda de preço;
+  - zero registros de lacuna de pregão e de salto de preço como primeiro motivo;
   - o campo `fonte` com duas cargas (F4-D02e);
   - o P/VP da análise de hoje sem VP datado (decisão do Marcos de 06/12/2026, opção b).
 - **Ações:**
@@ -2074,3 +2074,10 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Status:** sucesso
 - **O que foi feito:** BUG-4-62. Aplica na saída histórica o de minimis bilateral já usado pela D1. A seção 3a da ficha governa a análise de hoje.
 - **Testes:** D27 em `tests/regressao/test_bug_4_62_residuo_listado_como_emissao.py`. Dois vermelhos (uma cota a mais ou a menos no Informe) → PASS, com emissão material como controle. Evidência em `outputs/bug-4-62-vermelho.txt`. Suíte do item registrada no gate final. Mutação rendimento_fii.avaliar 231/245. Golden igual (SHA256 6ad8308191a7c971…).
+
+### F4-C54 — docs: reconcile block one audit notes and carry follow-ups
+- **Executor:** codex (GPT-6)
+- **Status:** sucesso
+- **O que foi feito:** versão local do relatório Gemini em `docs/loop/auditorias/bloco1-gemini.md`; o relatório Codex 12 está em `outputs/auditorias/auditoria-fase-4-codex-12-relatorio.md`, com dois bloqueadores na continuidade de FII. Corrigidos o §13 do backtest, a descrição da DD-90 na opção (ii), o registro de E2E e a documentação da sonda. As ressalvas foram registradas no bloco 2 de `docs/loop/pendencias.md`.
+- **Evidência:** a análise combinada foi reconstruída substituindo pelo recorte de FII refeito as observações só nos pares (ticker, lente, D, horizonte) correspondentes. Em 15.292 observações comuns, em 12/24/36 meses, +468/+410/+325 valores e +1.695/+1.350/+1.070 retornos, com zero perdas. O arquivo recomposto `outputs/f4-sonda/analise-combinada.txt` fica fora do Git.
+- **Para o Marcos revisar:** nova rodada externa limitada ao diff desde `9cf62a5`, com reabertura apenas por bloqueador, depois o checkpoint do bloco 1.

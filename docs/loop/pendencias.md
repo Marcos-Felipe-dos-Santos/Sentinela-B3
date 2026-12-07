@@ -453,9 +453,20 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
 - 2026-12-06 · F4-D02e · limitação para o F4-D16: com duas cargas do mesmo ano provando pregões, `calendario_anual` cita em `fonte` só a mais nova; os dois hashes chegam à proveniência por `cargas`. Sem teste de `fonte` com duas cargas usadas (bloco 2)
 - 2026-12-06 · F4-D02e · revisão: a fronteira exata `|q| = 1e-6` não tem teste (os casos usam 9,9e-7 e 2e-6); a DD-108b aceita o arredondamento binário ali (bloco 2)
 - 2026-12-06 · F4-D15/F4-D16 · claude-code · bloco 2: os denominadores da conta da metade do F4-D12c mudaram entre a sonda do F4-D12c (553 com DRE consolidada, 969 com alguma DRE) e a sonda final (525 e 967); a causa não foi investigada. Conferir a população de companhias com DFP nas duas sondas (`outputs/F4-D12c/` e `outputs/f4-sonda/metade/`).
-- 2026-12-06 · F4-D15 · claude-code · para o checkpoint: o ganho observado em 12 meses ficou abaixo do esperado do levantamento no Bazin (65 contra 129) e nos retornos (1.695 contra cerca de 2.075 linhas de lentes; unidade dos esperados não escrita na fila). Graham (121 contra 130) e FII (276 contra o teto de 301) ficaram perto.
+- 2026-12-06 · F4-D15 · claude-code · para o checkpoint: as 65 avaliações adicionais de Bazin usam a base pós-C3-02. As estimativas do levantamento usam a base pré-C3-02 e têm sobreposição entre itens. Nos retornos, o ganho observado em 12 meses ficou abaixo da soma dos esperados (1.695 contra cerca de 2.075 linhas de lentes; unidade dos esperados não escrita na fila). Graham (121 contra 130) e FII (276 contra o teto de 301) ficaram perto.
 - 2026-12-06 · F4-A07c · claude-code · ressalvas da revisão (bloco 2, sem bloqueio):
   - o P/VP abstido continua em `valores_por_fonte['CVM']['pvp']` (registro do que a fonte entregou); sem fonte de mercado no histórico, `_alertas_pvp_do_fii` não o usa, mas o número fica no retrato;
   - na abstenção, `pvp` entra em `campos_faltantes` e `fundamentos_incompletos` fica verdadeiro; o motivo próprio fica só em `raw["vp_fii"]`, sem ir a `riscos_dados` nem à rastreabilidade;
   - falta o teste literal do aceite com fundo de papel abstido na lente e base comprovada (coberto pelo caso de salto de VP, porque a D2 não depende do segmento);
   - o e2e pelo serviço cobre só o P/VP que passa; `MOTIVO_PVP_IDADE` escreve «três meses» por extenso em vez de usar `IDADE_MAXIMA_MESES`.
+
+### R2 do bloco 1 · ressalvas para o bloco 2
+
+- **Cobertura de pregões (F4-D02c/F4-D15).** Remedir a tolerância com denominador explícito e separar falta real de negócio do fundo, falta de cobertura da carga, preço inválido e salto fora da banda. Medir quais avaliações recuperariam valor se só a tolerância mudasse, mantendo as outras guardas.
+- **Equivalência COTAHIST anual × diário.** Confrontar uma amostra de publicações diárias arquivadas com o arquivo anual, por pregão, ISIN, preço e fator. Documentar divergências e a evidência disponível no corte de cada análise.
+- **Validação de `k_PL`.** Montar amostra com emissões, bonificações e reorganizações confirmadas por documento, dos dois lados de 0,5, incluindo ISIN e data efetiva. O limiar vigente é 0,5.
+- **Diluição.** Explicitar na saída a possível diluição no mês de emissão que passou pela D1, como prevê a ficha FII 1.4.
+- **Matriz de erros da calibração.** Rotular casos por evidência independente, conferir sessões consecutivas e separar recibos dos ISINs de cotas do fundo. Medir falso aceite e falsa abstenção por guarda.
+- **Bonificação.** Publicar a cobertura por fundo e mês ao cruzar os pares da sonda com as capturas e a data efetiva das novas cotas.
+- **P/VP histórico (F4-A07c).** Testar literalmente um fundo de papel com VP datado e base comprovada, com P/VP preservado mesmo quando a lente abstém. Pelo serviço, confirmar a abstenção com base indeterminada e levar o motivo à saída consumida e à rastreabilidade.
+- **Denominadores do FRE (F4-D12c/F4-D15).** Reconciliar por CNPJ os universos entre as sondas e explicar as diferenças entre 553/969, 525/967 no recorte sem Composição e 985 na população total.

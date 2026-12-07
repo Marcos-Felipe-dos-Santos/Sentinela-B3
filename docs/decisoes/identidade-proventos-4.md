@@ -73,9 +73,10 @@ do retorno depois dessa guarda, com as demais condições de cada método.
   código CVM do ativo), no Bazin histórico e no retorno. A análise de hoje mantém a regra de
   base e recebe as duas no bloco 2. A espécie analisada sem ISIN próprio abstém também quando a
   coleta foi válida para outra classe (BUG-4-38).
-- **C7 e a DD-90.** A evidência da DD-90 precisa de ao menos um par com data com antes do corte
-  (até T no retorno). Um par só com data com no corte ou depois não prova identidade: a coleta
-  cujo único par é futuro abstém (BUG-4-39).
+- **C7 e a DD-90 (F4-C24).** Vigora a opção (ii) do Marcos de 04/12/2026. Cada provento do
+  complemento com data com e aprovação antes do corte exige par na relação. Um anúncio no
+  corte ou depois fica fora dessa exigência. Sem provento conhecido até T, a DD-90 aceita
+  um par posterior para provar a identidade.
 - **C3 sem par genérico.** O provento `CDAM` do complemento só se prova pela linha UNT da mesma
   data com, natureza e valor, ou pela soma da D3; uma linha de componente isolada ou de outra
   natureza não serve de par (BUG-4-31). A soma usa o valor por ação, com lote
