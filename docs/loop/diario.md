@@ -2093,3 +2093,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Decisão do Marcos de 07/12/2026:** nível A da proposta `88b8103` ativo após parecer DOCUMENTO do Claude chat sem bloqueio. Nível B sem compromisso e com prioridade H09b → F4-12 → F4-13 caso haja folga. Nível C destinado à Fase 5.
 - **Gate e operação:** dez pregões seguidos sem falha silenciosa, dias sem pregão com log e estado. Backup local verificado em `/mnt/e/sentinela-backups/`, com retenção das três cópias mais recentes do fechamento. Nuvem na Fase 5. Digest em `outputs/`; incidentes registrados para o Marcos, sem correção automática.
 - **Aprovações:** DD-108/DD-109 ratificadas e predicado do F4-10 aprovado. A ficha de risco abre o bloco para auditoria FICHA. Cadências, janela e histerese serão propostas na ficha do F4-2, com paradas explícitas antes do código correspondente.
+
+### F4-7a — docs: propose the portfolio risk methodology
+- **Executor:** codex
+- **Status:** entregue para auditoria FICHA e decisão do Marcos.
+- **O que foi feito:** minuta em `docs/metodologia/risco.md` com escopo, concentração, identidade e grupos, benchmarks, retorno e métricas históricas, modelo de sensibilidade a juros, limites propostos e contraprovas sintéticas.
+- **Verificação:** conferência aritmética dos exemplos e das regras de abstenção. A ficha não autoriza código de risco. A fila para na decisão antes da implementação.
