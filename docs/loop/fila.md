@@ -176,6 +176,8 @@ Ordem do levantamento com as mudanças do Marcos (adendos 1 e 2): primeiro as qu
 
 - [x] **F4-C49** · fix · `fix: require annual trading coverage through the historical cut` — BUG-4-65 (Gemini, R2 do bloco 1). Arquivos: `sentinela/data/proventos_b3.py`, `tests/regressao/test_bug_4_65_fim_do_calendario_historico.py`, `tests/regressao/README.md`. **Aceite:** Verifica cobertura até o corte do calendário histórico, preservando a virada sem pregão. No fim de mês regular, a existência de um pregão mais cedo na carga não demonstra cobertura até o fechamento. D27, mutação ≥ 80%, golden igual e revisão.
 
+- [x] **F4-C50** · fix · `fix: abstain on non-finite implied FII net assets` — BUG-4-59 (Codex 12, R2 do bloco 1). Arquivos: `sentinela/data/fii_elegibilidade.py`, `tests/regressao/test_bug_4_59_pl_implicito_nao_finito.py`, `tests/regressao/README.md`. **Aceite:** Valida os dois PLs implícitos e a variação antes de aceitar o par. A lente histórica se abstém com motivo próprio. D27, mutação ≥ 80%, golden igual e revisão.
+
 - [ ] **[DECISÃO] Checkpoint do bloco 1.** R2: auditoria pela outra família dos commits do bloco 1, registrada num commit `docs:`; o executor escreve a proposta detalhada do bloco 2 (aceites, arquivos e pacote de decisões), que passa pela auditoria DOCUMENTO antes de o Marcos ativá-la.
 
 ## Bloco 2 — Assuntos (detalhados no checkpoint do bloco 1)

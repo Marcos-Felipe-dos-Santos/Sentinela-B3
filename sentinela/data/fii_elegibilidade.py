@@ -225,6 +225,7 @@ MOTIVO_REDUCAO = "redução de cotas ({mes}): continuidade não demonstrável"
 MOTIVO_EMISSAO = (
     "evento de cotas inexplicado ({mes}): aumento de cotas sem k_PL aprovado"
 )
+MOTIVO_PL_NAO_FINITO = "PL implícito não finito na continuidade de cotas ({mes})"
 MOTIVO_SUSPEITA = (
     "suspeita de desdobramento ou bonificação: PL sem aumento compatível ({mes})"
 )
@@ -254,7 +255,10 @@ def continuidade_de_cotas(
     pares = []
     for (_, q0, vp0), (mes, q1, vp1) in pairwise(serie):
         q, v = q1 / q0 - 1, vp1 / vp0 - 1
-        p = (q1 * vp1) / (q0 * vp0) - 1
+        pl0, pl1 = q0 * vp0, q1 * vp1
+        p = pl1 / pl0 - 1 if pl0 else math.nan
+        if not all(map(math.isfinite, (pl0, pl1, p))):
+            return Abstencao(MOTIVO_PL_NAO_FINITO.format(mes=mes))
         if not -BANDA_VP <= v <= BANDA_VP:
             return Abstencao(MOTIVO_SALTO_VP.format(mes=mes))
         if q <= -DE_MINIMIS_COTAS:
@@ -269,7 +273,7 @@ def continuidade_de_cotas(
                 "mes": mes,
                 "cotas": (q0, q1),
                 "vp": (vp0, vp1),
-                "pl": (q0 * vp0, q1 * vp1),
+                "pl": (pl0, pl1),
                 "q": q,
                 "v": v,
                 "p": p,
