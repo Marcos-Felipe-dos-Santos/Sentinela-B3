@@ -470,3 +470,5 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
 - **Bonificação.** Publicar a cobertura por fundo e mês ao cruzar os pares da sonda com as capturas e a data efetiva das novas cotas.
 - **P/VP histórico (F4-A07c).** Testar literalmente um fundo de papel com VP datado e base comprovada, com P/VP preservado mesmo quando a lente abstém. Pelo serviço, confirmar a abstenção com base indeterminada e levar o motivo à saída consumida e à rastreabilidade.
 - **Denominadores do FRE (F4-D12c/F4-D15).** Reconciliar por CNPJ os universos entre as sondas e explicar as diferenças entre 553/969, 525/967 no recorte sem Composição e 985 na população total.
+
+- 2026-12-06 · checkpoint do bloco 1 · **Para ratificar — DD-109** · codex · usar a lista de feriados recorrentes de `proventos_b3._FERIADOS_FIXOS_LISTADO` apenas para recuar o fim da cobertura do calendário histórico. Foram consultadas 144 datas de 2010 a 2025 no banco somente leitura, com mercado 010 e negócios positivos. Nenhuma apresentou conflito. A validação não se estende aos feriados móveis, à virada calculada ou à regra separada de 20/11.

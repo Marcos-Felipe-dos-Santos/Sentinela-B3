@@ -186,7 +186,7 @@ Ordem do levantamento com as mudanças do Marcos (adendos 1 e 2): primeiro as qu
 
 - [x] **F4-C54** · docs · `docs: reconcile block one audit notes and carry follow-ups` — R2 do bloco 1. Arquivos: `docs/metodologia/backtest.md`, `docs/decisoes/identidade-proventos-4.md`, `docs/loop/auditorias/bloco1-gemini.md`, `docs/loop/pendencias.md`, `tests/regressao/README.md`. **Aceite:** alinhar o §13, o F4-C24, o E2E do FII e a leitura da sonda aos dados e decisões registrados, recompor `outputs/f4-sonda/analise-combinada.txt` e registrar as ressalvas das duas auditorias para o bloco 2. Gate e revisão documental.
 
-- [ ] **[DECISÃO] Checkpoint do bloco 1.** R2: auditoria pela outra família dos commits do bloco 1, registrada num commit `docs:`; o executor escreve a proposta detalhada do bloco 2 (aceites, arquivos e pacote de decisões), que passa pela auditoria DOCUMENTO antes de o Marcos ativá-la.
+- [x] **[DECISÃO] Checkpoint do bloco 1.** Marcos, 06/12/2026. R2 encerrada sem bloqueador pendente. Correções Gemini e Codex 12 em `1402f30..3d41fa1` (extremos inclusivos), com [verificação do diff pelo Claude chat](auditorias/bloco1-claude-chat.md) e veredito «pode seguir». A DD-109 foi validada no banco e segue para ratificação. O bloco 2 depende de auditoria DOCUMENTO e ativação pelo Marcos.
 
 ## Bloco 2 — Assuntos (detalhados no checkpoint do bloco 1)
 
