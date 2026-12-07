@@ -20,6 +20,7 @@ import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
+from fractions import Fraction
 from itertools import pairwise
 
 TIJOLO = (
@@ -241,6 +242,18 @@ MOTIVO_SALTO_PRECO = "salto de preço fora da banda de ±25% de {antes} a {depoi
 MOTIVO_PRECO_FORA = "preço de análise fora da cobertura elegível do COTAHIST"
 
 
+def _aporte_abaixo_do_limiar(
+    q0: float, q1: float, vp0: float, vp1: float, k_pl: float
+) -> bool:
+    """Compara p/q pela forma algébrica exata dos números decimais do Informe."""
+    cotas0, cotas1, valor0, valor1 = (
+        Fraction(str(valor)) for valor in (q0, q1, vp0, vp1)
+    )
+    aporte = cotas1 * valor1 - cotas0 * valor0
+    base = (cotas1 - cotas0) * valor0
+    return aporte < Fraction(str(k_pl)) * base
+
+
 def continuidade_de_cotas(
     serie: list[tuple[str, float, float]], k_pl: float | None = K_PL_APROVADO
 ) -> list[dict] | Abstencao:
@@ -264,7 +277,9 @@ def continuidade_de_cotas(
         if q <= -DE_MINIMIS_COTAS:
             return Abstencao(MOTIVO_REDUCAO.format(mes=mes))
         if q >= DE_MINIMIS_COTAS:
-            if p <= TOLERANCIA_NUMERICA or (k_pl is not None and p / q < k_pl):
+            if p <= TOLERANCIA_NUMERICA or (
+                k_pl is not None and _aporte_abaixo_do_limiar(q0, q1, vp0, vp1, k_pl)
+            ):
                 return Abstencao(MOTIVO_SUSPEITA.format(mes=mes))
             if k_pl is None:
                 return Abstencao(MOTIVO_EMISSAO.format(mes=mes))

@@ -2056,3 +2056,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Status:** sucesso
 - **O que foi feito:** BUG-4-59. Valida os dois PLs implícitos e a variação antes de aceitar o par. A lente histórica se abstém com motivo próprio.
 - **Testes:** D27 em `tests/regressao/test_bug_4_59_pl_implicito_nao_finito.py`. Três vermelhos → PASS: PL infinito pelo produtor do Informe, razão indeterminada entre dois PLs infinitos pela D1 e variação infinita entre dois PLs finitos. A emissão com PL finito é o controle positivo. Evidências em `outputs/bug-4-59-vermelho.txt` e `outputs/bug-4-59-vermelho-variacao.txt`. Suíte do item registrada no gate final. Mutação continuidade_de_cotas 67/71 (medição conjunta com F4-C51). Golden igual (SHA256 6ad8308191a7c971…).
+
+### F4-C51 — fix: compare the FII issuance threshold exactly
+- **Executor:** codex (GPT-6)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-60. Compara em forma algébrica exata com Fraction sobre as representações decimais das cotas, do VP e do limiar. Mantém as demais guardas da D1.
+- **Testes:** D27 em `tests/regressao/test_bug_4_60_emissao_no_limiar_kpl.py`. A D1 recusava 300.000 → 500.000 cotas e VP de 10 → 8 no limiar. O caso passa, com abstenção no controle imediatamente abaixo. Evidência em `outputs/bug-4-60-vermelho.txt`. Suíte do item registrada no gate final. Mutação continuidade_de_cotas 67/71 e _aporte_abaixo_do_limiar 14/14. Golden igual (SHA256 6ad8308191a7c971…).

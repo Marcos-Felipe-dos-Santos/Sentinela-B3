@@ -451,6 +451,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-64 | O FRE libera ações e VPA mesmo com uma classe documentada no FCA sem LPA básico na DRE | `market_engine.py`, `sentinela/data/series_cvm.py`, `sentinela/data/acoes_fre.py` | Gemini, R2 do bloco 1 | `test_bug_4_64_fre_classe_sem_lpa.py` | F4-C48 | corrigido |
 | BUG-4-65 | O calendário histórico encurta o fim até o último dia observado e aceita carga anual parcial ou ano final ausente | `sentinela/data/proventos_b3.py` | Gemini, R2 do bloco 1 | `test_bug_4_65_fim_do_calendario_historico.py` | F4-C49 | corrigido |
 | BUG-4-59 | A continuidade histórica aceita PL implícito infinito ou indeterminado | `sentinela/data/fii_elegibilidade.py` | Codex 12, R2 do bloco 1 | `test_bug_4_59_pl_implicito_nao_finito.py` | F4-C50 | corrigido |
+| BUG-4-60 | Uma emissão exatamente no limiar k_PL = 0,5 pode abster após arredondamento binário | `sentinela/data/fii_elegibilidade.py` | Codex 12, R2 do bloco 1 | `test_bug_4_60_emissao_no_limiar_kpl.py` | F4-C51 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 
