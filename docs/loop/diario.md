@@ -2183,3 +2183,17 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - `_selic_contexto` deve usar `self.as_of` (o `as_of` de `_buscar_rendimento_fii` tem padrão `None`);
   - `selic_do_banco` sem o padrão de erro do módulo (`FALHAS_DA_FONTE`/`ERROS_DO_CODIGO`): instante sem fuso sobe `ValueError`.
 - **Decisões que ficaram para o Marcos:** exceção para `fii_engine.py` no F4-H09a (a "Fase atual" do `AGENTS.md` é dele), ou outro desenho do aceite.
+
+### F4-2a — docs: propose the daily close operating contract
+- **Executor:** claude-code (Opus 5.5). Independente do `[!]` do F4-H09a pela `fila.py independentes`.
+- **Status:** entregue para decisão do Marcos (os dois `[DECISÃO]` do F4-2).
+- **O que foi feito:** minuta em `docs/metodologia/fechamento.md`:
+  - etapas do job (coleta, análise pelo produtor histórico, gravação, saídas);
+  - cadência por fonte, com o atraso tolerado antes de incidente. As frequências de publicação estão marcadas «a conferir no F4-6»: são leitura do executor, não verificadas na fonte;
+  - corte pelo `as_of` capturado na borda, janela de 06h00 a 09h00, dias sem pregão, execução atrasada, dia perdido sem retroativo automático, trava e idempotência;
+  - estado do job, relatório de saúde, definição de falha silenciosa e incidentes em três níveis no digest local, sem correção automática;
+  - digest em `outputs/digest/`;
+  - histerese: como a banda por lente nunca foi calibrada (F3-8d), a minuta não cria sinal por distância ao preço. Propõe seis eventos (abstenção, volta, motivo, documento novo, critério do Bazin com 0,25 pp e concentração com 1 pp de saída), persistência de 2 fechamentos, seis exemplos e três alternativas.
+- **Revisão leve 1:** pode commitar. Os nomes das cargas foram conferidos no código e corrigidos na tabela; os eventos de cota de FII da B3 e o IF.data não têm carga no banco (só consulta corrente), e gravá-los fica como item próprio.
+- **Decisões que ficaram para o Marcos:** as três da seção 8 da ficha, mais a carga nova dos eventos de cota de FII e do IF.data.
+- **Para o Marcos revisar:** a janela de 06h00 a 09h00 supõe o COTAHIST, o Ibovespa e o Tesouro do dia anterior já publicados às 06h00 (a conferir no F4-6).

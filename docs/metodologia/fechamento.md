@@ -1,0 +1,153 @@
+# Fechamento diário · contrato operacional · ficha F4-2a
+
+**Estado** · Minuta para decisão do Marcos, em 07/12/2026. Ela abre os dois `[DECISÃO]` do F4-2: o primeiro sobre cadência e janela (seções 1 a 4), o segundo sobre a histerese por lente (seção 6). Nenhum parâmetro desta ficha está em produção. As frequências de publicação marcadas «a conferir» são leitura do executor e não foram verificadas na fonte. O F4-6 as confere com respostas públicas gravadas antes do código do F4-2.
+
+Referências: ADR-0002 D6 (um job por dia, sem daemon, agendado pelo Windows via `wsl.exe`), PLANO F4-2, contrato de histerese da apresentação 1.0 (`docs/metodologia/apresentacao.md`, §7), inventário de relógios do F4-H13 (`docs/decisoes/relogios-fechamento-f4.md`) e decisões do Marcos de 07/12/2026 (gate de dez pregões, backup em `/mnt/e/sentinela-backups/`, digest em `outputs/`, incidentes registrados sem correção automática).
+
+## 1. O que o fechamento faz
+
+Um fechamento por dia civil D, em quatro etapas, nesta ordem:
+
+1. **Coleta.** Atualiza cada fonte que vence em D (seção 2) no banco único, pelas cargas idempotentes que já existem (as do `scripts/backfill_fase3.py` e do `macro.gravar_series`). Cada carga grava o instante real da coleta (relógio de aquisição, F4-H13).
+2. **Análise.** Chama `AnalysisService.analisar(ticker, as_of)` para o universo do índice em D mais a watchlist, pelo produtor histórico (o mesmo caminho do `--offline` do F4-1), com o comparador de pares corrente desligado (F4-H13).
+3. **Gravação.** Grava em `resultados_analise` um resultado por (ticker, lente, versão, D), sem sobrescrever o resultado de outro D nem recalcular resultado antigo.
+4. **Saídas.** Monta o relatório de saúde (seção 4), o digest (seção 5) e o estado do job. O backup (F4-5) roda depois do estado `concluido`.
+
+A coleta e a análise são separadas de propósito: uma falha de coleta não impede a análise, que usa o que o banco tem publicado antes de D e mostra o motivo de cada insumo ausente.
+
+## 2. Cadência por fonte
+
+O corte da análise é sempre o da regra de publicação: só entra o que foi publicado antes do dia de D (decisão 40), com as exceções já aprovadas (linha do COTAHIST pela data do pregão, decisão de 05/12/2026). A cadência abaixo diz só **quando o job tenta buscar**; ela não muda o corte.
+
+| Fonte | Carga no banco | Publicação (a conferir no F4-6) | Cadência proposta | Atraso tolerado antes de incidente |
+|---|---|---|---|---|
+| COTAHIST (B3), arquivo mensal do mês corrente | `b3_cotahist.carregar` | arquivo do mês atualizado a cada pregão, à noite | diária, em dia seguinte a pregão | 1 pregão |
+| Ibovespa (B3) | `b3_indices.coletar` e `gravar_ibovespa` | diária | diária, em dia seguinte a pregão | 1 pregão |
+| Proventos e eventos em ações (B3, por companhia) | `b3_proventos.coletar`, `gravar_eventos` e `gravar_proventos` | por anúncio | diária para a watchlist; semanal (segunda) para o universo | 7 dias no universo, 1 dia na watchlist |
+| Eventos de cota de FII (B3, complemento do fundo) | nenhuma hoje: `b3_fundos.coletar` só consulta a fonte corrente | por anúncio | diária para os FIIs do universo | 1 dia |
+| DFP, ITR, FCA e FRE (CVM, arquivos do ano corrente) | `carga_cvm` | arquivos do ano reescritos com frequência que o portal declara (a conferir) | diária, com reaproveitamento pelo hash | 3 dias |
+| Informe Mensal de FII (CVM) | `carga_cvm` (`FII_INFORME`) | idem | diária, com reaproveitamento pelo hash | 3 dias |
+| Cadastro de companhias (CVM) | `sentinela/data/referencia` (índice oficial) | diária (a conferir) | diária | 3 dias |
+| Taxas do Tesouro Direto (CSV histórico) | `macro.gravar_series` (`tesouro`) | diária, com data-base do pregão anterior | diária, em dia útil | 1 dia útil |
+| Feriados ANBIMA | `macro.gravar_series` (`anbima`) | anual | mensal, e no primeiro fechamento de cada ano | 1 mês |
+| Focus (BCB) | `macro.gravar_series` (`focus`) | semanal, às segundas | diária, com reaproveitamento pelo hash | 1 semana |
+| IPCA e agenda do IBGE | `macro.gravar_series` (`ipca`) | mensal, na data da agenda | diária na semana da divulgação; semanal no resto do mês | 1 dia depois da data da agenda |
+| Meta Selic (SGS 432) e CDI (SGS 12) | `macro.gravar_series` (`selic`), `macro.gravar_cdi` | diária | diária, em dia útil | 1 dia útil |
+| IF.data (BCB) | nenhuma hoje: `ifdata` só consulta a fonte corrente | trimestral | semanal | 1 trimestre depois da data-base esperada |
+| Universo | `universo.gerar` | derivado das cargas acima | diária, depois das cargas | — |
+
+Regras gerais:
+
+- **Fontes sem carga no banco.** Os eventos de cota de FII da B3 e o IF.data são hoje só consultas correntes, e o motor histórico os abstém (`MOTIVO_FONTE_CORRENTE`). Gravá-los a cada fechamento criaria o histórico que hoje falta, mas exige carga nova, com tabela e migração: fica fora do F4-2, como item próprio, se o Marcos aprovar a cadência.
+- Downloads um de cada vez, com a pausa da decisão 38. O limite de 100 GB de brutos da decisão 39 continua valendo.
+- Uma fonte que falha não bloqueia as outras. A falha vai ao relatório de saúde e ao estado do job, com o motivo.
+- Nenhuma fonte usa contingência numérica. Ausência continua ausência, com motivo na lente.
+- O atraso tolerado conta a partir da última publicação esperada. Dentro dele, a fonte aparece como «atrasada» no relatório de saúde, sem incidente. Passado o limite, abre incidente (seção 4).
+
+## 3. Corte e janela de execução
+
+- **Instante de referência.** O `as_of` do fechamento é o instante de início do job, com fuso de São Paulo, capturado uma vez na borda e repassado a todas as etapas (F4-H13). O dia D é o dia local desse instante. Nenhuma etapa lê o relógio para decidir o corte.
+- **Janela.** De 06h00 a 09h00 em São Paulo, todos os dias civis. Às 06h00, o COTAHIST e o Ibovespa do pregão anterior e o CSV do Tesouro com data-base do dia útil anterior já devem estar publicados (a conferir no F4-6). A janela termina antes da abertura do pregão, para que nenhum dado do próprio dia entre por engano.
+- **Dias sem pregão.** O job roda igual: coleta o que vence, registra log e estado e analisa com os dados publicados antes de D. O digest diz «sem pregão desde o último fechamento». Esses dias não contam nem interrompem a sequência de dez pregões do gate (decisão de 07/12/2026).
+- **Execução atrasada.** Se o computador estava desligado às 06h00, o agendador (F4-3) roda o job assim que possível no mesmo dia. O `as_of` é o instante real do início, e o estado registra «fora da janela».
+- **Dia perdido inteiro.** Proposta: não há fechamento retroativo automático. O dia fica no estado como `nao_executado`, e o próximo fechamento abre incidente. Um fechamento retroativo pode ser pedido pelo Marcos pela CLI (`fechamento --as-of`), com o rótulo «retroativo» no resultado e no digest. A análise é ponto-no-tempo, então o resultado retroativo é o mesmo que o da janela, salvo coletas que só existem depois (por exemplo, os eventos de cota da B3, que não têm histórico).
+- **Sem sobreposição.** Uma trava no banco impede dois fechamentos simultâneos. O segundo sai com código próprio e registra a tentativa.
+- **Idempotência.** A chave do resultado é (ticker, lente, versão do método, D). Reexecutar o mesmo D não duplica linha nem muda o resultado já gravado. Se o resultado novo diverge do gravado para a mesma chave, o job registra incidente de divergência e mantém os dois, sem sobrescrever.
+
+## 4. Saúde, estado e incidentes
+
+**Estado do job** (uma linha por D, no banco): `iniciado`, `concluido`, `concluido_com_falhas` ou `falhou`, com o instante de início e de fim, o `as_of`, a janela (dentro ou fora), a versão do código (hash do commit) e as contagens:
+
+- ativos analisados, com pelo menos uma lente calculada, só com abstenções e com falha de execução;
+- por lente: calculadas, abstidas (por motivo) e falhas;
+- por fonte: carregada, reaproveitada pelo hash, atrasada ou falha.
+
+**Relatório de saúde** (arquivo em `outputs/fechamento/<D>/saude.json` e seção no topo do digest): para cada fonte, a última coleta bem-sucedida, a última data coberta, o atraso contra a publicação esperada e o estado (`ok`, `atrasada`, `falha`).
+
+**Falha silenciosa** é qualquer uma destas situações sem incidente aberto:
+
+- o job não rodou em D, ou terminou sem estado final;
+- uma fonte passou do atraso tolerado;
+- a contagem de analisados ficou abaixo do universo em D sem o motivo de cada diferença;
+- uma lente que calculava em D−1 abstém em D por erro de execução (exceção), e não por motivo de dado.
+
+O gate do F4-9 conta pregões consecutivos sem falha silenciosa.
+
+**Incidentes** (arquivo `outputs/fechamento/incidentes.jsonl`, uma linha por evento, e seção no digest): tipo, fonte ou etapa, primeiro e último D em que ocorreu, contagem, motivo e estado (`aberto` ou `resolvido`). Um incidente aberto reaparece no topo de cada digest até ser resolvido, com a idade em dias. O job **não corrige nada sozinho**: não refaz carga com outro parâmetro, não troca de fonte e não apaga linha. A correção é do Marcos, que marca o incidente como resolvido.
+
+**Escalonamento ao Marcos.** Sem canal externo nesta fase (PLANO: e-mail e Telegram ficam fora). Proposta em três níveis, todos no digest local:
+
+| Nível | Quando | Como aparece |
+|---|---|---|
+| Aviso | fonte atrasada dentro do tolerado; execução fora da janela | linha na seção de saúde |
+| Incidente | fonte além do tolerado; falha de carga; divergência de reexecução; contagem sem motivo | seção «Incidentes» no topo do digest |
+| Bloqueio | job sem estado final; banco ilegível; dois dias seguidos sem fechamento; backup do F4-5 falhou | primeira linha do digest e código de saída diferente de zero, visível no log do agendador (F4-3) |
+
+## 5. Digest local
+
+- Arquivo por D em `outputs/digest/<D>.md` (e `.json` com o mesmo conteúdo), fora do git. Contém dado da carteira só pela integração do F4-7, que fica local.
+- Seções, nesta ordem: bloqueios e incidentes; saúde das fontes; transições de lente da seção 6 (universo e watchlist separados); alertas de risco da carteira (F4-7, concentração acima do limite aprovado e motivos de indisponibilidade); contagens do estado.
+- Vocabulário da apresentação 1.0: valor ou motivo, distância ao preço e critério do Bazin. Sem rótulo agregado, sem score e sem as palavras proibidas do `CLAUDE.md`.
+- O digest é derivado dos resultados gravados e do estado de alerta. Gerar o digest de novo para o mesmo D produz o mesmo arquivo.
+
+## 6. Histerese por lente
+
+### 6.1 Ponto de partida
+
+O §7 da apresentação 1.0 separa `resultado_calculado` de `estado_alerta` e define a histerese com `b_entrada ≥ b_saida ≥ 0` sobre a distância ao preço. Só que a banda e os sinais por lente nunca foram aprovados: a 2C os adiou para a Fase 3, e a proposta F3-8d terminou «não calibrada, dados insuficientes» em todas as lentes (`docs/decisoes/banda-neutra-proposta-3.md`). Sem banda, não há sinal positivo nem negativo por distância. Esta ficha **não** inventa uma banda.
+
+A proposta usa o mesmo contrato (estado separado do resultado, o método não lê o estado anterior, evento com identificador idempotente), mas aplica a histerese a eventos que não dependem de banda de preço.
+
+### 6.2 Eventos propostos
+
+| Evento | Lentes | Regra de entrada | Regra de saída ou repetição |
+|---|---|---|---|
+| E1 · Lente passou a abster | todas | abstém por motivo de dado em **2 fechamentos seguidos**, depois de calcular | volta a calcular em 2 fechamentos seguidos (evento E2) |
+| E2 · Lente voltou a calcular | todas | calcula em 2 fechamentos seguidos, depois de abster | — |
+| E3 · Motivo de abstenção mudou | todas | motivo novo em 2 fechamentos seguidos | — |
+| E4 · Valor recalculado por documento novo | Graham, Lynch, Gordon, Bancos, FII yield | o valor mudou porque um insumo documental mudou (DFP, ITR, Informe, provento), conferido pela proveniência | um evento por documento novo; a variação só de preço não gera evento |
+| E5 · Critério do Bazin | Bazin | passa a atingir 6% com DY bruto ≥ 6,25%, ou deixa de atingir com DY < 5,75% (`b_entrada = b_saida = 0,25 pp`) | dentro de 5,75% a 6,25%, mantém o último estado do alerta |
+| E6 · Concentração da carteira | risco (F4-7) | peso acima do limite aprovado (estritamente maior, ficha F4-7a) | sai quando o peso fica ≤ limite − 1 pp |
+
+Regras comuns:
+
+- **Persistência de 2 fechamentos** (E1 a E3): uma falha de fonte de um dia vira incidente de saúde, não transição de lente. Uma abstenção por erro de execução nunca é transição; é falha (seção 4).
+- **Lente abstida suspende o alerta** do E5 e do E6, preservando o motivo, como no §7: não emite o estado oposto.
+- **Recuperação de fonte** reavalia a entrada pela regra, e não retoma o rótulo antigo (§7).
+- **Sem repetição diária.** Dentro do mesmo estado, o digest não repete o evento. A lista de estados atuais fica numa seção de consulta, separada dos eventos.
+- **Idempotência.** O identificador do evento é (ticker, lente, versão, tipo, D da transição). Reexecutar D não emite evento duplicado.
+- **Versão de método nova** (por exemplo, Graham 2.1.0 para 2.2.0) reinicia o estado de alerta daquela lente, com um evento único «versão nova», sem transições derivadas da troca.
+- O resultado gravado da lente nunca muda por causa do estado de alerta. O E5 não altera o «atinge / não atinge 6%» da lente, que segue exato; muda só quando o digest anuncia.
+
+### 6.3 Exemplos
+
+1. **E1 com falha de um dia.** O Graham de um ativo calcula em D1, abstém em D2 por «série CVM indisponível» (fonte CVM em falha) e calcula em D3. Não há evento de lente. D2 aparece como incidente de fonte se o atraso passou do tolerado, ou como aviso se não passou.
+2. **E1 confirmado.** O Gordon calcula em D1 e abstém em D2 e D3 com «base acionária incompatível». O evento E1 sai em D3, com o motivo e a data do primeiro dia abstido (D2).
+3. **E4.** Uma DFP nova entra no banco em D5 e muda o LPA médio do Graham de 2,10 para 2,30. Sai um evento E4 com o documento, o valor anterior e o novo. Em D6, só o preço muda, e não sai evento.
+4. **E5.** O DY bruto de 12 meses vai de 5,9% para 6,1% e depois para 6,3%. A lente mostra «não atinge», «atinge» e «atinge». O alerta só entra em 6,3%. Se o DY cair a 5,8%, o alerta se mantém; a 5,7%, sai.
+5. **E6.** O limite por ativo é 15%. Com peso de 15,0%, não há alerta (igualdade, ficha F4-7a). Com 15,4%, entra. Com 14,5%, o alerta continua. Com 13,9%, sai.
+6. **Versão nova.** O Lynch passa de 2.1.0 para 2.2.0 entre D7 e D8. Em D8 sai um evento «versão nova» por ativo com a lente calculada, e nenhum E1, E2 ou E4 derivado da troca.
+
+### 6.4 Alternativas para o Marcos
+
+- **(a) Proposta desta ficha:** E1 a E6, sem sinal por distância ao preço.
+- **(b) Mínima:** só E1 a E3 e E6 no digest da Fase 4. O E4 e o E5 ficam para quando o F4-4 tiver o histórico imutável por lente.
+- **(c) Com banda:** aplicar o §7 com uma banda por lente. Exige calibrar a banda antes, e a F3-8d mostrou que a amostra atual não forma quintis. Fica fora desta proposta.
+
+## 7. Aceite do F4-2 derivado desta ficha
+
+Pelo serviço, com dados sintéticos ou públicos gravados:
+
+- reexecução do mesmo D sem linha nova nem evento duplicado;
+- fonte em falha: a análise roda, o relatório de saúde e o estado mostram a falha e o incidente abre só depois do atraso tolerado;
+- dia sem pregão com log e estado, fora da contagem do gate;
+- execução fora da janela registrada, com o `as_of` do início real;
+- trava de sobreposição;
+- os seis exemplos da seção 6.3 como testes do estado de alerta;
+- a auditoria de relógios do F4-H13 sobre a construção real do serviço e sobre uma reexecução do mesmo D.
+
+## 8. Decisões pedidas
+
+1. **Cadência e janela** (`[DECISÃO]` 1 do F4-2): a tabela da seção 2, a janela de 06h00 a 09h00, o tratamento do dia perdido (sem retroativo automático) e os atrasos tolerados.
+2. **Saúde e incidentes:** a definição de falha silenciosa e os três níveis de escalonamento da seção 4.
+3. **Histerese** (`[DECISÃO]` 2 do F4-2): opção (a), (b) ou (c) da seção 6.4; a persistência de 2 fechamentos; os 0,25 pp do Bazin; o 1 pp de saída da concentração.
