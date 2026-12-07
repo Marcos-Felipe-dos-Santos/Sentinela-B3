@@ -6,6 +6,7 @@ import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -64,6 +65,7 @@ def contexto_classe_ia(dados: dict[str, Any]) -> str:
 
 # F3-3d, decisão 15: com as_of passado, o serviço não chama `peers_engine`.
 MOTIVO_PARES = "comparação de pares indisponível para data passada"
+MOTIVO_TICKER_INVALIDO = "ticker fora do formato da B3"
 MOTIVO_SEM_BANCO = "análise para data passada indisponível: banco único histórico não abriu"
 
 
@@ -101,14 +103,21 @@ class AnalysisService:
         )
 
     def analisar(
-        self, ticker: str, as_of: datetime, *, use_ai: bool = True
+        self,
+        ticker: str,
+        as_of: datetime,
+        *,
+        use_ai: bool = True,
+        offline: bool = False,
+        banco_offline: Path | None = None,
     ) -> AnalysisResult:
         """Orquestra a análise atual; a borda fornece o instante e a referência de hoje.
 
         Com `as_of` de um dia anterior a hoje (São Paulo), a cascata é a do banco único em D
         (`motor_historico`, F3-3d): nenhuma fonte corrente e nenhum par (decisão 15). A
         compatibilidade `analyze` mantém seus chamadores antigos; esta entrada usa o mesmo
-        fluxo sem a persistência legada.
+        fluxo sem a persistência legada. Offline também usa o banco em D quando D é hoje,
+        sem persistir a execução e sem abrir fontes correntes.
         """
         if self.hoje is None:
             raise ValueError("referência de hoje deve ser fornecida pela borda")
@@ -116,7 +125,9 @@ class AnalysisService:
             raise ValueError("as_of exige datetime com fuso horário")
         dia = as_of.astimezone(ZoneInfo("America/Sao_Paulo")).date()
         ticker = str(ticker or "").upper().strip()
-        if dia < self.hoje:
+        if offline and dia <= self.hoje:
+            result = self._analisar_offline(ticker, as_of, banco_offline)
+        elif dia < self.hoje:
             from sentinela.services import historico
 
             # DD-63: a IA conhece fatos posteriores a D; na análise retroativa ela fica de fora
@@ -157,12 +168,46 @@ class AnalysisService:
             result = self._executar(ticker, use_ai=use_ai, persist=False, as_of=as_of)
         result.as_of = as_of.isoformat()
         result.execucao_id = str(uuid4())
+        if offline:
+            return result
         if self.conexao_resultados is not None:
             self._gravar_resultados(self.conexao_resultados, result, as_of)
         else:
             with closing(sqlite3.connect(unico.caminho_padrao())) as conn:
                 self._gravar_resultados(conn, result, as_of)
         return result
+
+    def _analisar_offline(
+        self, ticker: str, as_of: datetime, banco: Path | None
+    ) -> AnalysisResult:
+        from sentinela.domain import ticker as ticker_b3
+        from sentinela.services import historico
+
+        if ticker_b3.normalizar(ticker) is None:
+            # F2A-12: o motor recusaria sem motivo; a falta de pregão seria o motivo errado
+            return AnalysisResult(
+                ticker=ticker, success=False, error=MOTIVO_TICKER_INVALIDO,
+                raw={"abstencao": MOTIVO_TICKER_INVALIDO, "lentes": {}},
+            )  # fmt: skip
+        caminho = (banco if banco is not None else Path(unico.BANCO_UNICO)).resolve()
+        try:
+            with closing(sqlite3.connect(caminho.as_uri() + "?mode=ro", uri=True)) as conn:
+                motor = historico.motor_do_banco(conn, as_of)
+                resultado = self._executar(
+                    ticker, use_ai=False, persist=False, as_of=as_of,
+                    market_engine=motor, pares=False,
+                )  # fmt: skip
+        except (OSError, sqlite3.Error) as erro:
+            motivo = f"banco offline indisponível ou incompleto: {erro}"
+            return AnalysisResult(
+                ticker=ticker, success=False, error=motivo,
+                raw={"abstencao": motivo, "lentes": {}},
+            )  # fmt: skip
+        if not resultado.success and not resultado.raw:
+            motivo = historico.MOTIVO_SEM_PRECO
+            resultado.error = motivo
+            resultado.raw = {"abstencao": motivo, "lentes": {}}
+        return resultado
 
     @staticmethod
     def _gravar_resultados(

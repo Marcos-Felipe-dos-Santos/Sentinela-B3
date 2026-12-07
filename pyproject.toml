@@ -1,3 +1,42 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sentinela-b3"
+version = "0.4.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "streamlit>=1.32.0,<2.0.0",
+    "pandas>=2.2.0,<3.0.0",
+    "numpy>=1.26.4,<2.0.0",
+    "pyarrow==25.0.1",
+    "yfinance>=0.2.50,<0.3.0",
+    "requests>=2.31.0,<3.0.0",
+    "jinja2>=3.1.0,<4.0.0",
+    "python-dotenv>=1.0.1,<2.0.0",
+    "groq>=0.7.0,<1.0.0",
+    "google-genai>=0.5.0,<1.0.0",
+    "plotly>=5.19.0,<6.0.0",
+]
+
+[project.scripts]
+sentinela = "sentinela.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0.0,<9.0.0"]
+
+[tool.setuptools]
+py-modules = ["ai_core", "app", "auditoria", "brapi_provider", "config", "cvm_download", "cvm_fii_map", "cvm_fii_provider", "cvm_provider", "cvm_ticker_map", "data_quality", "database", "fii_engine", "logging_config", "market_engine", "peers_engine", "technical_engine", "valuation_engine"]
+
+[tool.setuptools.packages.find]
+include = ["sentinela*", "backtesting*", "scripts*"]
+
+[tool.setuptools.package-data]
+"sentinela.data.referencia" = ["*.csv"]
+"sentinela.data.store" = ["migrations/*.sql"]
+
+
 [tool.mutmut]
 # Layout plano: o backtest PIT é o único módulo mutado em backtesting/.
 source_paths = [
