@@ -945,7 +945,7 @@ def calendario_do_banco(
             date.fromisoformat(d)
             for (d,) in conn.execute(
                 "SELECT DISTINCT data FROM precos "
-                "WHERE tipo_mercado = ? AND data BETWEEN ? AND ?",
+                "WHERE tipo_mercado = ? AND negocios > 0 AND data BETWEEN ? AND ?",
                 (MERCADO_A_VISTA, inicio.isoformat(), fim.isoformat()),
             )
         ]
@@ -955,7 +955,7 @@ def calendario_do_banco(
     vistas, provadas, usadas = set(), set(), set()
     for data, hash_carga in conn.execute(
         "SELECT DISTINCT data, hash_sha256 FROM precos "
-        "WHERE tipo_mercado = ? AND data BETWEEN ? AND ?",
+        "WHERE tipo_mercado = ? AND negocios > 0 AND data BETWEEN ? AND ?",
         (MERCADO_A_VISTA, inicio.isoformat(), fim.isoformat()),
     ):
         vistas.add(data)
