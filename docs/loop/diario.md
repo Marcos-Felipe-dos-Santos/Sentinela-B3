@@ -2099,3 +2099,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Status:** entregue para auditoria FICHA e decisão do Marcos.
 - **O que foi feito:** minuta em `docs/metodologia/risco.md` com escopo, concentração, identidade e grupos, benchmarks, retorno e métricas históricas, modelo de sensibilidade a juros, limites propostos e contraprovas sintéticas.
 - **Verificação:** conferência aritmética dos exemplos e das regras de abstenção. A ficha não autoriza código de risco. A fila para na decisão antes da implementação.
+
+### F4-H13 — docs: classify clocks used by the close job
+- **Executor:** codex
+- **Status:** levantamento concluído.
+- **O que foi feito:** inventário das sete superfícies em `docs/decisoes/relogios-fechamento-f4.md`. Classificados relógios de referência, coleta, TTL e metadados.
+- **Encaminhamento:** pares correntes e CLI legada de rastreabilidade ficam fora do job datado. Um fix com D27 precede qualquer ligação desses consumidores ao fechamento. A integração exige corte único no F4-2/F4-4.
