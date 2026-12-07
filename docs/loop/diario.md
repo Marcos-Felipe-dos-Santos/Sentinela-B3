@@ -2105,3 +2105,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Status:** levantamento concluído.
 - **O que foi feito:** inventário das sete superfícies em `docs/decisoes/relogios-fechamento-f4.md`. Classificados relógios de referência, coleta, TTL e metadados.
 - **Encaminhamento:** pares correntes e CLI legada de rastreabilidade ficam fora do job datado. Um fix com D27 precede qualquer ligação desses consumidores ao fechamento. A integração exige corte único no F4-2/F4-4.
+
+### Aprovação F4-7a — docs: approve the phase four portfolio risk methodology
+- **Executor:** codex
+- **Decisão de 07/12/2026:** Marcos aprovou a ficha após conferência matemática do Claude chat e incorporação dos ajustes. Limites de 15%, 70%, 35% e 25%, com alerta estritamente acima. Janelas, mínimos, modelo de juros e abstenção aprovados.
+- **Escopo:** FII usa retorno de preço sem proventos, com rótulo também na carteira hipotética quando aplicável. Grupo comprovado por emissor, por CNPJ. Controlador comum fica para a Fase 5. Ibovespa pela fonte existente e IFIX apenas se integrado, com abstenção da comparação quando faltar a série.
+- **Fila:** decisão marcada como aprovada. O F4-7 continua na ordem de dependência do bloco 2.
