@@ -364,6 +364,54 @@ def composicao_do_documento(
     )
 
 
+class VigenteSemNumeros(OSError):
+    """Período cuja entrega vigente em D não tem números legíveis (F4-H01, BUG-3-50).
+
+    O bloqueio pertence ao período (decisão 47): o consumidor se abstém dele em vez de
+    recuar a uma referência ou versão anterior.
+    """
+
+
+def _menos_um_ano(dia: date) -> date:
+    try:
+        return dia.replace(year=dia.year - 1)
+    except ValueError:  # 29 de fevereiro
+        return dia.replace(year=dia.year - 1, day=28)
+
+
+def versoes_vigentes(
+    entregas: list[dict], cd_cvm: int, referencia: date, cnpjs: frozenset[str] = frozenset()
+) -> dict[str, tuple[str, str]]:
+    """Por período (`DT_REFER`) da companhia, `(CNPJ_CIA, VERSAO)` da última entrega antes do corte.
+
+    F4-H01: prevalece a última `DT_RECEB` anterior à referência, mesmo com versão numérica
+    menor; no mesmo dia, a maior versão. Cada linha do índice é lida sozinha: a ilegível
+    (código, período, versão ou entrega) fica de fora sem anular as da companhia. Linha sem
+    `CD_CVM` vale pelo CNPJ, se ele está em `cnpjs` (os da companhia nas demonstrações).
+    """
+    melhores: dict[str, tuple[tuple[date, int], str, str]] = {}
+    for linha in entregas:
+        cnpj = str(linha.get("CNPJ_CIA") or "").strip()
+        try:
+            codigo_bruto = str(linha.get("CD_CVM") or "").strip()
+            if codigo_bruto.lower() in ("", "nan"):
+                codigo = cd_cvm if cnpj in cnpjs else None
+            else:
+                codigo = int(float(codigo_bruto))
+            dt_refer = str(linha["DT_REFER"]).strip()
+            date.fromisoformat(dt_refer)
+            recebida = date.fromisoformat(str(linha["DT_RECEB"]).strip()[:10])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        versao = _inteiro(linha.get("VERSAO"))
+        if codigo != cd_cvm or versao < 0 or recebida >= referencia:
+            continue
+        ordem = (recebida, versao)
+        if dt_refer not in melhores or ordem > melhores[dt_refer][0]:
+            melhores[dt_refer] = (ordem, cnpj, str(versao))
+    return {dt_refer: (cnpj, versao) for dt_refer, (_, cnpj, versao) in melhores.items()}
+
+
 class CVMProvider:
     def __init__(self, cache_dir: str = "data/cvm"):
         self.cache_dir = Path(cache_dir)
@@ -397,7 +445,8 @@ class CVMProvider:
         """O mesmo provedor vendo só o que a CVM recebeu antes do dia de D (F3-3d, DD-61).
 
         Corte estrito (decisão 3 de 09/11, D17): do índice de entregas, só as versões com
-        `DT_RECEB` anterior ao dia local de D; de cada documento, só os números da maior delas.
+        `DT_RECEB` anterior ao dia local de D; de cada documento, só os números da entregue por
+        último (no mesmo dia, a maior versão; F4-H01).
         Se o arquivo traz só uma versão entregue depois (a fonte aberta guarda a última, DD-34),
         o documento fica no índice sem números; sem o índice, sem números.
         """
@@ -759,6 +808,19 @@ class CVMProvider:
                     bpp_emp = _filtrar_versao(bpp_emp)
                     dre_emp = _filtrar_versao(dre_emp)
 
+                if (
+                    ano == ano_final
+                    and dt_refer_final is None
+                    and getattr(self, "por_publicacao", False)
+                ):
+                    # F4-H01: no recorte, o último período entregue no ano decide; sem os
+                    # números da versão vigente, o exercício se abstém em vez de recuar.
+                    bloqueio = self._bloqueio_do_periodo(
+                        zip_path, cd_cvm, getattr(self, "dia", date.max), "DFP", ano
+                    )
+                    if bloqueio is not None:
+                        raise bloqueio
+
                 prova_individual, motivo_individual = None, None
                 if individual and not (bpa_emp.empty and bpp_emp.empty and dre_emp.empty):
                     prova_individual, motivo_individual = _prova_individual(
@@ -924,11 +986,12 @@ class CVMProvider:
                 resultado[ano] = ind
 
             except (OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
+                if isinstance(exc, VigenteSemNumeros):
+                    raise
                 if dt_refer_final is not None and ano == ano_final:
                     raise OSError(
                         f"DFP comprovada ({dt_refer_final}, versão {versao_final}) indisponível"
                     ) from exc
-                # A vigência entre versões permanece para o item GA2b.
                 # O índice só decide a abstenção do exercício final no recorte PIT; a API
                 # legada não o lê e conserva o aviso.
                 entregue = False
@@ -939,10 +1002,12 @@ class CVMProvider:
                     and zip_path is not None
                 ):
                     try:
+                        # cada linha do índice é lida sozinha (F4-H01)
                         entregue = any(
-                            int(linha["CD_CVM"]) == cd_cvm
-                            and date.fromisoformat(str(linha["DT_REFER"])).year == ano
-                            for linha in self._entregas(zip_path)
+                            dt_refer[:4] == str(ano)
+                            for dt_refer in self._vigentes_do_arquivo(
+                                zip_path, cd_cvm, date.max
+                            )
                         )
                     except (
                         OSError, RuntimeError, NotImplementedError, StopIteration,
@@ -950,7 +1015,7 @@ class CVMProvider:
                     ):
                         pass
                 if entregue:
-                    raise OSError(
+                    raise VigenteSemNumeros(
                         f"documento vigente em D sem números legíveis para indicadores do ano {ano}"
                     ) from exc
                 logger.warning("Erro ao calcular indicadores cd_cvm=%d ano=%d: %s", cd_cvm, ano, exc)
@@ -1345,11 +1410,25 @@ class CVMProvider:
         exercício do ano comprovado, o anterior (as datas passadas leem pelo recorte, F3-3d).
         """
         arquivo = self._dfp_do_ano(referencia.year)
-        achado = (
-            None
-            if arquivo is None
-            else self._versao_comprovada(arquivo, cd_cvm, referencia, referencia.year)
+        if arquivo is None:
+            return referencia.year - 1
+        try:
+            self._entregas(arquivo)
+        except StopIteration as exc:
+            raise OSError("DFP sem índice de entregas") from exc
+        if not any(
+            dt_refer[:4] == str(referencia.year)
+            for dt_refer in self._vigentes_do_arquivo(arquivo, cd_cvm, referencia)
+        ):
+            # sem entrega da companhia no ano: o arquivo de outras não decide o exercício
+            return referencia.year - 1
+        # F4-H01: o último período entregue sem números bloqueia; não recua ao anterior
+        bloqueio = self._bloqueio_do_periodo(
+            arquivo, cd_cvm, referencia, "DFP", referencia.year
         )
+        if bloqueio is not None:
+            raise bloqueio
+        achado = self._versao_comprovada(arquivo, cd_cvm, referencia, referencia.year)
         return achado[0] if achado else referencia.year - 1
 
     def exercicio_e_versao_mais_recente(
@@ -1435,6 +1514,81 @@ class CVMProvider:
             dt_refer, _, versao = max(comprovadas)
             return date.fromisoformat(dt_refer).year, versao, dt_refer
         return None
+
+    def _vigentes_do_arquivo(
+        self, arquivo: Path, cd_cvm: int, referencia: date
+    ) -> dict[str, tuple[str, str]]:
+        """`versoes_vigentes` do índice do arquivo, só de períodos encerrados até a referência."""
+        try:
+            entregas = self._entregas(arquivo)
+        except StopIteration:
+            return {}
+        cnpjs: frozenset[str] = frozenset()
+        if any(
+            str(linha.get("CD_CVM") or "").strip().lower() in ("", "nan") for linha in entregas
+        ):
+            cnpjs = self._cnpjs_da_companhia(arquivo, cd_cvm)
+        return {
+            dt_refer: identidade
+            for dt_refer, identidade in versoes_vigentes(
+                entregas, cd_cvm, referencia, cnpjs
+            ).items()
+            if date.fromisoformat(dt_refer) <= referencia
+        }
+
+    def _cnpjs_da_companhia(self, arquivo: Path, cd_cvm: int) -> frozenset[str]:
+        """CNPJs da companhia nas DREs do arquivo, para o índice sem `CD_CVM`."""
+        cnpjs: set[str] = set()
+        for tipo in ("DRE_con", "DRE_ind"):
+            try:
+                dre = self._dre_da_companhia(arquivo, cd_cvm, tipo)
+            except (OSError, KeyError, ValueError, StopIteration, zipfile.BadZipFile):
+                continue
+            if "CNPJ_CIA" in dre.columns:
+                cnpjs.update(str(c).strip() for c in dre["CNPJ_CIA"])
+        return frozenset(cnpjs)
+
+    def _periodos_com_numeros(self, arquivo: Path, cd_cvm: int) -> set[tuple[str, str]]:
+        """`(DT_REFER, VERSAO)` com linhas na DRE consolidada ou na individual da companhia.
+
+        As duas DREs somam: um período só com a individual tem números. DRE ilegível não prova
+        nenhum período.
+        """
+        periodos = set()
+        for tipo in ("DRE_con", "DRE_ind"):
+            try:
+                dre = self._dre_da_companhia(arquivo, cd_cvm, tipo)
+            except (OSError, KeyError, ValueError, StopIteration, zipfile.BadZipFile):
+                continue
+            for dt_refer, versao in zip(
+                dre.get("DT_REFER", []), dre.get("VERSAO", []), strict=False
+            ):
+                try:
+                    periodos.add((str(dt_refer)[:10], str(int(float(versao)))))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+        return periodos
+
+    def _bloqueio_do_periodo(
+        self, arquivo: Path, cd_cvm: int, referencia: date, documento: str, ano: int
+    ) -> VigenteSemNumeros | None:
+        """O último período do ano entregue antes do corte, se a versão vigente não tem números."""
+        vigentes = {
+            dt_refer: identidade
+            for dt_refer, identidade in self._vigentes_do_arquivo(
+                arquivo, cd_cvm, referencia
+            ).items()
+            if dt_refer[:4] == str(ano)
+        }
+        if not vigentes:
+            return None
+        ultimo = max(vigentes)
+        versao = vigentes[ultimo][1]
+        if (ultimo, versao) in self._periodos_com_numeros(arquivo, cd_cvm):
+            return None
+        return VigenteSemNumeros(
+            f"{documento} vigente em D sem números legíveis ({ultimo}, versão {versao})"
+        )
 
     def _dre_da_companhia(self, arquivo: Path, cd_cvm: int, tipo: str) -> pd.DataFrame:
         """Linhas da DRE do tipo para a companhia; o arquivo sem a DRE individual não tem nenhuma."""
@@ -1810,12 +1964,31 @@ class CVMProvider:
             ("DFP", self.baixar_dfp, data_referencia.year - 2),
         ]
         acumulados: list[series_cvm.Acumulado] = []
+        bloqueados: list[tuple[date, str, str]] = []
+        fim_mais_recente: date | None = None
         for documento, baixar, ano in fontes:
             try:
-                acumulados += self._acumulados_do_arquivo(baixar(ano), documento, cd_cvm, modelo)
+                arquivo = baixar(ano)
+                if getattr(self, "por_publicacao", False):
+                    vigentes = self._vigentes_do_arquivo(arquivo, cd_cvm, data_referencia)
+                    com_numeros = self._periodos_com_numeros(arquivo, cd_cvm) if vigentes else set()
+                    for dt_refer, (_, versao) in vigentes.items():
+                        fim = date.fromisoformat(dt_refer)
+                        fim_mais_recente = max(fim_mais_recente or fim, fim)
+                        if (dt_refer, versao) not in com_numeros:
+                            bloqueados.append((fim, documento, versao))
+                acumulados += self._acumulados_do_arquivo(arquivo, documento, cd_cvm, modelo)
             except (OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
                 logger.warning(
                     "Sem %s %d para o TTM de cd_cvm=%d: %s", documento, ano, cd_cvm, exc
+                )
+        # F4-H01: no recorte, um período entregue sem números dentro dos doze meses que
+        # terminam no último período entregue impede o TTM, em vez de recuar a outro fim.
+        for fim, documento, versao in sorted(bloqueados, reverse=True):
+            if fim_mais_recente is not None and fim >= _menos_um_ano(fim_mais_recente):
+                raise VigenteSemNumeros(
+                    f"{documento} vigente em D sem números legíveis para o TTM "
+                    f"({fim.isoformat()}, versão {versao})"
                 )
         return acumulados
 
@@ -1866,13 +2039,16 @@ class _Recorte(CVMProvider):
             # sem o índice, nenhuma entrega é demonstrada: os documentos ficam sem números
             linhas = _linhas(zi.read(indice)) if indice in zi.namelist() else []
             colunas = linhas[0].rstrip("\r\n").split(";") if linhas else []
-            entregues, vigente = linhas[:1], {}
+            entregues, ultima = linhas[:1], {}
             for linha in linhas[1:]:
                 campos = dict(zip(colunas, linha.rstrip("\r\n").split(";"), strict=False))
                 if _recebido_antes(campos.get("DT_RECEB"), self.dia):
                     entregues.append(linha)
                     chave = (campos["CNPJ_CIA"], campos["DT_REFER"])
-                    vigente[chave] = max(vigente.get(chave, 0), _inteiro(campos["VERSAO"]))
+                    # F4-H01: vale a última entrega antes de D; no mesmo dia, a maior versão
+                    ordem = (str(campos["DT_RECEB"]).strip()[:10], _inteiro(campos["VERSAO"]))
+                    ultima[chave] = max(ultima.get(chave, ordem), ordem)
+            vigente = {chave: versao for chave, (_, versao) in ultima.items()}
             if linhas:
                 zo.writestr(indice, "".join(entregues).encode("latin-1"))
             for nome in zi.namelist():

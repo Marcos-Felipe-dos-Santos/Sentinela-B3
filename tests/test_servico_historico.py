@@ -254,8 +254,17 @@ def test_outro_dia_com_a_mesma_memoria_remonta_o_seu(
     antes = len(chamadas)
     outro = datetime(2020, 2, 21, 15, tzinfo=UTC)
     _, dados = _analisar(banco, resultados_conn, tmp_path / "c", outro, memoria)
-    assert len(chamadas) == 2 * antes
+    # F4-H01: em 21/02 a DFP vigente não tem números; a série se abstém em vez de recuar
+    # aos exercícios de 2015 a 2017, que só o dia 02/03 remonta; o TTM lê os mesmos anos
+    assert sorted((doc, ano) for doc, ano, _ in chamadas[antes:]) == [
+        ("DFP", 2018), ("DFP", 2019), ("DFP", 2020),
+        ("ITR", 2018), ("ITR", 2019), ("ITR", 2020),
+    ]
+    assert sorted((doc, ano) for doc, ano, _ in chamadas[:antes]) == [
+        ("DFP", ano) for ano in range(2015, 2021)
+    ] + [("ITR", 2018), ("ITR", 2019), ("ITR", 2020)]
     assert {as_of for _, _, as_of in chamadas[antes:]} == {outro}
+    assert "vigente em D sem números" in dados["serie_cvm"]["abstencao"]
     # a versão 2 da DFP saiu em 21/02: a remontagem desse dia não a herda de 02/03
     assert any(
         "documento da CVM de 2019-12-31 fora da leitura" in risco

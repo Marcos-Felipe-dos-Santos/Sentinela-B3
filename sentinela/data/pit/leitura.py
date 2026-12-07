@@ -3,8 +3,8 @@
 Lê o banco único carregado pelo F3-3b (`carga_cvm`) numa data D, em dois modos que nunca se
 misturam (`Leitura.modo`; `modo_unico` recusa leituras de modos diferentes):
 
-- **estrito**: um documento vale em D pela versão vigente em D, a maior entregue antes do
-  dia local de D (a data de entrega não tem hora: o dia de D só vale depois de acabar, como
+- **estrito**: um documento vale em D pela versão vigente em D, a da última entrega antes do
+  dia local de D (no mesmo dia, a maior versão; F4-H01) (a data de entrega não tem hora: o dia de D só vale depois de acabar, como
   no `_entregue` do FII e no contrato F3-P12). Vale só se os números dessa versão estão no
   banco; senão o documento fica fora, com o motivo: versão posterior entregue depois de D
   (a fonte aberta só guarda a última, DD-34) ou números não carregados. Nada é inventado.
@@ -126,13 +126,16 @@ def _escolher(versoes: dict[tuple, list[tuple[int, str]]], com_numeros: set, dia
     """Versão de cada documento (cnpj, dt_refer) em D, e os motivos dos que ficam fora."""
     escolhidos, motivos = {}, {}
     for documento, entregas in sorted(versoes.items()):
-        entregues = [v for v, receb in entregas if _antes(receb, dia)]
+        entregues = [(_data(receb), v) for v, receb in entregas if _antes(receb, dia)]
         if not entregues:
             continue  # o documento ainda não existia em D
         if modo == ESTRITO:
-            vigente = max(entregues)
+            # F4-H01: vale a última entrega antes de D, mesmo com versão numérica menor;
+            # no mesmo dia, a maior versão
+            vigente = max(entregues)[1]
             posteriores = sorted(v for v, _ in entregas if v > vigente)
-            if any(_data(receb) is None for v, receb in entregas if v > vigente):
+            if any(_data(receb) is None for v, receb in entregas if v != vigente):
+                # a entrega ilegível pode ser a última antes de D
                 motivos[documento] = MOTIVO_ENTREGA_ILEGIVEL
             elif posteriores and posteriores[0] != vigente + 1:
                 # a CVM numera em sequência: a versão que falta pode ter sido entregue
@@ -140,7 +143,7 @@ def _escolher(versoes: dict[tuple, list[tuple[int, str]]], com_numeros: set, dia
                 motivos[documento] = MOTIVO_VERSAO_NAO_VISTA
             elif (*documento, vigente) in com_numeros:
                 escolhidos[documento] = vigente
-            elif any(v > vigente for v, _ in entregas):
+            elif any(v > vigente and not _antes(r, dia) for v, r in entregas):
                 motivos[documento] = MOTIVO_ENTREGA_POSTERIOR
             else:
                 motivos[documento] = MOTIVO_SEM_NUMEROS

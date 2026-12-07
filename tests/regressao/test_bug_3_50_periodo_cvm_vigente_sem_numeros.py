@@ -1,8 +1,8 @@
 """BUG-3-50 (Gemini A2): bloqueio do documento CVM pertence ao período.
 
-GA2a corrige CSV antigo ilegível sem apagar exercício recente legível. Os
-cenários ainda xfail estritos têm destino no GA2b: vigência pela última entrega,
-sem recuo da versão ou do período, e seletor isolado por companhia.
+GA2a corrige CSV antigo ilegível sem apagar exercício recente legível. O F4-H01
+(GA2b) fechou o restante: vigência pela última entrega, sem recuo da versão ou do
+período, e seletor isolado por companhia.
 O ZIP sintético reproduz o índice e as versões da CVM sem banco real.
 """
 
@@ -162,7 +162,6 @@ def _entregas_invertidas(
         ("ttm", "ITR", "2023-09-30", "2023-11-15", "2023-10-15", datetime(2023, 11, 30, 15, tzinfo=UTC)),
     ],
 )
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: última DT_RECEB ainda não selecionada")
 def test_versao_menor_recebida_depois_e_a_vigente(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fronteira: str,
     documento: str, referencia: str, entrega_v1: str, entrega_v2: str,
@@ -183,7 +182,6 @@ def test_versao_menor_recebida_depois_e_a_vigente(
             provedor.acumulados_ttm(CD_CVM, as_of.date())
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: DRE de outra companhia apaga série legível")
 def test_zip_corrente_sem_dre_de_outra_companhia_preserva_ano_anterior(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -201,7 +199,15 @@ def test_zip_corrente_sem_dre_de_outra_companhia_preserva_ano_anterior(
             }]).to_csv(sep=";", index=False).encode("latin-1"),
         )
     base = CVMProvider(cache_dir=str(tmp_path / "cache"))
-    monkeypatch.setattr(base, "baixar_dfp", lambda ano: corrente if ano == 2024 else anterior)
+    # F4-H01: só os dois anos da fixture; os demais faltam (não reaproveitam o ZIP de 2023)
+    arquivos = {2024: corrente, 2023: anterior}
+
+    def baixar(ano: int) -> Path:
+        if ano not in arquivos:
+            raise FileNotFoundError(f"ano {ano} fora da fixture")
+        return arquivos[ano]
+
+    monkeypatch.setattr(base, "baixar_dfp", baixar)
     provedor = base.recorte_em(as_of)
     dados = {"classe_ativo": "STOCK", "especie": "ON"}
     MarketEngine.__new__(MarketEngine)._serie_cvm(
@@ -210,7 +216,6 @@ def test_zip_corrente_sem_dre_de_outra_companhia_preserva_ano_anterior(
     assert [item["exercicio"] for item in dados["serie_cvm"]["exercicios"]] == [2023]
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: seleção por entrega e guarda por período pendentes")
 def test_exercicio_vigente_sem_numeros_abstem_em_vez_de_recuar(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -220,7 +225,6 @@ def test_exercicio_vigente_sem_numeros_abstem_em_vez_de_recuar(
         provedor.exercicio_anual_mais_recente(CD_CVM, as_of.date())
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: seleção por entrega e guarda por período pendentes")
 def test_consumidor_registra_abstencao_da_serie_anual(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -232,7 +236,6 @@ def test_consumidor_registra_abstencao_da_serie_anual(
     assert "vigente" in dados["serie_cvm"]["abstencao"]
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: seleção por entrega e guarda por período pendentes")
 def test_indicadores_nao_usam_referencia_anterior_do_mesmo_ano(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -242,7 +245,6 @@ def test_indicadores_nao_usam_referencia_anterior_do_mesmo_ano(
         provedor.calcular_indicadores(CD_CVM, anos=1, ano_final=2024)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: seleção por entrega e guarda por período pendentes")
 def test_ttm_nao_descarta_itr_vigente_sem_numeros(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -252,7 +254,6 @@ def test_ttm_nao_descarta_itr_vigente_sem_numeros(
         provedor.acumulados_ttm(CD_CVM, as_of.date())
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: seleção por entrega e guarda por período pendentes")
 def test_consumidor_registra_abstencao_do_ttm(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -297,7 +298,6 @@ def test_versao_vigente_com_numeros_mantem_ttm_e_indicadores(
     assert dfp.calcular_indicadores(CD_CVM, anos=1, ano_final=2024)[2024]["cvm_dt_refer"] == "2024-06-30"
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: seleção por entrega e guarda por período pendentes")
 def test_ttm_nao_recua_quando_dfp_posterior_mascara_itr_bloqueado(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -344,7 +344,6 @@ def test_ttm_nao_recua_quando_dfp_posterior_mascara_itr_bloqueado(
         provedor.acumulados_ttm(CD_CVM, as_of.date())
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: seleção por entrega e guarda por período pendentes")
 def test_conflito_da_versao_vigente_passa_pela_remontagem_e_abstem_consumidor(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -453,7 +452,6 @@ def test_ttm_ignora_referencia_futura_no_indice(
     assert series_cvm.ttm(acumulados, date(2024, 2, 1))["fim"] == "2023-12-31"
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: seleção por entrega e guarda por período pendentes")
 def test_ttm_nao_recua_se_trimestre_bloqueado_precede_outro_no_mesmo_itr(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -509,7 +507,6 @@ def test_ttm_nao_recua_se_trimestre_bloqueado_precede_outro_no_mesmo_itr(
         provedor.acumulados_ttm(CD_CVM, as_of.date())
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: seleção por entrega e guarda por período pendentes")
 def test_indice_distingue_versao_vigente_bloqueada_de_referencia_legivel(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -523,7 +520,6 @@ def test_indice_distingue_versao_vigente_bloqueada_de_referencia_legivel(
         provedor.acumulados_ttm(CD_CVM, as_of.date())
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: seleção por entrega e guarda por período pendentes")
 def test_ttm_nao_recua_se_csv_dre_vigente_esta_ausente(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -743,7 +739,10 @@ def test_erro_depois_dos_csvs_lidos_nao_vira_bloqueio_do_periodo(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Só a falha de leitura dos CSVs bloqueia o período; erro posterior segue como aviso."""
-    dfp_2024 = _arquivo(tmp_path, "DFP", "2024-06-30", "2024-03-31")
+    # F4-H01: a versão 2 entregue antes de D tem números; o período não está bloqueado
+    dfp_2024 = _arquivo(
+        tmp_path, "DFP", "2024-06-30", "2024-03-31", entrega_v2="2024-10-15"
+    )
     base = CVMProvider(cache_dir=str(tmp_path / "cache"))
     monkeypatch.setattr(base, "baixar_dfp", lambda ano: dfp_2024)
 
@@ -758,7 +757,6 @@ def test_erro_depois_dos_csvs_lidos_nao_vira_bloqueio_do_periodo(
     assert any("ano=2024" in r.getMessage() for r in caplog.records)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-50 / F3-AUD-GA2b: linha ilegível de outra companhia anula a abstenção")
 def test_linha_ilegivel_de_outra_companhia_nao_anula_a_abstencao(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -785,3 +783,139 @@ def test_linha_ilegivel_de_outra_companhia_nao_anula_a_abstencao(
     provedor = base.recorte_em(datetime(2024, 11, 30, 15, tzinfo=UTC))
     with pytest.raises(OSError, match="vigente"):
         provedor.calcular_indicadores(CD_CVM, anos=1, ano_final=2024)
+
+
+@pytest.mark.parametrize(
+    ("entregas", "com_numeros", "escolhido", "motivo"),
+    [
+        # a versão 1, entregue depois da 2, é a vigente; seus números decidem
+        ([(1, "2024-03-25"), (2, "2024-03-20")], {1, 2}, 1, None),
+        # sem os números da 1, o documento sai, sem recuar à 2 recebida antes
+        ([(1, "2024-03-25"), (2, "2024-03-20")], {2}, None, "carregados"),
+        # no mesmo dia, a maior versão
+        ([(1, "2024-03-20"), (2, "2024-03-20")], {1, 2}, 2, None),
+        # entrega ilegível de outra versão pode ser a última antes de D
+        ([(1, "2024-03-25"), (2, "sem data")], {1, 2}, None, "ilegível"),
+    ],
+    ids=["menor-depois", "menor-depois-sem-numeros", "mesmo-dia", "ilegivel"],
+)
+def test_leitor_estrito_escolhe_a_ultima_entrega(entregas, com_numeros, escolhido, motivo):
+    """F4-H01: o leitor PIT usa a mesma vigência do recorte dos ZIPs."""
+    from sentinela.data.pit import leitura
+
+    documento = (CNPJ, "2023-12-31")
+    escolhidos, motivos = leitura._escolher(
+        {documento: entregas},
+        {(*documento, v) for v in com_numeros},
+        date(2024, 4, 1),
+        leitura.ESTRITO,
+    )
+    assert escolhidos.get(documento) == escolhido
+    if motivo is None:
+        assert documento not in motivos
+    else:
+        assert motivo in motivos[documento]
+
+
+@pytest.mark.parametrize(
+    ("dia", "esperado"),
+    [(date(2024, 2, 29), date(2023, 2, 28)), (date(2024, 9, 30), date(2023, 9, 30))],
+)
+def test_menos_um_ano(dia: date, esperado: date) -> None:
+    from cvm_provider import _menos_um_ano
+
+    assert _menos_um_ano(dia) == esperado
+
+
+def _linha(**campos: str) -> dict:
+    base = {"CNPJ_CIA": CNPJ, "CD_CVM": str(CD_CVM), "DT_REFER": "2023-12-31",
+            "VERSAO": "1", "DT_RECEB": "2024-03-20"}
+    return base | campos
+
+
+def test_versoes_vigentes_linha_a_linha() -> None:
+    from cvm_provider import versoes_vigentes
+
+    referencia = date(2024, 4, 1)
+    entregas = [
+        _linha(),
+        _linha(VERSAO="2", DT_RECEB="2024-03-10"),  # versão maior, recebida antes
+        _linha(DT_REFER="2023-09-30", VERSAO="1", DT_RECEB="2024-04-01"),  # no dia de D
+        _linha(DT_REFER="2023-06-30", VERSAO="x"),  # versão ilegível
+        _linha(DT_REFER="2023-03-31", CD_CVM="nan", CNPJ_CIA="22.222.222/0001-22"),
+        _linha(DT_REFER="2022-12-31", CD_CVM="nan"),  # sem código, pelo CNPJ da companhia
+        _linha(DT_REFER="2022-09-30", CD_CVM="", CNPJ_CIA=""),
+        _linha(DT_REFER="2022-06-30", CD_CVM="NaN"),  # maiúsculo: também pelo CNPJ
+        _linha(DT_REFER="2022-03-31", CD_CVM="inf"),  # código não finito: fora
+    ]
+    vigentes = versoes_vigentes(entregas, CD_CVM, referencia, frozenset({CNPJ}))
+    assert vigentes == {
+        "2023-12-31": (CNPJ, "1"), "2022-12-31": (CNPJ, "1"), "2022-06-30": (CNPJ, "1"),
+    }
+    assert versoes_vigentes(entregas, CD_CVM, referencia) == {"2023-12-31": (CNPJ, "1")}
+    # no mesmo dia, a maior versão
+    assert versoes_vigentes(
+        [_linha(VERSAO="2"), _linha()], CD_CVM, referencia
+    ) == {"2023-12-31": (CNPJ, "2")}
+
+
+def test_vigentes_do_arquivo_inclui_o_periodo_do_dia_e_busca_o_cnpj(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provedor = CVMProvider(cache_dir=str(tmp_path))
+    entregas = [_linha(DT_REFER="2024-03-31", CD_CVM="nan", DT_RECEB="2024-03-01"),
+                _linha(DT_REFER="2024-06-30", DT_RECEB="2024-03-01")]
+    monkeypatch.setattr(provedor, "_entregas", lambda arquivo: entregas)
+    monkeypatch.setattr(
+        provedor, "_dre_da_companhia",
+        lambda arquivo, codigo, tipo: pd.DataFrame({"CNPJ_CIA": [CNPJ]}),
+    )
+    vigentes = provedor._vigentes_do_arquivo(tmp_path / "x.zip", CD_CVM, date(2024, 3, 31))
+    assert vigentes == {"2024-03-31": (CNPJ, "1")}
+
+
+@pytest.mark.parametrize(
+    ("bloqueado", "documento", "abstem"),
+    [("2022-09-30", "ITR", True), ("2022-06-30", "ITR", False), ("2023-06-30", "DFP", True)],
+    ids=["limite-incluido", "fora-dos-doze-meses", "dfp"],
+)
+def test_ttm_bloqueio_conta_doze_meses_ate_o_ultimo_periodo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bloqueado: str, documento: str,
+    abstem: bool,
+) -> None:
+    provedor = CVMProvider(cache_dir=str(tmp_path))
+    provedor.por_publicacao = True
+    monkeypatch.setattr(provedor, "baixar_itr", lambda ano: tmp_path / f"ITR_{ano}")
+    monkeypatch.setattr(provedor, "baixar_dfp", lambda ano: tmp_path / f"DFP_{ano}")
+    periodos = {("ITR", "2023-09-30"), (documento, bloqueado)}
+
+    def vigentes(arquivo, codigo, referencia):
+        doc, ano = arquivo.name.split("_")
+        return {p: (CNPJ, "1") for d, p in periodos if d == doc and p[:4] == ano}
+
+    monkeypatch.setattr(provedor, "_vigentes_do_arquivo", vigentes)
+    monkeypatch.setattr(
+        provedor, "_periodos_com_numeros", lambda arquivo, codigo: {("2023-09-30", "1")}
+    )
+    monkeypatch.setattr(provedor, "_acumulados_do_arquivo", lambda *a: [])
+    if abstem:
+        with pytest.raises(OSError, match=f"{documento} vigente .*\\({bloqueado}, versão 1\\)"):
+            provedor.acumulados_ttm(CD_CVM, date(2023, 11, 30))
+    else:
+        assert provedor.acumulados_ttm(CD_CVM, date(2023, 11, 30)) == []
+
+
+def test_periodo_so_com_dre_individual_tem_numeros(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provedor = CVMProvider(cache_dir=str(tmp_path))
+    dres = {
+        "DRE_con": pd.DataFrame({"DT_REFER": ["2024-03-31"], "VERSAO": ["1"]}),
+        "DRE_ind": pd.DataFrame({"DT_REFER": ["2024-06-30"], "VERSAO": [2.0]}),
+    }
+    monkeypatch.setattr(
+        provedor, "_dre_da_companhia", lambda arquivo, codigo, tipo: dres[tipo]
+    )
+    assert provedor._periodos_com_numeros(tmp_path / "x.zip", CD_CVM) == {
+        ("2024-03-31", "1"), ("2024-06-30", "2"),
+    }
