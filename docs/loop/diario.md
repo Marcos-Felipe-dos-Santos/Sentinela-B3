@@ -2087,3 +2087,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Decisão de 06/12/2026:** Marcos encerrou a R2 sem bloqueador pendente. Gemini e Codex 12 tiveram as correções em `1402f30` a `3d41fa1`, inclusive. A [verificação do diff pelo Claude chat](auditorias/bloco1-claude-chat.md) deu «pode seguir», conforme comunicado pelo Marcos.
 - **DD-109:** validação de `_FERIADOS_FIXOS_LISTADO` no `sentinela_store.db` em modo somente leitura (`mode=ro` e `PRAGMA query_only=ON`). Consulta parametrizada em `precos` sobre 144 datas (nove por ano, de 2010 a 2025), com `tipo_mercado = '010'` e `negocios > 0`: zero datas com linhas conflitantes. Há pregões com negócio nos 16 anos consultados. Evidência local em `outputs/dd-109-validacao.txt`. A validação cobre o conteúdo do banco e a lista fixa, sem extrapolar para outros feriados ou para a completude de cada data. A lista segue para ratificação.
 - **Fila:** checkpoint do bloco 1 fechado. A proposta do bloco 2 segue para auditoria DOCUMENTO e decisão do Marcos.
+
+### Ativação do bloco 2 — docs: activate phase four block two
+- **Executor:** codex
+- **Decisão do Marcos de 07/12/2026:** nível A da proposta `88b8103` ativo após parecer DOCUMENTO do Claude chat sem bloqueio. Nível B sem compromisso e com prioridade H09b → F4-12 → F4-13 caso haja folga. Nível C destinado à Fase 5.
+- **Gate e operação:** dez pregões seguidos sem falha silenciosa, dias sem pregão com log e estado. Backup local verificado em `/mnt/e/sentinela-backups/`, com retenção das três cópias mais recentes do fechamento. Nuvem na Fase 5. Digest em `outputs/`; incidentes registrados para o Marcos, sem correção automática.
+- **Aprovações:** DD-108/DD-109 ratificadas e predicado do F4-10 aprovado. A ficha de risco abre o bloco para auditoria FICHA. Cadências, janela e histerese serão propostas na ficha do F4-2, com paradas explícitas antes do código correspondente.
