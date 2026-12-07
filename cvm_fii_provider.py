@@ -64,6 +64,18 @@ def _to_float(value) -> float | None:
         return None
 
 
+class InformeIlegivel(OSError):
+    """Seção do Informe presente no arquivo do ano, mas ilegível (F4-H02, BUG-3-49).
+
+    Ausência do arquivo ou da seção, ou publicação depois de D, preservam o recuo ao ano
+    anterior; a seção presente e ilegível (inclusive o ZIP do ano corrompido) impede VP,
+    P/VP e DY, com o motivo, em todo ano lido da janela.
+    """
+
+    def __init__(self, parte: str, ano: int, erro: Exception):
+        super().__init__(f"Informe Mensal {ano}: seção {parte} presente e ilegível ({erro})")
+
+
 class CVMFIIProvider:
     def __init__(self, cache_dir: str = "data/cvm_fii"):
         self.cache_dir = Path(cache_dir)
@@ -242,7 +254,9 @@ class CVMFIIProvider:
           proveniencia (F2A-32).
 
         Com `Data_Referencia` ilegível numa linha do fundo, devolve
-        `{"abstencao": MOTIVO_DATA_ILEGIVEL}` (F2B-2, aceite Gemini HEAD60e61e2).
+        `{"abstencao": MOTIVO_DATA_ILEGIVEL}` (F2B-2, aceite Gemini HEAD60e61e2). Seção
+        `complemento` ou `geral` do ano presente e ilegível devolve `{"abstencao": motivo}`,
+        sem recuo ao ano anterior (F4-H02, BUG-3-49).
         """
         cnpj = cnpj_fundo.strip()
         if as_of is not None and as_of.utcoffset() is None:
@@ -267,7 +281,9 @@ class CVMFIIProvider:
                     df = pd.DataFrame(linhas)
                 else:
                     zip_path = self.baixar_informe(ano)
-                    df = self._parsear_complemento(zip_path, ano)
+                    df = self._ler_secao(zip_path, ano, "complemento")
+                    # o geral presente e ilegível também impede o VP de hoje (F4-H02)
+                    self._ler_secao(zip_path, ano, "geral")
                 if df.empty or "CNPJ_Fundo_Classe" not in df.columns:
                     continue
 
@@ -329,12 +345,30 @@ class CVMFIIProvider:
                     result["avisos"] = list(avisos)
                 return result
 
+            except InformeIlegivel as exc:
+                # F4-H02: a seção vigente presente e ilegível não recua ao ano anterior
+                return {"abstencao": str(exc)}
             except Exception as exc:
                 logger.warning(
                     "Erro ao obter dados FII cnpj=%s ano=%d: %s", cnpj, ano, exc
                 )
 
         return None
+
+    def _ler_secao(
+        self, zip_path: Path, ano: int, parte: str, *, literal: bool = False
+    ) -> pd.DataFrame:
+        """Seção `complemento` ou `geral` do Informe do ano (F4-H02, BUG-3-49).
+
+        Seção ausente devolve tabela vazia, como antes; arquivo ou seção presente e ilegível
+        (CSV vazio ou malformado, ZIP corrompido) levanta `InformeIlegivel`, sem recuo.
+        """
+        try:
+            if parte == "complemento":
+                return self._parsear_complemento(zip_path, ano, literal=literal)
+            return self._tabela(zip_path, parte, literal=literal)
+        except (ValueError, KeyError, zipfile.BadZipFile) as exc:
+            raise InformeIlegivel(parte, ano, exc) from exc
 
     def _tabela(
         self, zip_path: Path, parte: str, *, literal: bool = False
@@ -355,7 +389,9 @@ class CVMFIIProvider:
     def _linhas_do_fundo(
         self, cnpj: str, ano: int
     ) -> tuple[Path, list[dict], list[dict]] | None:
-        """Linhas do fundo; `None` se complemento/geral ilegível, composição vazia se falha.
+        """Linhas do fundo; `None` se o arquivo falha, composição vazia se ela falha.
+
+        Seção `complemento` ou `geral` presente e ilegível levanta `InformeIlegivel` (F4-H02).
 
         Cada linha do complemento recebe a `Data_Entrega` e o `Codigo_ISIN` do `geral` da
         mesma referência e versão (F2B-2: corte por entrega da ficha FII 1.1, §3); sem o par
@@ -363,11 +399,12 @@ class CVMFIIProvider:
         """
         try:
             zip_path = self.baixar_informe(ano)
-            df = self._parsear_complemento(zip_path, ano, literal=True)
+            df = self._ler_secao(zip_path, ano, "complemento", literal=True)
+            # o geral ilegível bloqueia mesmo com o complemento vazio (revisão 2 do F4-H02)
+            geral = self._ler_secao(zip_path, ano, "geral", literal=True)
             if df.empty or "CNPJ_Fundo_Classe" not in df.columns:
                 return zip_path, [], []
             linhas = df[df["CNPJ_Fundo_Classe"].str.strip() == cnpj].to_dict("records")
-            geral = self._tabela(zip_path, "geral", literal=True)
             entregas = {}
             if {"CNPJ_Fundo_Classe", "Data_Referencia", "Versao"} <= set(geral.columns):
                 do_fundo = geral[geral["CNPJ_Fundo_Classe"].str.strip() == cnpj]
@@ -391,6 +428,8 @@ class CVMFIIProvider:
                 # A falha da composição não apaga a identidade nem o bloqueio do documento.
                 logger.warning("Composição do Informe ilegível cnpj=%s ano=%d: %s", cnpj, ano, exc)
                 composicoes = []
+        except InformeIlegivel:
+            raise
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
             logger.warning(
                 "Erro ao ler rendimentos FII cnpj=%s ano=%d: %s", cnpj, ano, exc
@@ -402,11 +441,12 @@ class CVMFIIProvider:
         """Meses do fundo nos Informes do ano e do anterior, para o rendimento de 12 meses (F2B-28).
 
         Sem meses do fundo no ano corrente (começo do ano, antes do Informe de janeiro, ou
-        Informe do ano ilegível), o último mês é do ano anterior, e a janela precisa da cota
+        Informe do ano sem arquivo), o último mês é do ano anterior, e a janela precisa da cota
         de dois anos atrás: lê também esse Informe. Devolve todas as linhas do complemento
         (todas as versões; a escolha da maior é da conta, `sentinela.data.rendimento_fii`),
         com a entrega e o ISIN do `geral`, as do `ativo_passivo` (F2B-2), o ISIN da linha
-        mais recente e a proveniência dela. Ano que falha fica de fora, com aviso no log; se
+        mais recente e a proveniência dela. Seção presente e ilegível num ano lido abstém
+        (`abstencao` e `lacunas`, F4-H02). Ano cujo arquivo falha fica de fora, com aviso no log; se
         todos os anos lidos falham, a fonte está indisponível e sai `OSError` (F3-P04,
         BUG-3-02), que a cascata registra em `riscos_dados`. Se só parte falha, ou um ano
         necessário vem sem linhas do fundo, `lacunas` diz quais (BUG-3-03), e a cascata
@@ -430,7 +470,11 @@ class CVMFIIProvider:
         avisos: set[str] = set()
         modos: set[str] = set()
         for ano in anos:
-            lido = self._linhas_do_fundo(cnpj, ano)
+            try:
+                lido = self._linhas_do_fundo(cnpj, ano)
+            except InformeIlegivel as exc:
+                # F4-H02: seção presente e ilegível num ano da janela impede o rendimento
+                return {"abstencao": str(exc), "lacunas": [str(exc)], "avisos": sorted(avisos)}
             if ano == ano_atual and not (lido and lido[1]):
                 anos.append(ano_atual - 2)
             if lido is None:

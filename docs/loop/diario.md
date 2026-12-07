@@ -2134,3 +2134,38 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Resíduos:** nenhum no repositório. `ruff format` não foi aplicado a `cvm_provider.py`, `leitura.py` e ao arquivo de regressão: os três já estavam fora do formato antes do item (500+ linhas de diferença), e formatá-los misturaria refactor e correção.
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** a mudança de motivo do leitor (entrega ilegível de versão menor agora bloqueia); o motivo da lente nos 29 pares (pendência).
+
+### F4-H02 — fix: abstain on a malformed current FII monthly report
+- **Executor:** claude-code (Opus 5.5). A sessão anterior deixou o diff na árvore sem passagem. Retomei pela skill `retomar` (classificação B), conferi o vermelho e fechei o item.
+- **Status:** sucesso
+- **O que foi feito:** BUG-3-49 (GA1b). `InformeIlegivel` (subclasse de `OSError`) em `cvm_fii_provider.py`:
+  - a seção `complemento` ou `geral` do Informe do ano, presente e ilegível (vazia ou malformada), impede VP, P/VP e DY;
+  - o motivo traz a seção, o ano e o erro;
+  - vale no VP com e sem `as_of` (`obter_dados_fii`, também no caminho de hoje) e no rendimento (`_linhas_do_fundo` → `obter_rendimentos_fii`, com `abstencao` e `lacunas`);
+  - o arquivo ausente (Informe do ano ainda não publicado) preserva o recuo ao ano anterior.
+  - *Revisão 1:* a leitura das duas seções passou a um só ponto (`_ler_secao`); o caminho de hoje também confere o `geral` do ano, e o ZIP do ano corrompido (`BadZipFile`) é seção ilegível, não ausência. Vermelho dos casos novos em `outputs/F4-H02/vermelho-3.txt`.
+  - *Revisão 2:* com o complemento do ano só com cabeçalho, `_linhas_do_fundo` devolvia a lista vazia antes de ler o `geral`. O `geral` ilegível então recuava ao ano anterior no VP com `as_of` e estourava com `ParserError` no DY. Agora o `geral` é lido antes desse retorno (vermelho em `outputs/F4-H02/vermelho-4.txt`).
+- **Testes:**
+  - *D27:* os 8 xfails estritos do BUG-3-49, mais 2 casos novos do caminho de hoje, falharam no código anterior (`outputs/F4-H02/vermelho-2.txt`):
+    - VP e VPA lidos do ano anterior;
+    - DY sem o motivo do documento ilegível.
+  - *Fixture corrigida:* os 4 casos de DY só chegavam ao vermelho por `AttributeError: conn`, porque a continuidade D2 do F4-D02b lê o banco. Com isso, a primeira prova de vermelho (`vermelho.txt`) não mostrava o bug pela asserção. A fixture ganhou um banco vazio com as migrações, e as asserções não mudaram.
+  - *Casos novos:* o recuo com o arquivo ausente e o motivo exato pelas duas seções, no VP e no rendimento.
+  - *`tests/test_fii_rendimentos.py`:* o `_zip` sem linhas passou a gravar o cabeçalho, porque o CSV de zero bytes agora é seção ilegível e não ano vazio. As asserções não mudaram.
+- **Mutação** (depois da revisão 1; `outputs/F4-H02/mutacao-linhas.txt` e `mutacao-2-linhas.txt`):
+  - `obter_dados_fii` 204/248 (82,3%), `_linhas_do_fundo` 122/140 (87,1%, igual depois da revisão 2, `mutacao-3-linhas.txt`), `obter_rendimentos_fii` 162/202 (80,2%, mais 2 timeouts), `_ler_secao` 20/22 (90,9%) e `InformeIlegivel.__init__` 1/1.
+  - `_ler_secao` começou em 16/22. Dois testes fecharam 4 sobreviventes: o `NaN` declarado no caminho de hoje não vira valor (leitura com `na_values`) e, com outro complemento legível no mesmo ZIP, vale a seção do próprio ano.
+  - Sobreviventes equivalentes de `_ler_secao`: `literal=None` e a omissão de `literal` no `geral` (o `geral` só difere com células como `NA`; `Data_Entrega` vazia falha igual nos dois modos). Os demais sobreviventes são de código anterior ao item: rótulos de log, chaves `avisos` e mensagens de outras abstenções.
+  - Duas rodadas morreram com a sessão. A causa provável não é sinal: o `dmesg` registra três OOM do mutmut (cerca de 20 GB de RSS na listagem de testes) e a rodada completa mediu 20,1 GB de pico (`/usr/bin/time -v`). A mutação agora roda em sessão própria (`setsid`), com `--max-children 2`.
+- **Gate:** 6081 → 6102 passed, 1 skipped, 9 → 1 xfailed, na árvore só com o item (o trabalho do F4-H09a ficou num stash). Ruff CI limpo; golden igual (`6ad8308191a7c971…`).
+  - O aviso «fora da linha» aponta os testes. A linha diz «regressão BUG-3-49», e a fixture de `test_fii_rendimentos.py` foi ajustada pelo motivo acima.
+  - Os 3 avisos do Ruff completo em `cvm_fii_provider.py` (DTZ011 duas vezes e BLE001) já existiam no `HEAD`.
+- **Resíduos:** nenhum no repositório.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:**
+  - O CSV de zero bytes era "ano vazio" e recuava; agora é seção ilegível e abstém. A premissa é que a CVM não publica membro de zero bytes no começo do ano (o ano ainda sem Informe chega sem arquivo). Não foi conferida num arquivo real.
+  - A abstenção por `InformeIlegivel` no `obter_dados_fii` sai sem a chave `avisos`, ao contrário das outras abstenções com `as_of`.
+  - Anterior ao item: `zlib.error` (fluxo deflate corrompido) não está nas exceções de `_ler_secao` nem de `_linhas_do_fundo`.
+  - O ZIP corrompido que falha já no download (`cvm_download.baixar_arquivo` confere o arquivo dentro de `baixar_informe`) ainda recua: no VP pelo `except Exception`, no DY sem lacuna do ano corrente. O teste cobre só o arquivo corrompido já no cache. Separar o 404 (ausência) das demais falhas de download fica como pendência.
+  - Com `as_of` no passado e o ZIP daquele ano malformado hoje, a lente abstém mesmo que em D não houvesse Informe do ano publicado. É conservador: sem a seção legível não há como datar a entrega.
+  - Revisão 3: docstrings de `obter_dados_fii`, `_linhas_do_fundo` e `obter_rendimentos_fii` atualizadas para a abstenção nova, sem mudança de comportamento.

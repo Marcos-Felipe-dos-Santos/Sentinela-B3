@@ -8,7 +8,7 @@ import io
 import sqlite3
 import zipfile
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -400,7 +400,6 @@ def test_vpa_vigente_ilegivel_nao_recua_ao_mes_anterior(tmp_path: Path, valor: s
     assert any("Valor_Patrimonial_Cotas" in r for r in dados["riscos_dados"])
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-3-49/GA1b: seção vigente ilegível recua ao ano anterior")
 @pytest.mark.parametrize("parte", ["complemento", "geral"])
 @pytest.mark.parametrize("conteudo", [b"", b'CNPJ_Fundo_Classe;Data_Referencia;Versao\n"sem fim'])
 @pytest.mark.parametrize("consumidor", ["vpa", "dy"])
@@ -429,6 +428,196 @@ def test_secao_vigente_ilegivel_nao_recua_ao_ano_anterior(
         assert "vpa" not in dados
         assert "pvp" not in dados
     else:
-        motor._buscar_rendimento_fii("TSTF11", dados, as_of=D)
+        # banco vazio: a continuidade D2 (F4-D02b) lê pregões e cargas, que aqui não há
+        with closing(sqlite3.connect(":memory:")) as motor.conn:
+            migracoes.aplicar(motor.conn)
+            motor._buscar_rendimento_fii("TSTF11", dados, as_of=D)
         assert "dy" not in dados
     assert any("ilegível" in risco for risco in dados["riscos_dados"])
+
+
+def _informes_de_hoje(pasta: Path, parte: str | None = None, conteudo: bytes = b"") -> int:
+    """ZIPs do ano corrente (com `parte`, se dada, trocada por `conteudo`) e do anterior."""
+    ano = date.today().year  # noqa: DTZ011 — o mesmo relógio do caminho de hoje do provedor
+
+    def complemento(a: int) -> bytes:
+        return (
+            "CNPJ_Fundo_Classe;Data_Referencia;Versao;Patrimonio_Liquido;Cotas_Emitidas;"
+            f"Valor_Patrimonial_Cotas\n{CNPJ};{a}-01-01;1;1000;10;100\n"
+        ).encode("latin-1")
+
+    def geral(a: int) -> bytes:
+        return (
+            "CNPJ_Fundo_Classe;Data_Referencia;Versao;Data_Entrega\n"
+            f"{CNPJ};{a}-01-01;1;{a}-02-10\n"
+        ).encode("latin-1")
+
+    for alvo in (ano, ano - 1):
+        membros = {
+            f"inf_mensal_fii_complemento_{alvo}.csv": complemento(alvo),
+            f"inf_mensal_fii_geral_{alvo}.csv": geral(alvo),
+        }
+        if alvo == ano and parte is not None:
+            membros[f"inf_mensal_fii_{parte}_{alvo}.csv"] = conteudo
+        with zipfile.ZipFile(pasta / f"inf_mensal_fii_{alvo}.zip", "w") as z:
+            for nome, dados_membro in membros.items():
+                z.writestr(nome, dados_membro)
+    return ano
+
+
+@pytest.mark.parametrize("parte", ["complemento", "geral"])
+@pytest.mark.parametrize("conteudo", [b"", b'CNPJ_Fundo_Classe;Data_Referencia;Versao\n"sem fim'])
+def test_caminho_de_hoje_tambem_nao_recua(tmp_path: Path, parte: str, conteudo: bytes) -> None:
+    """F4-H02: sem as_of, a seção do ano presente e ilegível também abstém o VP."""
+    ano = _informes_de_hoje(tmp_path, parte, conteudo)
+    provedor = CVMFIIProvider(cache_dir=str(tmp_path))
+    provedor.baixar_informe = lambda a: tmp_path / f"inf_mensal_fii_{a}.zip"
+    resultado = provedor.obter_dados_fii(CNPJ)
+    assert "valor_cota" not in resultado
+    prefixo = f"Informe Mensal {ano}: seção {parte} presente e ilegível ("
+    if conteudo:
+        assert resultado["abstencao"].startswith(prefixo)
+        assert not resultado["abstencao"].endswith("(None)")
+    else:
+        assert resultado == {"abstencao": prefixo + "No columns to parse from file)"}
+
+
+def test_caminho_de_hoje_com_as_secoes_legiveis_le_o_ano(tmp_path: Path) -> None:
+    """Contraprova: as duas seções legíveis dão o VP do próprio ano, sem abstenção."""
+    ano = _informes_de_hoje(tmp_path)
+    provedor = CVMFIIProvider(cache_dir=str(tmp_path))
+    provedor.baixar_informe = lambda a: tmp_path / f"inf_mensal_fii_{a}.zip"
+    resultado = provedor.obter_dados_fii(CNPJ)
+    assert "abstencao" not in resultado
+    assert resultado["dt_referencia"].startswith(f"{ano}-01")
+    assert resultado["valor_cota"] == 100.0
+
+
+def test_zip_do_ano_corrompido_nao_recua(tmp_path: Path) -> None:
+    """F4-H02: o arquivo do ano presente mas corrompido é seção ilegível, não ausência."""
+    ano = _informes_de_hoje(tmp_path, "complemento", b"")
+    (tmp_path / f"inf_mensal_fii_{ano}.zip").write_bytes(b"isto nao e um zip")
+    provedor = CVMFIIProvider(cache_dir=str(tmp_path))
+    provedor.baixar_informe = lambda a: tmp_path / f"inf_mensal_fii_{a}.zip"
+    resultado = provedor.obter_dados_fii(CNPJ)
+    assert resultado == {
+        "abstencao": (
+            f"Informe Mensal {ano}: seção complemento presente e ilegível "
+            "(File is not a zip file)"
+        )
+    }
+
+
+def test_caminho_de_hoje_nan_declarado_nao_vira_valor(tmp_path: Path) -> None:
+    """O caminho de hoje lê o complemento com os `na_values`: `NaN` declarado é ausência."""
+    ano = date.today().year  # noqa: DTZ011 — o mesmo relógio do caminho de hoje do provedor
+    _informes_de_hoje(
+        tmp_path,
+        "complemento",
+        (
+            "CNPJ_Fundo_Classe;Data_Referencia;Versao;Patrimonio_Liquido;Cotas_Emitidas;"
+            f"Valor_Patrimonial_Cotas\n{CNPJ};{ano}-01-01;1;1000;10;NaN\n"
+        ).encode("latin-1"),
+    )
+    provedor = CVMFIIProvider(cache_dir=str(tmp_path))
+    provedor.baixar_informe = lambda a: tmp_path / f"inf_mensal_fii_{a}.zip"
+    resultado = provedor.obter_dados_fii(CNPJ)
+    assert resultado["dt_referencia"] == f"{ano}-01-01"
+    assert resultado["valor_cota"] is None
+
+
+def test_complemento_do_proprio_ano_decide_mesmo_com_outro_no_zip(tmp_path: Path) -> None:
+    """Com outro complemento legível no mesmo ZIP, vale a seção do próprio ano, ilegível."""
+    ano = _informes_de_hoje(tmp_path)
+    caminho = tmp_path / f"inf_mensal_fii_{ano}.zip"
+    with zipfile.ZipFile(caminho, "r") as z:
+        geral = z.read(f"inf_mensal_fii_geral_{ano}.csv")
+    with zipfile.ZipFile(caminho, "w") as z:
+        z.writestr(
+            f"inf_mensal_fii_complemento_{ano - 1}.csv",
+            (
+                "CNPJ_Fundo_Classe;Data_Referencia;Versao;Patrimonio_Liquido;Cotas_Emitidas;"
+                f"Valor_Patrimonial_Cotas\n{CNPJ};{ano}-01-01;1;1000;10;100\n"
+            ).encode("latin-1"),
+        )
+        z.writestr(f"inf_mensal_fii_complemento_{ano}.csv", b"")
+        z.writestr(f"inf_mensal_fii_geral_{ano}.csv", geral)
+    provedor = CVMFIIProvider(cache_dir=str(tmp_path))
+    provedor.baixar_informe = lambda a: tmp_path / f"inf_mensal_fii_{a}.zip"
+    assert provedor.obter_dados_fii(CNPJ) == {
+        "abstencao": (
+            f"Informe Mensal {ano}: seção complemento presente e ilegível "
+            "(No columns to parse from file)"
+        )
+    }
+
+
+@pytest.mark.parametrize("consumidor", ["vp", "dy"])
+def test_geral_ilegivel_com_complemento_so_cabecalho_nao_recua(
+    tmp_path: Path, consumidor: str
+) -> None:
+    """Revisão 2: o complemento do ano só com cabeçalho não dispensa a leitura do `geral`."""
+    ano = _informes_de_hoje(tmp_path, "geral", b'CNPJ_Fundo_Classe;Data_Referencia;Versao\n"sem fim')
+    caminho = tmp_path / f"inf_mensal_fii_{ano}.zip"
+    with zipfile.ZipFile(caminho, "r") as z:
+        membros = {nome: z.read(nome) for nome in z.namelist()}
+    membros[f"inf_mensal_fii_complemento_{ano}.csv"] = (
+        b"CNPJ_Fundo_Classe;Data_Referencia;Versao;Patrimonio_Liquido;Cotas_Emitidas;"
+        b"Valor_Patrimonial_Cotas\n"
+    )
+    with zipfile.ZipFile(caminho, "w") as z:
+        for nome, dados_membro in membros.items():
+            z.writestr(nome, dados_membro)
+    provedor = CVMFIIProvider(cache_dir=str(tmp_path))
+    provedor.baixar_informe = lambda a: tmp_path / f"inf_mensal_fii_{a}.zip"
+    as_of = datetime.now(UTC)
+    resultado = (
+        provedor.obter_dados_fii(CNPJ, as_of=as_of)
+        if consumidor == "vp"
+        else provedor.obter_rendimentos_fii(CNPJ, as_of=as_of)
+    )
+    assert "valor_cota" not in resultado
+    assert "registros" not in resultado
+    assert resultado["abstencao"].startswith(
+        f"Informe Mensal {ano}: seção geral presente e ilegível ("
+    )
+
+
+def test_ausencia_do_informe_do_ano_preserva_o_recuo(tmp_path: Path) -> None:
+    """F4-H02: Informe do ano ainda não publicado (sem arquivo) recua ao ano anterior."""
+    arquivos = _fontes(tmp_path, "normal")
+    anterior = next(p for p in arquivos if "2022" in p.name)
+    provedor = CVMFIIProvider(cache_dir=str(tmp_path))
+
+    def baixar(ano: int) -> Path:
+        if ano == 2022:
+            return anterior
+        raise FileNotFoundError(f"Informe {ano} ainda não publicado")
+
+    provedor.baixar_informe = baixar
+    resultado = provedor.obter_dados_fii(CNPJ, as_of=D)
+    assert resultado is not None and "abstencao" not in resultado
+    assert resultado["dt_referencia"].startswith("2022-")
+
+
+@pytest.mark.parametrize("parte", ["complemento", "geral"])
+def test_motivo_nomeia_a_secao_o_ano_e_o_erro(tmp_path: Path, parte: str) -> None:
+    """F4-H02: o motivo exato chega ao VP e ao rendimento, sem avisos de outros anos."""
+    arquivos = _fontes(tmp_path, "normal")
+    caminho = next(p for p in arquivos if "2023" in p.name)
+    with zipfile.ZipFile(caminho) as z:
+        membros = {nome: z.read(nome) for nome in z.namelist()}
+    membros[f"inf_mensal_fii_{parte}_2023.csv"] = b""
+    with zipfile.ZipFile(caminho, "w") as z:
+        for membro, dados_membro in membros.items():
+            z.writestr(membro, dados_membro)
+    with zipfile.ZipFile(tmp_path / "inf_mensal_fii_2021.zip", "w") as z:
+        z.writestr("inf_mensal_fii_complemento_2021.csv", "CNPJ_Fundo_Classe;Data_Referencia\n")
+    provedor = CVMFIIProvider(cache_dir=str(tmp_path))
+    motivo = (
+        f"Informe Mensal 2023: seção {parte} presente e ilegível "
+        "(No columns to parse from file)"
+    )
+    rendimentos = provedor.obter_rendimentos_fii(CNPJ, as_of=D)
+    assert rendimentos == {"abstencao": motivo, "lacunas": [motivo], "avisos": []}
+    assert provedor.obter_dados_fii(CNPJ, as_of=D) == {"abstencao": motivo}
