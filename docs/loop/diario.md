@@ -2169,3 +2169,17 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - O ZIP corrompido que falha já no download (`cvm_download.baixar_arquivo` confere o arquivo dentro de `baixar_informe`) ainda recua: no VP pelo `except Exception`, no DY sem lacuna do ano corrente. O teste cobre só o arquivo corrompido já no cache. Separar o 404 (ausência) das demais falhas de download fica como pendência.
   - Com `as_of` no passado e o ZIP daquele ano malformado hoje, a lente abstém mesmo que em D não houvesse Informe do ano publicado. É conservador: sem a seção legível não há como datar a entrega.
   - Revisão 3: docstrings de `obter_dados_fii`, `_linhas_do_fundo` e `obter_rendimentos_fii` atualizadas para a abstenção nova, sem mudança de comportamento.
+
+### F4-H09a — fix: read the FII context Selic from the database until D
+- **Executor:** claude-code (Opus 5.5). A regressão BUG-4-66 (não rastreada) veio da sessão anterior; conferi o vermelho e implementei.
+- **Status:** `[!]` caso (b), arquivo fora das permissões. O aceite ("sem rede nem cache corrente") exige mudar `fii_engine.py`, travado na Fase 4 (exceções só para F4-A01, F4-A07 e F4-A07b). No caminho da lente calculada, `_contexto_descritivo` chama `MacroContext(as_of=D)`, e `config.MacroContext` também está travado. A revisão 1 reprovou por isso.
+- **O que foi feito (guardado, não commitado):** patch em `outputs/F4-H09a.patch` e stash `wip F4-H09a claude-code ([!] fii_engine.py travado)`.
+  - `macro.selic_do_banco(conn, instante)`: meta Selic (`sgs_432`) vigente no dia local, pela última observação com data até D na coleta mais recente; nulo, não finito ou ausente abstém com motivo.
+  - `MotorHistorico._selic_contexto`: grava `dados["selic_contexto"]`; erro do SQLite vira motivo.
+  - `FIIEngine._contexto_descritivo`: com `selic_contexto`, a Selic líquida sai dele nos dois caminhos, sem `MacroContext` (as 7 linhas no arquivo travado).
+- **Evidência:** vermelho dos 3 xfails do BUG-4-66 em `outputs/F4-H09a/vermelho.txt`; com o patch, gate verde (6111 passed, 1 skipped, 1 xfailed; golden igual) e mutação `selic_do_banco` 38/41, `_selic_contexto` 12/12 (`outputs/F4-H09a/`).
+- **Ao retomar, com a exceção autorizada**, corrigir os médios da revisão 1:
+  - o espião `consultas` da regressão olha `config.MacroContext.registro_por_data`, mas o `conftest` troca `fii_engine.MacroContext` por fábrica com `selic=` injetada: `"selic" not in consultas` passaria antes da correção. Espionar `fii_engine.MacroContext`;
+  - `_selic_contexto` deve usar `self.as_of` (o `as_of` de `_buscar_rendimento_fii` tem padrão `None`);
+  - `selic_do_banco` sem o padrão de erro do módulo (`FALHAS_DA_FONTE`/`ERROS_DO_CODIGO`): instante sem fuso sobe `ValueError`.
+- **Decisões que ficaram para o Marcos:** exceção para `fii_engine.py` no F4-H09a (a "Fase atual" do `AGENTS.md` é dele), ou outro desenho do aceite.
