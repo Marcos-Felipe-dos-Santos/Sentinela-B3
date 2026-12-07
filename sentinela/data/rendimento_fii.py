@@ -375,6 +375,11 @@ def avaliar(
         }
         for antes, depois in pairwise(ordem)
         if cotas_por_mes[depois] != cotas_por_mes[antes]
+        and (
+            historica is None
+            or abs(cotas_por_mes[depois] / cotas_por_mes[antes] - 1)
+            >= fii_elegibilidade.DE_MINIMIS_COTAS
+        )
     ]
     if historica is not None:
         return {

@@ -182,6 +182,8 @@ Ordem do levantamento com as mudanças do Marcos (adendos 1 e 2): primeiro as qu
 
 - [x] **F4-C52** · fix · `fix: require a spot trade to count a COTAHIST session` — BUG-4-61 (Codex 12, R2 do bloco 1). Arquivos: `sentinela/data/proventos_b3.py`, `tests/regressao/test_bug_4_61_pregao_sem_negocios.py`, `tests/regressao/README.md`. **Aceite:** Exige TOTNEG positivo nas consultas do calendário anual. Um negócio de outro ativo prova a data e continua exigindo cobertura do fundo. D27, mutação ≥ 80%, golden igual e revisão.
 
+- [x] **F4-C53** · fix · `fix: exclude de minimis share changes from historical issuances` — BUG-4-62 (Codex 12, R2 do bloco 1). Arquivos: `sentinela/data/rendimento_fii.py`, `tests/regressao/test_bug_4_62_residuo_listado_como_emissao.py`, `tests/regressao/README.md`. **Aceite:** Aplica na saída histórica o de minimis bilateral já usado pela D1. A seção 3a da ficha governa a análise de hoje. D27, mutação ≥ 80%, golden igual e revisão.
+
 - [ ] **[DECISÃO] Checkpoint do bloco 1.** R2: auditoria pela outra família dos commits do bloco 1, registrada num commit `docs:`; o executor escreve a proposta detalhada do bloco 2 (aceites, arquivos e pacote de decisões), que passa pela auditoria DOCUMENTO antes de o Marcos ativá-la.
 
 ## Bloco 2 — Assuntos (detalhados no checkpoint do bloco 1)

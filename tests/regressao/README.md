@@ -453,6 +453,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-59 | A continuidade histórica aceita PL implícito infinito ou indeterminado | `sentinela/data/fii_elegibilidade.py` | Codex 12, R2 do bloco 1 | `test_bug_4_59_pl_implicito_nao_finito.py` | F4-C50 | corrigido |
 | BUG-4-60 | Uma emissão exatamente no limiar k_PL = 0,5 pode abster após arredondamento binário | `sentinela/data/fii_elegibilidade.py` | Codex 12, R2 do bloco 1 | `test_bug_4_60_emissao_no_limiar_kpl.py` | F4-C51 | corrigido |
 | BUG-4-61 | Uma data com somente linhas 010 sem negócios vira pregão esperado | `sentinela/data/proventos_b3.py` | Codex 12, R2 do bloco 1 | `test_bug_4_61_pregao_sem_negocios.py` | F4-C52 | corrigido |
+| BUG-4-62 | A variação de cotas abaixo do de minimis aparece em emissoes no histórico nos dois sentidos | `sentinela/data/rendimento_fii.py` | Codex 12, R2 do bloco 1 | `test_bug_4_62_residuo_listado_como_emissao.py` | F4-C53 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

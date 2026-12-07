@@ -2068,3 +2068,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Status:** sucesso
 - **O que foi feito:** BUG-4-61. Exige TOTNEG positivo nas consultas do calendário anual. Um negócio de outro ativo prova a data e continua exigindo cobertura do fundo.
 - **Testes:** D27 em `tests/regressao/test_bug_4_61_pregao_sem_negocios.py`. Dois vermelhos com ZIPs reais pelo leiaute B3 → PASS. Controles com negociação validam o calendário e a causa da lacuna do fundo. Evidência em `outputs/bug-4-61-vermelho.txt`. Suíte do item registrada no gate final. Mutação calendario_do_banco 83/95 (medição reexecutada com F4-C49). Golden igual (SHA256 6ad8308191a7c971…).
+
+### F4-C53 — fix: exclude de minimis share changes from historical issuances
+- **Executor:** codex (GPT-6)
+- **Status:** sucesso
+- **O que foi feito:** BUG-4-62. Aplica na saída histórica o de minimis bilateral já usado pela D1. A seção 3a da ficha governa a análise de hoje.
+- **Testes:** D27 em `tests/regressao/test_bug_4_62_residuo_listado_como_emissao.py`. Dois vermelhos (uma cota a mais ou a menos no Informe) → PASS, com emissão material como controle. Evidência em `outputs/bug-4-62-vermelho.txt`. Suíte do item registrada no gate final. Mutação rendimento_fii.avaliar 231/245. Golden igual (SHA256 6ad8308191a7c971…).
