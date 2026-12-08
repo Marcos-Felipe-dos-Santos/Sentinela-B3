@@ -1107,7 +1107,7 @@ def fontes_padrao(
         Fonte(
             "cdi", lambda: macro.gravar_cdi(conn, provedor_macro, dia, coleta), _dia_util,
             _maximo("SELECT MAX(data) FROM benchmarks WHERE serie = 'CDI'"),
-            dia_util_anterior, 1, uteis,
+            dia_util_anterior, 2, uteis,  # decisão de 08/12/2026 (tarde)
         ),
         Fonte(
             "universo", lambda: {"listagens": universo.gerar(conn, _iso(coleta))}, _todo_dia,

@@ -32,7 +32,8 @@ O corte da análise é sempre o da regra de publicação: só entra o que foi pu
 | Feriados ANBIMA | `macro.gravar_series` (`anbima`) | anual | mensal, e no primeiro fechamento de cada ano | 1 mês |
 | Focus (BCB) | `macro.gravar_series` (`focus`) | semanal, às segundas | diária, com reaproveitamento pelo hash | 1 semana |
 | IPCA e agenda do IBGE | `macro.gravar_series` (`ipca`) | mensal, na data da agenda | diária na semana da divulgação; semanal no resto do mês | 1 dia depois da data da agenda |
-| Meta Selic (SGS 432) e CDI (SGS 12) | `macro.gravar_series` (`selic`), `macro.gravar_cdi` | diária | diária, em dia útil | 1 dia útil |
+| Meta Selic (SGS 432) | `macro.gravar_series` (`selic`) | diária | diária, em dia útil | 1 dia útil |
+| CDI (SGS 12) | `macro.gravar_cdi` | diária, com o dia útil anterior (horário a conferir no F4-6) | diária, em dia útil | 2 dias úteis (decisão de 08/12/2026, tarde) |
 | IF.data (BCB) | nenhuma hoje: `ifdata` só consulta a fonte corrente | trimestral | Fase 5: semanal | 1 trimestre depois da data-base esperada |
 | Universo | `universo.gerar` | derivado das cargas acima | diária, depois das cargas | — |
 

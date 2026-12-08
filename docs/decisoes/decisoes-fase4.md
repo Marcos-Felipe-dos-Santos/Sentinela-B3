@@ -485,3 +485,5 @@ Se o fechamento manual terminar limpo e dentro de 3 h: reabrir o F4-3, aplicar o
 3. **Divergências de 08/12:** as 19 divergências vêm da execução interrompida com preços até 30/11; registradas como explicadas, sem bug.
 
 Depois do F4-3c: novo fechamento manual limpo, com backup verificado antes em `/mnt/e`. Se terminar `concluido`, reabrir o F4-3, aplicar o `stash@{0}`, mostrar ao Marcos o comando `Register-ScheduledTask` exato das 06h00 e parar para ele autorizar.
+
+**Errata (executor, F4-3c):** a seção «Aplicação da decisão 2» atribuiu o `concluido_com_falhas` de 08/12 ao CDI. Isso estava errado. O CDI teve atraso 1 com tolerância 1, que é aviso pela §4 da ficha. As únicas ocorrências que tiraram o fechamento de `concluido` foram as 19 divergências. A decisão 1 acima vale como regra própria.

@@ -2337,3 +2337,20 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **F4-3 segue `[!]`:** a execução não terminou limpa, condição da decisão para reabrir o item. Decisão pendente do Marcos: a tolerância do CDI ou a hora de publicação do SGS 12.
 
 - **Decisões do Marcos de 08/12/2026 (tarde)** (em `decisoes-fase4.md` e na §9 da ficha): tolerância de 2 dias úteis só para o CDI (item F4-3c na fila, antes do F4-3); critério de duração «terminar antes das 10h00», com item de dois processos só acima de 3h45 num fechamento real; as 19 divergências de 08/12 ficam explicadas, sem bug. Os downloads da CVM não entraram na medição de 2:58:33.
+
+## F4-3c · fix · Tolerância de 2 dias úteis para o CDI — claude-code, 08/12/2026
+
+- **Errata do registro do fechamento medido (`2e73907`):** o `concluido_com_falhas` de 08/12 **não** veio do CDI.
+  - Na saúde gravada, o CDI tem atraso 1 com tolerância 1. Pela regra da §4 (`atraso > tolerância` abre incidente), isso dá só aviso, e aviso não tira o fechamento de `concluido`.
+  - O `incidentes.jsonl` não tem incidente do CDI. As únicas ocorrências não-aviso são as 19 divergências, já explicadas pelo Marcos.
+  - A errata está também em `docs/decisoes/decisoes-fase4.md`. Esse arquivo não está na lista do item, mas entrou neste commit `fix:` porque o erro foi achado aqui (desvio declarado).
+  - O executor leu «atrasada» na saúde como falha sem conferir o nível. A decisão 1 do Marcos continua valendo como regra própria: com tolerância 2, um atraso de 2 dias úteis deixa de abrir incidente.
+- **D27:** o vermelho veio antes da mudança (`outputs/F4-3c/vermelho.txt`). Com o CDI 2 dias úteis atrás, o teste esperava aviso e recebia incidente; e a tolerância do CDI era 1.
+- **Correção (`sentinela/services/fechamento.py`, `fontes_padrao`):** a tolerância do CDI passa a 2 dias úteis; a da meta Selic segue 1.
+- **Ficha:** na tabela da §2, a linha «Meta Selic e CDI» foi separada em duas, e o CDI aparece com 2 dias úteis e o horário de publicação a conferir no F4-6.
+- **Testes:**
+  - o teste das tolerâncias da ficha agora espera `cdi: 2`;
+  - o teste paramétrico novo cobre atrasos de 1, 2 e 3 dias úteis: com 1, aviso nas duas fontes; com 2, aviso no CDI e incidente na Selic; com 3, incidente nas duas.
+- **Mutação** (`outputs/F4-3c/`, isolada, `--max-children 2`, `x_fontes_padrao*`): 442/467 = 94,6%. Nenhum sobrevivente na linha da tolerância do CDI. Os vizinhos mudam só a caixa do SQL (equivalentes) ou estão em linhas anteriores ao item (`universo.gerar(None, …)`).
+
+- **Gate** (`gate.py --item F4-3c`): 6267 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual (6ad8308191a7c971…).

@@ -843,7 +843,7 @@ def test_fontes_padrao_na_ordem_da_ficha_sem_eventos_de_fii_nem_ifdata(
     assert {nome: f.tolerancia for nome, f in fontes.items()} == {
         "referencia": 3, "cotahist": 1, "ibovespa": 1, "dfp": 3, "itr": 3, "fca": 3, "fre": 3,
         "fii_informe": 3, "tesouro": 1, "anbima": 31, "focus": 7, "ipca": 7, "selic": 1,
-        "cdi": 1, "proventos_watchlist": 1, "proventos_universo": 7, "universo": 1,
+        "cdi": 2, "proventos_watchlist": 1, "proventos_universo": 7, "universo": 1,
     }  # fmt: skip
 
 
@@ -958,6 +958,34 @@ def test_referencia_e_universo(conn, monkeypatch):
     assert fontes["referencia"].cobertura(conn) == D
     assert fontes["universo"].coletar() == {"listagens": 7}
     assert chamadas == [COLETA.isoformat()]
+
+
+@pytest.mark.parametrize(
+    ("ultima", "nivel_cdi", "nivel_selic"),
+    [("2026-12-04", "aviso", "aviso"),  # 1 dia útil: normal nas duas
+     ("2026-12-03", "aviso", "incidente"),  # 2 dias úteis: só o CDI tolera
+     ("2026-12-02", "incidente", "incidente")],  # 3 dias úteis: incidente nas duas
+)  # fmt: skip
+def test_cdi_tolera_dois_dias_uteis_e_a_selic_um(
+    conn, monkeypatch, ultima, nivel_cdi, nivel_selic
+):
+    """Decisão do Marcos de 08/12/2026 (tarde): 2 dias úteis de tolerância só para o CDI."""
+    fontes, _ = _fontes_padrao(conn, monkeypatch)
+    conn.execute(
+        "INSERT INTO benchmarks VALUES ('CDI', ?, 1, '1', 'f', 'c', 'h')", (ultima,)
+    )
+    conn.execute(
+        "INSERT INTO series_macro VALUES ('sgs_432', ?, 15, NULL, '{}', 'f', 'c', 'h')",
+        (ultima,),
+    )
+    saude, ocorrencias = fechamento.coletar_e_medir(
+        conn, [fontes["selic"], fontes["cdi"]], D, COLETA
+    )
+    assert {o["origem"]: o["nivel"] for o in ocorrencias} == {
+        "cdi": nivel_cdi, "selic": nivel_selic,
+    }  # fmt: skip
+    assert saude["cdi"]["tolerancia"] == 2
+    assert saude["selic"]["tolerancia"] == 1
 
 
 def test_coberturas_pelo_banco(conn, monkeypatch):
