@@ -12,18 +12,11 @@ Pela CLI, com banco vazio e sem coleta: as análises de um mesmo fechamento prec
 mesma memória de remontagens.
 """
 
-import pytest
-
 from sentinela import cli
 from sentinela.services import historico
 from sentinela.services.analyze_asset import AnalysisService
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-4-68: o fechamento não divide as remontagens entre os ativos; item da fila "
-    "que corrige a definir pelo Marcos (cli.py fora do F4-3)",
-)
 def test_bug_4_68_analises_do_fechamento_dividem_as_remontagens(tmp_path, monkeypatch):
     memorias = []
     original = AnalysisService.analisar

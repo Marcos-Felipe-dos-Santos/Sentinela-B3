@@ -92,12 +92,12 @@ def _fechamento(args: argparse.Namespace) -> int:
     banco até D. A coleta usa sempre o relógio real.
     """
     import sqlite3
-    from contextlib import closing
+    from contextlib import ExitStack, closing
 
     from fii_engine import FIIEngine
     from sentinela.data.referencia import universo
     from sentinela.data.store import migracoes, unico
-    from sentinela.services import fechamento
+    from sentinela.services import fechamento, historico
     from sentinela.services.analyze_asset import AnalysisService
     from technical_engine import TechnicalEngine
     from valuation_engine import ValuationEngine
@@ -114,7 +114,16 @@ def _fechamento(args: argparse.Namespace) -> int:
         None, ValuationEngine(), FIIEngine(), TechnicalEngine(), hoje=dia
     )
 
+    # BUG-4-68: as análises do fechamento dividem as remontagens dos ZIPs da CVM, como no
+    # backtest (F3-8e). O bloco abre na primeira análise, que `executar` só chama depois da
+    # coleta: o banco da CVM não muda dentro dele.
+    remontagens, abertas = ExitStack(), []
+
     def analisar(ticker: str):
+        if not abertas:
+            abertas.append(
+                remontagens.enter_context(historico.remontagens_compartilhadas())
+            )
         return servico.analisar(
             ticker, as_of, use_ai=False, offline=True, banco_offline=banco
         )
@@ -122,7 +131,7 @@ def _fechamento(args: argparse.Namespace) -> int:
     retroativo = dia < agora.date()
     if retroativo and not args.sem_coleta:
         print("fechamento retroativo: sem coleta, só o banco até D", file=sys.stderr)
-    with closing(sqlite3.connect(banco)) as conn:
+    with remontagens, closing(sqlite3.connect(banco)) as conn:
         migracoes.aplicar(conn)
         coleta = not (args.sem_coleta or retroativo)
         fontes = _fontes_reais(conn, args, dia, agora, vigiados) if coleta else []

@@ -1897,3 +1897,62 @@ def test_comando_sem_coleta_de_hoje_nao_conta_no_gate(tmp_path, capsys):
         assert banco.execute(
             "SELECT retroativo, no_prazo FROM fechamentos"
         ).fetchone() == (0, 0)
+
+
+# --- F4-3a (BUG-4-68): remontagens da CVM divididas só nas análises ---------------------------
+
+
+def test_comando_divide_as_remontagens_so_depois_da_coleta(
+    tmp_path, monkeypatch, capsys
+):
+    from sentinela import cli
+    from sentinela.services import historico
+    from sentinela.services.analyze_asset import AnalysisService
+
+    vistas = {"coleta": [], "analise": []}
+
+    def coletar():
+        vistas["coleta"].append(historico._REMONTAGENS.get())
+        return {}
+
+    fonte = fechamento.Fonte(
+        "falsa", coletar, lambda d: True, lambda c: None, lambda d: d, 1
+    )
+    monkeypatch.setattr(cli, "_fontes_reais", lambda *a, **k: [fonte])
+    original = AnalysisService.analisar
+
+    def analisar(self, ticker, as_of=None, **kwargs):
+        vistas["analise"].append(historico._REMONTAGENS.get())
+        return original(self, ticker, as_of, **kwargs)
+
+    monkeypatch.setattr(AnalysisService, "analisar", analisar)
+    vigiados = tmp_path / "watchlist.txt"
+    vigiados.write_text("TSTE3\nTSTF3\nTSTG3\n", encoding="utf-8")
+    cli.main(
+        ["fechamento", "--banco", str(tmp_path / "banco.db"), "--saida",
+         str(tmp_path / "saida"), "--watchlist", str(vigiados)]
+    )  # fmt: skip
+    capsys.readouterr()
+    assert vistas["coleta"] == [None]  # o banco da CVM muda na coleta: fora do bloco
+    primeira, *demais = vistas["analise"]
+    assert isinstance(primeira, dict) and len(demais) == 2
+    assert all(memoria is primeira for memoria in demais)
+    assert historico._REMONTAGENS.get() is None  # o bloco fecha com o fechamento
+
+
+def test_comando_sem_analise_nao_abre_o_bloco(tmp_path, monkeypatch, capsys):
+    from sentinela.services import historico
+
+    entradas = []
+    original = historico.remontagens_compartilhadas
+
+    def contar():
+        entradas.append(1)
+        return original()
+
+    monkeypatch.setattr(historico, "remontagens_compartilhadas", contar)
+    assert _cli(tmp_path, "--as-of", "2026-12-01T07:00:00-03:00") == fechamento.SAIDA_OK
+    capsys.readouterr()
+    assert (
+        entradas == []
+    )  # banco vazio e sem watchlist: nenhum ativo, nenhuma remontagem
