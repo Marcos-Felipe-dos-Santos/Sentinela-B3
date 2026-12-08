@@ -465,3 +465,15 @@ Ordem dada: F4-2 (4ª rodada e commit), F4-3, F4-5, F4-6. Parar no próximo `[!]
 4. **Trava de 08/12.** Antes do fechamento manual, conferir se a trava de 08/12 (estado `iniciado`) já expirou. A linha do estado não é apagada.
 
 Se o fechamento manual terminar limpo e dentro de 3 h: reabrir o F4-3, aplicar o `stash@{0}`, mostrar ao Marcos o comando `Register-ScheduledTask` exato (às 06h00) e parar para ele autorizar o registro.
+
+### Aplicação da decisão 2 (08/12/2026, executor claude-code)
+
+- **Medição:** fechamento manual pela CLI no banco real, depois do F4-3a e do F4-3b (commit `ed1e77e`), com backup verificado antes em `/mnt/e/sentinela-backups/2026-12-08-f4-3-medida/`. Duração total de **2:58:33** (12h57 às 15h56, `/usr/bin/time -v`), pico de memória residente de 5,8 GB, um núcleo a 99%, 762 ativos analisados e nenhuma falha de análise.
+- **Janela:** pela regra «até 3 h», a janela passa a ser **das 06h00 às 10h00**. A §3 de `docs/metodologia/fechamento.md` foi atualizada.
+- **Ressalvas da medição:**
+  - a folga sobre as 3 h é de 1 min 27 s;
+  - DFP, ITR, FRE, FCA e o Informe de FII não foram baixados de novo, porque a execução interrompida da manhã já os tinha baixado em D. Uma execução às 06h00 faz esses downloads; o tempo deles não foi medido.
+- **Execução não limpa:** o estado final de 08/12 é `concluido_com_falhas`.
+  - A fonte `cdi` (SGS 12, tolerância de 1 dia útil) ficou atrasada: a coleta das 12h57 trouxe dados só até 04/12, para 07/12 esperado. Às 16h o SGS já devolvia 07/12. Se o SGS publica o CDI de D−1 só depois das 06h00, o fechamento das 06h00 terminaria `concluido_com_falhas` todos os dias. A hora de publicação não foi verificada.
+  - Os 19 incidentes de divergência abertos (8 ativos) vêm da execução interrompida da manhã, que analisou com preços até 30/11. Agora há preços até 07/12.
+- Por isso o F4-3 **não foi reaberto** e o `stash@{0}` segue guardado: a condição «limpo» da decisão não foi cumprida.

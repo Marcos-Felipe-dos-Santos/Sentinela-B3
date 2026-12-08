@@ -2322,3 +2322,16 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Ressalvas** (as da revisão em `docs/loop/pendencias.md`, 08/12/2026): no primeiro pregão de cada mês (por exemplo, D = 01/12 com esperado 30/11), o mês fechado vai pelo mensal, como decidido. Às 06h00 do dia 1º, o mensal do mês anterior pode ainda não estar publicado; nesse caso a fonte falha com aviso até o tolerado. Conferir a hora de publicação no F4-6.
 - **Mutação** (`outputs/F4-3b/`, isolada, `--max-children 2`, `x_fontes_padrao*` e `x__tem_pregao*`): 447/475 = 94,1%. Os sobreviventes das linhas novas são equivalentes: a caixa do SQL de `_tem_pregao` e `timedelta(days=2)` no lugar de 1, que cai no mesmo mês anterior. O resumo «nada a baixar» ganhou asserção completa depois da primeira rodada (443/475).
 - **Gate** (`gate.py --item F4-3b`): 6264 passed, 1 skipped, 1 xfailed; Ruff verde (check e format); golden igual (6ad8308191a7c971…). O aviso «fora da linha do item» vem do README e do teste de regressão, que a linha do item cita como «regressão BUG-4-69».
+
+## F4-3 · fechamento manual medido (decisão 2 do Marcos de 08/12/2026) — claude-code, 08/12/2026
+
+- **Backup antes:** `/mnt/e/sentinela-backups/2026-12-08-f4-3-medida/20261208T113725273829Z/` (sha256 bc708569…), `iguais` e `restauracao_iguais` verdadeiros.
+- **Trava de 08/12:** o estado `iniciado` (início às 05h13) já tinha expirado (mais de 6 h). A linha não foi apagada; o fechamento a atualizou pelo `ON CONFLICT`.
+- **Medição** (`outputs/F4-3-medida/`: `tempo.txt` de `/usr/bin/time -v`, `memoria.txt` com amostras por minuto):
+  - 2:58:33 de duração total, código 0;
+  - pico de memória residente de 5,8 GB (a amostra por minuto chegou a 2,1 GB);
+  - 762 ativos analisados, nenhuma falha de análise.
+  - O log da aplicação não foi lido.
+- **Resultado:** `concluido_com_falhas`, pela fonte `cdi` atrasada (dados até 04/12, esperado 07/12). Às 16h o SGS 12 já devolvia 07/12.
+- **Janela ampliada** para as 06h00 às 10h00 na §3 da ficha, pela regra «até 3 h». As ressalvas da medição estão em `decisoes-fase4.md`.
+- **F4-3 segue `[!]`:** a execução não terminou limpa, condição da decisão para reabrir o item. Decisão pendente do Marcos: a tolerância do CDI ou a hora de publicação do SGS 12.
