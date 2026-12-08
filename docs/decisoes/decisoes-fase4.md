@@ -451,3 +451,17 @@ Ordem dada: F4-H09a (com `fii_engine.py` autorizado só para a Selic do contexto
 3. **F4-3 autorizado.** Depois do commit do F4-2 e de um fechamento manual completo pela CLI sem falha, registrar a tarefa no Agendador do Windows (via `wsl.exe`), diária às 06h00, «executar assim que possível após horário perdido», sem execução simultânea; documentar em `docs/operacao.md` e mostrar o comando exato ao Marcos antes de registrar.
 
 Ordem dada: F4-2 (4ª rodada e commit), F4-3, F4-5, F4-6. Parar no próximo `[!]`, antes do limite de uso (com passagem) ou quando o piloto estiver pronto para ligar.
+
+## Decisões do Marcos de 08/12/2026 sobre o `[!]` do F4-3
+
+1. **Correções autorizadas**, cada uma como item `fix:` com D27, mutação ≥ 80% (isolada com `setsid` e `--max-children 2`), golden igual, revisão e commit:
+   - **BUG-4-68:** em `sentinela/cli.py`, dividir entre os ativos as remontagens dos ZIPs da CVM, como faz o backtest;
+   - **BUG-4-69:** em `fechamento.py`, baixar no mês corrente os COTAHIST **diários** publicados até D; o mensal fica só para meses fechados. Corrigir também a tabela da §2 de `docs/metodologia/fechamento.md` sobre o COTAHIST.
+2. **Duração.** Depois das duas correções, rodar um fechamento manual completo no banco real, com backup verificado antes em `/mnt/e`, e medir a duração total.
+   - Até 3 h: a janela passa a ser das 06h00 às 10h00 (antes da abertura do pregão), com registro.
+   - Acima de 3 h: parar com `[!]`, mostrar a medição e o uso de memória e propor a análise em dois processos paralelos.
+   - A análise incremental fica para a Fase 5.
+3. **Desvio registrado:** a primeira revisão do registro do `[!]` do F4-3 leu o log do fechamento.
+4. **Trava de 08/12.** Antes do fechamento manual, conferir se a trava de 08/12 (estado `iniciado`) já expirou. A linha do estado não é apagada.
+
+Se o fechamento manual terminar limpo e dentro de 3 h: reabrir o F4-3, aplicar o `stash@{0}`, mostrar ao Marcos o comando `Register-ScheduledTask` exato (às 06h00) e parar para ele autorizar o registro.
