@@ -2354,3 +2354,4 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Mutação** (`outputs/F4-3c/`, isolada, `--max-children 2`, `x_fontes_padrao*`): 442/467 = 94,6%. Nenhum sobrevivente na linha da tolerância do CDI. Os vizinhos mudam só a caixa do SQL (equivalentes) ou estão em linhas anteriores ao item (`universo.gerar(None, …)`).
 
 - **Gate** (`gate.py --item F4-3c`): 6267 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual (6ad8308191a7c971…).
+- **Fila corrigida** (commit `docs:` à parte): o motivo do bloqueio do F4-3 passa a citar as 19 divergências, não o CDI, conforme a errata.
