@@ -14,29 +14,26 @@ Suíte em 25/11/2026: 5370 passed, 1 skipped, 24 xfailed.
 
 ## Fase atual
 
-**Fase 4 ativa** no branch `v2/fase-4` (ativação em 24/11/2026), só com os
-**blocos 0 e 1** de `docs/loop/fila.md`: bloco 0, correções do app; bloco 1,
-dados históricos (prazo de 2 semanas). O bloco 2 (a Fase 4 original) será
-detalhado e auditado no checkpoint do bloco 1. Decisões em
+**Fase 4 ativa** no branch `v2/fase-4`. Blocos 0 e 1 concluídos (checkpoint do
+bloco 1 em 06/12/2026). **Bloco 2 ativo desde 07/12/2026**, só o nível A da
+proposta (`docs/loop/fila-bloco2-proposta.md`): operação diária, rastreabilidade
+e risco; gate de 10 pregões consecutivos. Decisões em
 `docs/decisoes/decisoes-fase4.md`. Executores alternados Claude Code e Codex.
 O mantenedor trabalha num branch local por fase e só publica nos checkpoints.
 
 Arquivos travados nesta fase, com as exceções abaixo: `config.py`,
 `database.py`, `fii_engine.py`, `sentinela/methods/**` e esta seção.
 
-Exceções autorizadas pelo Marcos (decisões de 23/11/2026):
-- `fii_engine.py`: só nos itens F4-A01, F4-A07 e F4-A07b, este depois da
-  ficha FII aprovada.
-- `config.py`: só `get_taxa_real` e o cache da taxa real (F4-A04); nunca
-  `MacroContext` nem `_normalizar_dy`.
-- `docs/loop/**`: operação normal da fila (fila, diário, pendências,
-  passagem, auditorias, protocolo quando o item pedir).
+Exceções autorizadas pelo Marcos:
+- `fii_engine.py`: itens F4-A01, F4-A07 e F4-A07b (23/11/2026); e, no item
+  F4-H09a (07/12/2026), só a leitura da Selic do contexto do FII pelo banco até
+  D, sem mudar a lente nem os cálculos de rendimento.
+- `config.py`: só `get_taxa_real` e o cache da taxa real (F4-A04) e o bloco do
+  logging (F4-A00a); nunca `MacroContext` nem `_normalizar_dy`.
+- `database.py`: só no item F4-A11, sem mudar esquema nem dados.
+- `docs/loop/**`: operação normal da fila.
 - `sentinela/methods/**`: só em item cuja ficha esteja aprovada pelo Marcos
   antes do código.
-- `config.py`: também o bloco de configuração do logging
-  (`logging.basicConfig` e vizinhos), só no item F4-A00a.
-- `database.py`: só no item F4-A11 (validação de `adicionar_posicao` e erros
-  SQLite em `remover_posicao`), sem mudar esquema nem dados.
 
 ## Regra fundamental: especificação externa
 
