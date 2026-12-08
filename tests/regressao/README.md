@@ -455,6 +455,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-61 | Uma data com somente linhas 010 sem negócios vira pregão esperado | `sentinela/data/proventos_b3.py` | Codex 12, R2 do bloco 1 | `test_bug_4_61_pregao_sem_negocios.py` | F4-C52 | corrigido |
 | BUG-4-62 | A variação de cotas abaixo do de minimis aparece em emissoes no histórico nos dois sentidos | `sentinela/data/rendimento_fii.py` | Codex 12, R2 do bloco 1 | `test_bug_4_62_residuo_listado_como_emissao.py` | F4-C53 | corrigido |
 | BUG-4-66 | Na análise numa data passada, a Selic do contexto do FII vinha do SGS corrente (`MacroContext`, rede ou cache) e não do `sgs_432` do `series_macro` até D; com a lente abstida, ficava nula mesmo com a série no banco | `fii_engine.py`, `sentinela/services/historico.py`, `sentinela/data/providers/macro.py` | fila do bloco 2 (H09a) | `test_bug_4_66_selic_historica_do_banco.py` | F4-H09a | corrigido |
+| BUG-4-67 | Na análise de hoje, o P/VP do FII ficava no resultado sem VP datado (o do yfinance ou da brapi), com VP de mais de três meses civis ou sem a base entre o mês do VP e o preço provada, sem competência nem idade visíveis | `market_engine.py`, `sentinela/services/historico.py`, `sentinela/reports/rastreabilidade.py` | fila do bloco 2 (F4-10, aceite 2 da ficha FII 1.4) | `test_bug_4_67_pvp_fii_de_hoje.py` | F4-10 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

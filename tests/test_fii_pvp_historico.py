@@ -82,6 +82,7 @@ def _dados(
         motor._buscar_yfinance(TICKER, dados)
         motor._buscar_cvm_fii(TICKER, dados, as_of=as_of)
         motor._buscar_rendimento_fii(TICKER, dados, as_of=as_of)
+        motor._pvp_fii(dados, motor.dia)  # a cascata aplica a regra depois do rendimento
     return dados
 
 
@@ -190,7 +191,7 @@ def test_servico_historico_mostra_a_competencia_e_o_pvp(tmp_path, monkeypatch):
 
 
 def _motor(dia=date(2024, 1, 20)):
-    """Só o dia do motor: `_pvp_fii` lê `dados` e `self.dia`, sem banco."""
+    """Só o dia do motor: `_pvp_fii` lê `dados` e o dia dado, sem banco."""
     motor = historico.MotorHistorico.__new__(historico.MotorHistorico)
     motor.dia = dia
     return motor
@@ -206,7 +207,7 @@ BASE = {"mes_final": "2023-12", "cobertura": {"ancora": "2023-12-29"}}
 def test_vp_ou_competencia_invalidos_abstem_sem_valor(referencia, vp, competencia):
     dados = {"cvm_fii_dt_referencia": referencia, "vpa": vp, "pvp": 0.8,
              "continuidade_fii": BASE, "_field_sources": {"pvp": "CVM"}}  # fmt: skip
-    _motor()._pvp_fii(dados)
+    _motor()._pvp_fii(dados, date(2024, 1, 20))
     assert dados["vp_fii"] == {
         "competencia": competencia,
         "idade_meses": None,
@@ -231,7 +232,7 @@ def test_base_do_proprio_vp_ate_o_preco(continuidade, pvp, motivo):
     """A cobertura D2 tem de partir do mês do próprio VP, com P/VP positivo."""
     dados = {"cvm_fii_dt_referencia": "2023-12-01", "vpa": 100.0, "pvp": pvp,
              "continuidade_fii": continuidade, "_field_sources": {"pvp": "CVM"}}  # fmt: skip
-    _motor()._pvp_fii(dados)
+    _motor()._pvp_fii(dados, date(2024, 1, 20))
     assert dados["vp_fii"] == {
         "competencia": "2023-12",
         "idade_meses": 1,

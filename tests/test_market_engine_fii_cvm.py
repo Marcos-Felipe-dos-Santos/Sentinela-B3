@@ -6,6 +6,7 @@ para a cascata: Informe Mensal pelo CNPJ do índice oficial (sem reserva no mapa
 
 import pytest
 
+from market_engine import MOTIVO_PVP_VP_INVALIDO
 from tests.test_market_engine import ReferenciaDosMapas, _engine, _historico
 
 INFO = {
@@ -48,14 +49,16 @@ def test_fii_recebe_pvp_oficial_pela_cascata(monkeypatch):
     dados = _cascata(monkeypatch, informe)
     assert informe.cnpjs == ["11.728.688/0001-47"]  # do mapa, sem o índice oficial
     assert dados["vpa"] == 100.0
-    assert dados["pvp"] == pytest.approx(
-        0.9
-    )  # preço ÷ valor da cota, sobre o 1,5 do yfinance
+    # preço ÷ valor da cota, sobre o 1,5 do yfinance; sem o complemento da B3, a base entre o
+    # VP e o preço fica indeterminada e o P/VP só no bruto da CVM (F4-10, BUG-4-67)
+    assert dados["valores_por_fonte"]["CVM"]["pvp"] == pytest.approx(0.9)
+    assert "pvp" not in dados
+    assert dados["vp_fii"]["competencia"] == "2026-08"
+    assert dados["vp_fii"]["valor_cota"] == 100.0
     assert dados["patrimonio_liquido"] == 5_000_000_000.0
     assert dados["cotas_emitidas"] == 50_000_000.0
     assert dados["cvm_fii_dt_referencia"] == "2026-08-01"
     assert dados["cvm_disponivel"] is True
-    assert dados["field_provenance"]["pvp"]["provenance"]["source"] == "CVM"
     assert dados["proveniencia"]["vpa"] == INFORME["proveniencia"]
 
 
@@ -69,7 +72,10 @@ def test_fii_recebe_pvp_oficial_pela_cascata(monkeypatch):
 )
 def test_falha_do_informe_mantem_as_outras_fontes(monkeypatch, informe):
     dados = _cascata(monkeypatch, informe)
-    assert dados["pvp"] == 1.5  # o do yfinance fica
+    # F4-10: o do yfinance fica só no bruto da fonte; sem VP datado, sai do resultado
+    assert dados["valores_por_fonte"]["yfinance"]["pvp"] == 1.5
+    assert "pvp" not in dados
+    assert dados["vp_fii"]["abstencao_pvp"] == MOTIVO_PVP_VP_INVALIDO
     assert "vpa" not in dados
     assert dados["cvm_disponivel"] is False
     if informe.erro:
@@ -153,7 +159,8 @@ def test_informe_com_data_ilegivel_vira_aviso_sem_numero(monkeypatch):
         {"abstencao": "Informe Mensal com Data_Referencia ilegível"}
     )
     dados = _cascata(monkeypatch, informe)
-    assert dados["pvp"] == 1.5
+    assert "pvp" not in dados  # F4-10: o 1,5 do yfinance fica só no bruto da fonte
+    assert dados["vp_fii"]["abstencao_pvp"] == MOTIVO_PVP_VP_INVALIDO
     assert "vpa" not in dados
     assert (
         "Informe Mensal do FII não usado: Informe Mensal com Data_Referencia ilegível"

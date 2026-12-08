@@ -411,3 +411,66 @@ def test_gordon_real_exibe_versao_intermediarios_e_dva():
         "Tesouro Transparente",
     ):
         assert texto in html
+
+
+@pytest.mark.parametrize(
+    ("vp_fii", "pvp", "esperados"),
+    [
+        (
+            {"competencia": "2026-05", "idade_meses": 4, "valor_cota": 100.0,
+             "abstencao_pvp": "VP por cota com mais de três meses civis no corte "
+             "(competência 2026-05, 4 meses)"},
+            None,
+            ["VP da competência 2026-05, idade no corte: 4 (meses civis)",
+             "P/VP fora do resultado: VP por cota com mais de três meses civis no corte",
+             "P/VP bruto de cada fonte, antes da regra: CVM 0,9000, yfinance 1,5000"],
+        ),
+        (
+            {"competencia": "2026-08", "idade_meses": 1, "valor_cota": 100.0,
+             "abstencao_pvp": None},
+            0.9,
+            ["VP da competência 2026-08, idade no corte: 1 (meses civis)",
+             "P/VP bruto de cada fonte, antes da regra: CVM 0,9000, yfinance 1,5000"],
+        ),
+        (
+            {"competencia": None, "idade_meses": None, "valor_cota": None,
+             "abstencao_pvp": "VP por cota ausente ou inválido no corte"},
+            None,
+            ["; P/VP fora do resultado: VP por cota ausente ou inválido no corte"],
+        ),
+    ],
+)  # fmt: skip
+def test_pvp_do_fii_mostra_competencia_idade_motivo_e_bruto(vp_fii, pvp, esperados):
+    """F4-10 (ficha FII 1.4, §3d): o insumo P/VP traz o VP datado e o bruto de cada fonte."""
+    brutos = {"CVM": {"pvp": 0.9}, "yfinance": {"pvp": 1.5}}
+    dados = _fii(pvp=pvp, vp_fii=vp_fii, valores_por_fonte=brutos)
+    if vp_fii["competencia"] is None:
+        dados["valores_por_fonte"] = {}
+    (insumo,) = [i for i in _contexto(dados, eh_fii=True)["insumos"] if i["campo"] == "pvp"]
+    for esperado in esperados:
+        assert esperado in insumo["proveniencia"]
+    assert "VP da competência" in insumo["proveniencia"] or vp_fii["competencia"] is None
+    assert "não pontua" not in insumo["proveniencia"]
+    if vp_fii["competencia"] is None:
+        assert "bruto" not in insumo["proveniencia"]
+
+
+@pytest.mark.parametrize(
+    ("dados", "esperado"),
+    [
+        ({"pvp": 0.9}, ""),
+        ({"pvp": None}, "; ausente: a lente de P/VP se abstém e não pontua (F2A-11)"),
+        (
+            {"vp_fii": {"competencia": "2026-08", "idade_meses": None,
+                        "abstencao_pvp": "base entre VP e preço indeterminada"},
+             "valores_por_fonte": {"CVM": {"pvp": 0.9}, "brapi": {"dy": 0.1}, "x": None}},
+            "; VP da competência 2026-08"
+            "; P/VP fora do resultado: base entre VP e preço indeterminada"
+            "; P/VP bruto de cada fonte, antes da regra: CVM 0,9000",
+        ),
+        ({"vp_fii": {"competencia": None}, "pvp": 0.9}, ""),
+    ],
+)  # fmt: skip
+def test_texto_do_pvp_do_fii(dados, esperado):
+    """F4-10: o texto exato; fonte sem P/VP ou registro que não é dicionário não entram."""
+    assert rastreabilidade._texto_pvp_fii(dados) == esperado

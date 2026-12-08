@@ -502,7 +502,7 @@ def test_sem_fundamentos_em_fonte_alguma_a_fonte_fica_nula(monkeypatch):
     assert dados["campos_faltantes"] == ["pl", "pvp", "roe", "dy"]
 
 
-def test_fii_without_pl_roe_but_with_dy_pvp_is_not_partial(monkeypatch):
+def test_fii_without_pl_roe_lacks_only_the_pvp_without_dated_vp(monkeypatch):
     engine = _engine(
         monkeypatch,
         historico=_historico(100.0),
@@ -512,10 +512,13 @@ def test_fii_without_pl_roe_but_with_dy_pvp_is_not_partial(monkeypatch):
 
     dados = engine.buscar_dados_ticker("MXRF11")
 
-    assert dados["pvp"] == 0.98
+    # F4-10 (ficha FII 1.4, §3d): o P/VP do yfinance, sem VP datado do Informe, sai do resultado;
+    # P/L e ROE continuam fora dos obrigatórios do FII.
+    assert "pvp" not in dados
+    assert dados["valores_por_fonte"]["yfinance"]["pvp"] == 0.98
     assert dados["dy"] == 0.10
-    assert dados["campos_faltantes"] == []
-    assert dados["dados_parciais"] is False
+    assert dados["campos_faltantes"] == ["pvp"]
+    assert dados["dados_parciais"] is True
 
 
 def test_manual_fii_fallback_fills_missing_dy_pvp(monkeypatch):
@@ -570,7 +573,9 @@ def test_manual_fii_fallback_never_overwrites_fresh_provider_values(monkeypatch)
 
     dados = engine.buscar_dados_ticker("HGLG11")
 
-    assert dados["pvp"] == 1.05
+    # F4-10: sem VP datado, o P/VP do provedor fica só no bruto da fonte
+    assert "pvp" not in dados
+    assert dados["valores_por_fonte"]["yfinance"]["pvp"] == 1.05
     assert dados["dy"] == 0.09
     assert dados["dados_manual"] is False
     assert "manual_fii" not in (dados.get("fonte_fundamentos") or "")

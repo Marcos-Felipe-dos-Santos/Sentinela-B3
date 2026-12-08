@@ -20,11 +20,13 @@ from database import DatabaseManager
 from sentinela.data import (
     acoes_cvm,
     contas_cvm,
+    fii_elegibilidade,
     gordon_cvm,
     liquidez,
     normalizacao,
     proveniencia,
     proventos_b3,
+    rendimento_fii,
     series_cvm,
 )
 from sentinela.data.providers import b3_cotahist, b3_fundos, b3_proventos
@@ -100,6 +102,14 @@ RISCO_FORA_DA_REFERENCIA = 'ticker fora da referência oficial'
 RISCO_FORA_DA_CVM = 'ticker fora da cobertura da CVM'
 RISCO_SEM_REFERENCIA = 'referência oficial indisponível: dados da CVM não consultados'
 RISCO_FII_FORA_DO_INFORME = 'FII fora da cobertura do Informe Mensal'
+# Ficha FII 1.4, §3d, aceite 2: os motivos do próprio P/VP do FII (F4-A07c no histórico, F4-10
+# na análise de hoje).
+MOTIVO_PVP_VP_INVALIDO = "VP por cota ausente ou inválido no corte"
+MOTIVO_PVP_IDADE = (
+    "VP por cota com mais de três meses civis no corte (competência {competencia}, "
+    "{idade} meses)"
+)
+MOTIVO_PVP_BASE = "base entre VP e preço indeterminada"
 MOTIVO_DY_FORA_DA_FAIXA = 'DY fora de 0–25% (invariante dos motores): descartado no merge'
 AVISO_CODIGO_DA_TABELA = 'cvm_code_from_correction_table'
 AVISO_ACOES_FIM_DO_PERIODO = 'shares_end_of_period'
@@ -361,6 +371,14 @@ def _data_do_fechamento(indice: Any) -> str | None:
     try:
         return indice.date().isoformat()
     except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def _competencia(referencia: object) -> str | None:
+    """`AAAA-MM` da data de referência do Informe (`AAAA-MM-DD`); ilegível, `None`."""
+    try:
+        return date.fromisoformat(str(referencia)).strftime("%Y-%m")
+    except ValueError:
         return None
 
 
@@ -636,6 +654,8 @@ class MarketEngine:
                 self._buscar_rendimento_fii(ticker, dados)
             else:
                 self._buscar_rendimento_fii(ticker, dados, as_of=as_of)
+            if self._is_fii_ticker(ticker, dados):
+                self._pvp_fii(dados, _hoje_sp(as_of))
             if as_of is None:
                 self._buscar_proventos_b3(ticker, dados)
             else:
@@ -910,6 +930,60 @@ class MarketEngine:
             dados['b3_fundo'] = {
                 'abstencao': f"complemento da B3 do fundo indisponível: {exc}"
             }
+
+    def _pvp_fii(self, dados: dict[str, Any], dia: date) -> None:
+        """O aceite 2 da ficha FII 1.4 (§3d) no P/VP do FII (F4-A07c no histórico, F4-10 hoje).
+
+        A competência e a idade do VP do Informe (meses civis do mês de referência ao mês de
+        D) ficam visíveis em `vp_fii`. O P/VP sai do resultado com VP ausente ou inválido
+        (inclusive o P/VP de outra fonte, sem VP datado), com mais de três meses civis, ou sem
+        a base entre o mês do próprio VP e o preço provada (`_base_pvp_fii`); a abstenção da
+        lente de rendimento não o tira. O que cada fonte entregou fica em `valores_por_fonte`.
+        """
+        competencia = _competencia(dados.get("cvm_fii_dt_referencia"))
+        vp = dados.get("vpa")
+        idade = None
+        if competencia is None or not fii_elegibilidade.positivo(vp):
+            motivo = MOTIVO_PVP_VP_INVALIDO
+        else:
+            ano, mes = map(int, competencia.split("-"))
+            idade = (dia.year * 12 + dia.month) - (ano * 12 + mes)
+            if idade > rendimento_fii.IDADE_MAXIMA_MESES:
+                motivo = MOTIVO_PVP_IDADE.format(competencia=competencia, idade=idade)
+            elif not fii_elegibilidade.positivo(
+                dados.get("pvp")
+            ) or not self._base_pvp_fii(dados, competencia, dia):
+                motivo = MOTIVO_PVP_BASE
+            else:
+                motivo = None
+        dados["vp_fii"] = {
+            "competencia": competencia,
+            "idade_meses": idade,
+            "valor_cota": None if motivo == MOTIVO_PVP_VP_INVALIDO else vp,
+            "abstencao_pvp": motivo,
+        }
+        if motivo is not None:
+            dados.pop("pvp", None)
+            # sem a fonte, a proveniência montada no fim da cascata não atribui o P/VP à CVM
+            (dados.get("_field_sources") or {}).pop("pvp", None)
+
+    def _base_pvp_fii(self, dados: dict[str, Any], competencia: str, dia: date) -> bool:
+        """Na análise de hoje, a base pelo complemento da B3 do próprio fundo (ficha FII 1.4).
+
+        Resposta válida do fundo e nenhum desdobramento ou grupamento oficial do primeiro dia
+        do mês do VP até D (`evento_de_cota`, a mesma guarda da lente). Sem resposta válida,
+        a base fica indeterminada.
+        """
+        b3 = dados.get("b3_fundo")
+        resposta = b3.get("resposta") if isinstance(b3, dict) else None
+        codigo = str(dados.get("ticker") or "")[:4]
+        if not fii_elegibilidade.resposta_b3_valida(resposta, codigo):
+            return False
+        ano, mes = map(int, competencia.split("-"))
+        evento = fii_elegibilidade.evento_de_cota(
+            resposta["stockDividends"], date(ano, mes, 1), dia
+        )
+        return evento is None
 
     def _contexto_janelas(
         self, dados: dict[str, Any], instante: datetime, *, coletado_em: datetime | None = None

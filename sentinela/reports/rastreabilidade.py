@@ -409,6 +409,34 @@ def _bloco_nao_calculado(inst, motivo: str) -> dict[str, Any]:
     }
 
 
+def _texto_pvp_fii(dados: dict[str, Any]) -> str:
+    """Competência, idade e motivo do P/VP do FII (ficha FII 1.4, §3d; F4-10).
+
+    O P/VP bruto de cada fonte (`valores_por_fonte`) aparece separado do resultado. Sem a
+    regra aplicada (`vp_fii` ausente), o aviso antigo do P/VP ausente (F2A-11).
+    """
+    vp_fii = dados.get("vp_fii")
+    if not isinstance(vp_fii, dict):
+        if dados.get("pvp"):
+            return ""
+        return "; ausente: a lente de P/VP se abstém e não pontua (F2A-11)"
+    texto = ""
+    if vp_fii.get("competencia"):
+        texto += f"; VP da competência {vp_fii['competencia']}"
+        if vp_fii.get("idade_meses") is not None:
+            texto += f", idade no corte: {vp_fii['idade_meses']} (meses civis)"
+    if vp_fii.get("abstencao_pvp"):
+        texto += f"; P/VP fora do resultado: {vp_fii['abstencao_pvp']}"
+    brutos = [
+        f"{fonte} {_formatar(valores['pvp'])}"
+        for fonte, valores in (dados.get("valores_por_fonte") or {}).items()
+        if isinstance(valores, dict) and valores.get("pvp") is not None
+    ]
+    if brutos:
+        texto += f"; P/VP bruto de cada fonte, antes da regra: {', '.join(brutos)}"
+    return texto
+
+
 def _texto_liquidez(liquidez: dict[str, Any]) -> str:
     ausentes = liquidez.get("meses_ausentes") or []
     lacuna = f"; meses ausentes na coleta: {', '.join(ausentes)}" if ausentes else ""
@@ -640,12 +668,10 @@ def construir_contexto(dados, eh_fii, hoje, motor_acoes, motor_fii) -> dict[str,
             i["proveniencia"] += (
                 f"; alavancagem não avaliada ({motivo}): o motor não aplica a penalidade"
             )
-    if eh_fii and not dados.get("pvp"):
+    if eh_fii:
         for i in insumos:
             if i["campo"] == "pvp":
-                i["proveniencia"] += (
-                    "; ausente: a lente de P/VP se abstém e não pontua (F2A-11)"
-                )
+                i["proveniencia"] += _texto_pvp_fii(dados)
     derivados = {}
     for _, inputs, _, _ in registros:
         for campo in ("dy", "lpa", "vpa", "perfil", "vacancia"):

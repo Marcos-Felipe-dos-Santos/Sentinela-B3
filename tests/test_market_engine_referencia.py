@@ -429,5 +429,6 @@ def test_fii_sem_indice_nao_consulta_o_informe(monkeypatch):
     engine.referencia = FakeReferencia(None)
     dados = engine.buscar_dados_ticker("HGLG11")  # está em `cvm_fii_map.py`
     assert informe.cnpjs == []
-    assert dados["pvp"] == 1.5
+    assert "pvp" not in dados  # F4-10: sem VP datado do Informe, o P/VP sai do resultado
+    assert dados["valores_por_fonte"]["yfinance"]["pvp"] == 1.5
     assert "vpa" not in dados
