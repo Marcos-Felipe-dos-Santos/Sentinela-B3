@@ -2304,3 +2304,21 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - sem ativo nenhum, o bloco não abre.
 - **Mutação** (`outputs/F4-3a/`, isolada, `--max-children 2`, `sentinela.cli.x__fechamento*`): 120/130 = 92,3%. Os dez sobreviventes estão em linhas anteriores ao item: o fuso em `astimezone(None)` (a máquina está em -03), o texto do stderr, `Path(None)` com `--banco` sempre passado, a condição do aviso retroativo, a conexão nula no `_fontes_reais` falso, a chave do universo com banco vazio e os argumentos do `json.dumps`.
 - **Gate** (`gate.py --item F4-3a`): 6261 passed, 1 skipped, 2 xfailed; Ruff verde; golden igual (6ad8308191a7c971…). O aviso «fora da linha do item» é pelo README e pelo teste de regressão, que a linha cita como «regressão BUG-4-68».
+
+## F4-3b · fix · COTAHIST diário no mês corrente (BUG-4-69) — claude-code, 08/12/2026
+
+- **D27:** o vermelho do BUG-4-69 foi commitado no `8addc23` (`outputs/F4-3/vermelho-bugs-4-68-69.txt`). A marca saiu. Pela ressalva da revisão do registro, o `suppress(Exception)` do teste deu lugar à chamada direta: com a correção, a coleta não falha.
+- **Correção (`sentinela/services/fechamento.py`, `_cotahist` em `fontes_padrao`):**
+  - meses fechados vão pelo mensal: o mês anterior sem o último pregão (como antes) e o mês do esperado quando D já está no mês seguinte;
+  - no mês de D, baixa o diário `COTAHIST_D{ddmmaaaa}` de cada pregão (feriados da B3 inclusos) até o esperado que ainda não está no banco;
+  - sem nada a baixar, a etapa é reaproveitada;
+  - um arquivo que falha não impede os outros, e a falha cita a chave de cada arquivo.
+  - Nova constante `URL_COTAHIST_DIARIO` e helper `_tem_pregao`.
+- **Ficha:** a linha do COTAHIST na tabela da §2 de `docs/metodologia/fechamento.md` agora descreve o diário no mês de D e o mensal no mês fechado, com a conferência de 08/12.
+- **Testes:**
+  - O teste paramétrico do «arquivo mensal do pregão esperado» codificava o comportamento do bug e foi trocado: em 01/12, o mensal de novembro; em 05/01/2027, só o diário de 04/01, porque 01/01 é feriado.
+  - O teste do mês anterior incompleto agora espera `M112026` e o diário `D01122026`.
+  - Três testes novos: só os pregões que faltam; nada a baixar; o diário que falha não impede os outros.
+- **Ressalvas** (as da revisão em `docs/loop/pendencias.md`, 08/12/2026): no primeiro pregão de cada mês (por exemplo, D = 01/12 com esperado 30/11), o mês fechado vai pelo mensal, como decidido. Às 06h00 do dia 1º, o mensal do mês anterior pode ainda não estar publicado; nesse caso a fonte falha com aviso até o tolerado. Conferir a hora de publicação no F4-6.
+- **Mutação** (`outputs/F4-3b/`, isolada, `--max-children 2`, `x_fontes_padrao*` e `x__tem_pregao*`): 447/475 = 94,1%. Os sobreviventes das linhas novas são equivalentes: a caixa do SQL de `_tem_pregao` e `timedelta(days=2)` no lugar de 1, que cai no mesmo mês anterior. O resumo «nada a baixar» ganhou asserção completa depois da primeira rodada (443/475).
+- **Gate** (`gate.py --item F4-3b`): 6264 passed, 1 skipped, 1 xfailed; Ruff verde (check e format); golden igual (6ad8308191a7c971…). O aviso «fora da linha do item» vem do README e do teste de regressão, que a linha do item cita como «regressão BUG-4-69».

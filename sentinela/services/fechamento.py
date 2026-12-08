@@ -885,6 +885,19 @@ def _etapa_do_backfill(backfill: Any, chave: str, executar: Callable[[], dict]):
 URL_COTAHIST_MENSAL = (
     "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_M{mes:02d}{ano}.ZIP"
 )
+# BUG-4-69: o mensal só sai depois do mês; no mês corrente, um arquivo por pregão
+URL_COTAHIST_DIARIO = (
+    "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_D{dia:%d%m%Y}.ZIP"
+)
+
+
+def _tem_pregao(conn: sqlite3.Connection, pregao: date) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM precos WHERE data = ? LIMIT 1", (pregao.isoformat(),)
+        ).fetchone()
+        is not None
+    )
 
 
 def _cotahist_falta_o_mes_anterior(conn: sqlite3.Connection, dia: date) -> date | None:
@@ -927,8 +940,8 @@ def fontes_padrao(
     """As fontes do fechamento, na ordem da tabela da ficha §2, pelas cargas que já existem.
 
     `coleta` é o relógio de aquisição da borda (o instante real da coleta, F4-H13), nunca um
-    `as_of` retroativo. COTAHIST pelo arquivo mensal do mês do pregão esperado; DFP, ITR, FCA,
-    FRE e Informe pelo `Backfill` do ano de D, com download diário (a carga pula o hash já
+    `as_of` retroativo. COTAHIST pelos arquivos diários no mês de D e pelo mensal nos meses
+    fechados (BUG-4-69); DFP, ITR, FCA, FRE e Informe pelo `Backfill` do ano de D, com download diário (a carga pula o hash já
     carregado). Eventos de cota de FII (B3) e IF.data ficam sem carga nesta fase (decisão de
     07/12/2026, Fase 5). As famílias do macro saem de uma só chamada de
     `macro.gravar_series` por D; a família que falha vira falha só dela.
@@ -971,23 +984,48 @@ def fontes_padrao(
         return coletar
 
     def _cotahist() -> dict:
-        """O mês do pregão esperado e, antes, o mês anterior sem o seu último pregão."""
+        """Meses fechados pelo arquivo mensal; o mês de D pelos diários até o esperado.
+
+        Mensal: o mês anterior ao do esperado sem o seu último pregão e o mês do esperado,
+        se já fechou (D no mês seguinte). Diário (BUG-4-69, decisão de 08/12/2026): cada
+        pregão do mês de D até o esperado que ainda não está no banco.
+        """
         esperada = dia_util_anterior(dia)
-        meses = [(esperada.year, esperada.month)]
+        arquivos = []
         if _cotahist_falta_o_mes_anterior(conn, dia) is not None:
             anterior = primeiro_do_mes(esperada) - timedelta(days=1)
-            meses.insert(0, (anterior.year, anterior.month))
+            arquivos.append(
+                (
+                    f"{anterior:%Y-%m}",
+                    URL_COTAHIST_MENSAL.format(mes=anterior.month, ano=anterior.year),
+                )
+            )
+        if (esperada.year, esperada.month) != (dia.year, dia.month):
+            arquivos.append(
+                (
+                    f"{esperada:%Y-%m}",
+                    URL_COTAHIST_MENSAL.format(mes=esperada.month, ano=esperada.year),
+                )
+            )
+        else:
+            pregao = primeiro_do_mes(esperada)
+            while pregao <= esperada:
+                if eh_pregao(pregao) and not _tem_pregao(conn, pregao):
+                    arquivos.append(
+                        (pregao.isoformat(), URL_COTAHIST_DIARIO.format(dia=pregao))
+                    )
+                pregao += timedelta(days=1)
+        if not arquivos:
+            return {"etapa_ja_feita_em_d": "cotahist", "ja_carregado": True}
         resumos, falhas = {}, {}
-        for ano_mes, mes in meses:
-            url = URL_COTAHIST_MENSAL.format(mes=mes, ano=ano_mes)
+        for chave, url in arquivos:
             destino = backfill.brutos / "cotahist" / url.rsplit("/", 1)[1]
-            chave = f"{ano_mes}-{mes:02d}"
             try:
                 caminho = backfill.fontes.arquivo(url, destino)
                 resumos[chave] = b3_cotahist.carregar(
                     conn, caminho, fonte=url, coleta=_iso(coleta)
                 )
-            except Exception as erro:  # noqa: BLE001 - um mês que falha não impede o outro
+            except Exception as erro:  # noqa: BLE001 - um arquivo que falha não impede o outro
                 falhas[chave] = f"{type(erro).__name__}: {erro}"
         if falhas:
             raise RuntimeError(f"COTAHIST {falhas}")

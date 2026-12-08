@@ -11,20 +11,13 @@ falha, como na B3; o pregão esperado precisa ser pedido pelo arquivo diário.
 """
 
 import sqlite3
-from contextlib import closing, suppress
+from contextlib import closing
 from datetime import date
-
-import pytest
 
 from sentinela.data.store import migracoes
 from tests.test_fechamento import _Backfill, _fonte_do_dia, _preco
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-4-69: a fonte cotahist do fechamento só conhece o arquivo mensal; item da "
-    "fila que corrige a definir pelo Marcos (fechamento.py fora do F4-3)",
-)
 def test_bug_4_69_pregao_do_mes_corrente_pelo_arquivo_diario(tmp_path, monkeypatch):
     with closing(sqlite3.connect(":memory:")) as conn:
         migracoes.aplicar(conn)
@@ -37,7 +30,6 @@ def _pedidos_do_dia(conn, tmp_path, monkeypatch):
     fonte, _ = _fonte_do_dia(
         conn, monkeypatch, tmp_path, date(2026, 12, 8), "cotahist", backfill=backfill
     )
-    with suppress(Exception):  # o que importa é o arquivo pedido
-        fonte.coletar()
+    fonte.coletar()  # com o mensal de dezembro ausente, os diários bastam
     pedidos = [chamada[1] for chamada in backfill.chamadas]
     assert any(url.endswith("/COTAHIST_D07122026.ZIP") for url in pedidos)

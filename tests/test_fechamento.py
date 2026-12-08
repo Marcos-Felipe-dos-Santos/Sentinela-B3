@@ -849,10 +849,10 @@ def test_fontes_padrao_na_ordem_da_ficha_sem_eventos_de_fii_nem_ifdata(
 
 @pytest.mark.parametrize(
     ("dia", "arquivo"),
-    [(D, "COTAHIST_M122026.ZIP"), (date(2026, 12, 1), "COTAHIST_M112026.ZIP"),
-     (date(2027, 1, 5), "COTAHIST_M012027.ZIP")],
+    [(date(2026, 12, 1), "COTAHIST_M112026.ZIP"),  # 30/11: mês fechado, arquivo mensal
+     (date(2027, 1, 5), "COTAHIST_D04012027.ZIP")],  # 01/01 é feriado: só o pregão de 04/01
 )  # fmt: skip
-def test_cotahist_pelo_arquivo_mensal_do_pregao_esperado(
+def test_cotahist_mes_fechado_pelo_mensal_e_mes_corrente_pelo_diario(
     conn, monkeypatch, tmp_path, dia, arquivo
 ):
     backfill = _Backfill(brutos=tmp_path)
@@ -863,6 +863,47 @@ def test_cotahist_pelo_arquivo_mensal_do_pregao_esperado(
     destino = tmp_path / "cotahist" / arquivo
     assert backfill.chamadas == [("arquivo", url, destino)]
     assert chamadas == [("cotahist", destino, url, COLETA.isoformat())]
+
+
+def test_cotahist_no_mes_corrente_baixa_cada_pregao_que_falta(
+    conn, monkeypatch, tmp_path
+):
+    """BUG-4-69: o mensal de dezembro não existe em 08/12; os diários até 07/12 existem."""
+    _preco(conn, date(2026, 11, 30))
+    _preco(conn, date(2026, 12, 2))  # já no banco: não baixa de novo
+    backfill = _Backfill(brutos=tmp_path)
+    fontes, _ = _fontes_padrao(conn, monkeypatch, backfill=backfill, dia=D)
+    resumo = fontes["cotahist"].coletar()
+    assert sorted(resumo) == ["2026-12-01", "2026-12-03", "2026-12-04", "2026-12-07"]
+    base = "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_D"
+    assert [c[1] for c in backfill.chamadas] == [
+        f"{base}01122026.ZIP", f"{base}03122026.ZIP", f"{base}04122026.ZIP",
+        f"{base}07122026.ZIP",
+    ]  # fmt: skip
+
+
+def test_cotahist_com_todos_os_pregoes_no_banco_nao_baixa(conn, monkeypatch, tmp_path):
+    for dia in (1, 2, 3, 4, 7):
+        _preco(conn, date(2026, 12, dia))
+    _preco(conn, date(2026, 11, 30))
+    backfill = _Backfill(brutos=tmp_path)
+    fontes, _ = _fontes_padrao(conn, monkeypatch, backfill=backfill, dia=D)
+    resumo = fontes["cotahist"].coletar()
+    assert backfill.chamadas == []
+    assert resumo == {"etapa_ja_feita_em_d": "cotahist", "ja_carregado": True}
+
+
+def test_cotahist_diario_que_falha_nao_impede_os_outros(conn, monkeypatch, tmp_path):
+    _preco(conn, date(2026, 11, 30))
+    backfill = _Backfill(falhas={"D03122026"}, brutos=tmp_path)
+    fontes, chamadas = _fontes_padrao(conn, monkeypatch, backfill=backfill, dia=D)
+    with pytest.raises(RuntimeError, match="2026-12-03") as erro:
+        fontes["cotahist"].coletar()
+    assert "2026-12-01" not in str(erro.value)
+    assert len(backfill.chamadas) == 5
+    assert (
+        len([c for c in chamadas if c[0] == "cotahist"]) == 4
+    )  # os quatro que baixaram
 
 
 def test_macro_uma_chamada_por_dia_e_falha_por_familia(conn, monkeypatch):
@@ -1832,7 +1873,7 @@ def test_cotahist_busca_o_mes_anterior_sem_o_ultimo_pregao(conn, tmp_path, monke
     fonte.coletar()
     base = "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/"
     assert [c[1] for c in backfill.chamadas] == [
-        f"{base}COTAHIST_M112026.ZIP", f"{base}COTAHIST_M122026.ZIP",
+        f"{base}COTAHIST_M112026.ZIP", f"{base}COTAHIST_D01122026.ZIP",
     ]  # fmt: skip
     assert [c[2] for c in chamadas] == [c[1] for c in backfill.chamadas]
 

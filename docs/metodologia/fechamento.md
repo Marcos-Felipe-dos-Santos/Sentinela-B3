@@ -21,7 +21,7 @@ O corte da análise é sempre o da regra de publicação: só entra o que foi pu
 
 | Fonte | Carga no banco | Publicação (a conferir no F4-6) | Cadência proposta | Atraso tolerado antes de incidente |
 |---|---|---|---|---|
-| COTAHIST (B3), arquivo mensal do mês corrente | `b3_cotahist.carregar` | arquivo do mês atualizado a cada pregão, à noite | diária, em dia seguinte a pregão | 1 pregão |
+| COTAHIST (B3): no mês de D, o arquivo diário `COTAHIST_D{ddmmaaaa}` de cada pregão até o esperado que falta no banco; mês já fechado, o arquivo mensal `COTAHIST_M{mmaaaa}` (BUG-4-69, decisão de 08/12/2026) | `b3_cotahist.carregar` | arquivo diário a cada pregão, à noite; o mensal só depois do fim do mês (em 08/12/2026, `COTAHIST_M122026` dava 404 e `COTAHIST_D07122026` existia) | diária, em dia seguinte a pregão | 1 pregão |
 | Ibovespa (B3) | `b3_indices.coletar` e `gravar_ibovespa` | diária | diária, em dia seguinte a pregão | 1 pregão |
 | Proventos e eventos em ações (B3, por companhia) | `b3_proventos.coletar`, `gravar_eventos` e `gravar_proventos` | por anúncio | diária para a watchlist; semanal (segunda) para o universo | 7 dias no universo, 1 dia na watchlist |
 | Eventos de cota de FII (B3, complemento do fundo) | nenhuma hoje: `b3_fundos.coletar` só consulta a fonte corrente | por anúncio | Fase 5: diária para os FIIs do universo | 1 dia |
