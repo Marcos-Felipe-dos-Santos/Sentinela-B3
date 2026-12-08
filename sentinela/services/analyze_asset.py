@@ -199,9 +199,11 @@ class AnalysisService:
                 )  # fmt: skip
         except (OSError, sqlite3.Error) as erro:
             motivo = f"banco offline indisponível ou incompleto: {erro}"
+            # F4-2 (revisão 3, c): erro de execução, não motivo de dado; o fechamento o conta
+            # como falha do ativo
             return AnalysisResult(
                 ticker=ticker, success=False, error=motivo,
-                raw={"abstencao": motivo, "lentes": {}},
+                raw={"abstencao": motivo, "lentes": {}, "erro_de_execucao": motivo},
             )  # fmt: skip
         if not resultado.success and not resultado.raw:
             motivo = historico.MOTIVO_SEM_PRECO

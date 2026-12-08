@@ -63,6 +63,129 @@ def _analisar(args: argparse.Namespace) -> int:
     return 0 if resultado.success else 1
 
 
+def _versao_codigo() -> str | None:
+    import subprocess
+
+    try:
+        saida = subprocess.run(
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True,
+            cwd=Path(__file__).resolve().parents[1],
+        )  # fmt: skip
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return saida.stdout.strip() or None
+
+
+def _watchlist(caminho: Path | None) -> list[str]:
+    """Um ticker por linha, num arquivo local fora do git (dado da carteira)."""
+    if caminho is None:
+        return []
+    linhas = caminho.read_text(encoding="utf-8").splitlines()
+    return sorted({linha.strip().upper() for linha in linhas if linha.strip()})
+
+
+def _fechamento(args: argparse.Namespace) -> int:
+    """Liga o fechamento diário (F4-2): coleta, análise offline em D, digest e estado.
+
+    O retroativo (`--as-of` de um dia anterior a hoje) não coleta: a coleta de hoje não
+    pode ser gravada como se fosse de D (relógio de aquisição, F4-H13); ele só analisa o
+    banco até D. A coleta usa sempre o relógio real.
+    """
+    import sqlite3
+    from contextlib import closing
+
+    from fii_engine import FIIEngine
+    from sentinela.data.referencia import universo
+    from sentinela.data.store import migracoes, unico
+    from sentinela.services import fechamento
+    from sentinela.services.analyze_asset import AnalysisService
+    from technical_engine import TechnicalEngine
+    from valuation_engine import ValuationEngine
+
+    agora = datetime.now(FUSO_SP)
+    as_of = args.as_of if args.as_of is not None else agora
+    dia = as_of.astimezone(FUSO_SP).date()
+    if as_of > agora:
+        print("fechamento para data futura indisponível", file=sys.stderr)
+        return fechamento.SAIDA_BLOQUEIO
+    banco = (args.banco or Path(unico.caminho_padrao())).resolve()
+    vigiados = _watchlist(args.watchlist)
+    servico = AnalysisService(
+        None, ValuationEngine(), FIIEngine(), TechnicalEngine(), hoje=dia
+    )
+
+    def analisar(ticker: str):
+        return servico.analisar(
+            ticker, as_of, use_ai=False, offline=True, banco_offline=banco
+        )
+
+    retroativo = dia < agora.date()
+    if retroativo and not args.sem_coleta:
+        print("fechamento retroativo: sem coleta, só o banco até D", file=sys.stderr)
+    with closing(sqlite3.connect(banco)) as conn:
+        migracoes.aplicar(conn)
+        coleta = not (args.sem_coleta or retroativo)
+        fontes = _fontes_reais(conn, args, dia, agora, vigiados) if coleta else []
+
+        def tickers() -> list[str]:
+            do_universo = [linha["ticker"] for linha in universo.tickers_em(conn, dia)]
+            return sorted(set(do_universo) | set(vigiados))
+
+        execucao = fechamento.executar(
+            conn, as_of=as_of, agora=agora, tickers=tickers, analisar=analisar,
+            fontes=fontes, saida=args.saida, versao_codigo=_versao_codigo(),
+            retroativo=retroativo, watchlist=vigiados, sem_coleta=args.sem_coleta,
+            relogio_fim=lambda: datetime.now(FUSO_SP),
+        )  # fmt: skip
+    print(
+        json.dumps(
+            {"dia": execucao.dia.isoformat(), "estado": execucao.estado,
+             "bloqueios": execucao.bloqueios, "contagens": execucao.contagens},
+            ensure_ascii=False, default=str,
+        )
+    )  # fmt: skip
+    return execucao.saida
+
+
+def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str]):
+    """As cargas do backfill do ano de D, com o estado na pasta do fechamento de D.
+
+    `agora` é o relógio de aquisição (instante real da coleta). O download é diário
+    (`reaproveitar=False`): a carga pula o arquivo de hash já carregado (ficha §2).
+    """
+    from functools import partial
+
+    from cvm_download import baixar_arquivo
+    from scripts.backfill_fase3 import Backfill, Fontes, companhias_do_indice
+    from sentinela.data.providers import macro
+    from sentinela.data.referencia.fontes import obter_indice
+    from sentinela.services import fechamento
+
+    pasta = args.saida / "fechamento" / dia.isoformat() / "coleta"
+    provedor = macro.MacroProvider(args.brutos / "macro")
+    backfill = Backfill(
+        conn, args.brutos, pasta,
+        Fontes(baixar=partial(baixar_arquivo, reaproveitar=False), macro=provedor,
+               agora=lambda: agora),
+        de=dia.year, ate=dia.year,
+    )  # fmt: skip
+    universo_cvm = companhias_do_indice(args.indice) if args.indice.is_file() else []
+    registros = (
+        json.loads(args.indice.read_text(encoding="utf-8"))["registros"]
+        if args.indice.is_file()
+        else {}
+    )
+    watchlist_cvm = sorted(
+        {int(registros[t]["cd_cvm"]) for t in vigiados
+         if t in registros and registros[t].get("cd_cvm") is not None}
+    )  # fmt: skip
+    return fechamento.fontes_padrao(
+        conn, backfill=backfill, provedor_macro=provedor,
+        obter_indice=lambda: obter_indice(agora, args.indice.parent.parent),
+        dia=dia, coleta=agora, universo_cvm=universo_cvm, watchlist_cvm=watchlist_cvm,
+    )  # fmt: skip
+
+
 def main(argv: list[str] | None = None) -> int:
     argumentos = list(sys.argv[1:] if argv is None else argv)
     if argumentos and argumentos[0] == "backfill":
@@ -84,9 +207,22 @@ def main(argv: list[str] | None = None) -> int:
         "--banco", type=Path, help="arquivo SQLite para a análise offline"
     )
     comandos.add_parser("backfill", help="chama o produtor de dados históricos")
-    comandos.add_parser("fechamento", help="integração prevista no F4-2")
+    fecha = comandos.add_parser("fechamento", help="fechamento diário e digest")
+    fecha.add_argument("--as-of", type=_instante, help="retroativo, pedido pelo Marcos")
+    fecha.add_argument("--banco", type=Path, help="banco único (padrão: o do projeto)")
+    fecha.add_argument("--saida", type=Path, default=Path("outputs"))
+    fecha.add_argument(
+        "--watchlist", type=Path, help="um ticker por linha, arquivo local"
+    )
+    fecha.add_argument("--sem-coleta", action="store_true", help="só analisa o banco")
+    fecha.add_argument("--brutos", type=Path, default=Path("data/fontes/backfill"))
+    fecha.add_argument(
+        "--indice", type=Path, default=Path("data/referencia/indice.json")
+    )
     comandos.add_parser("relatorio", help="integração prevista no F4-4")
     args = parser.parse_args(argumentos)
+    if args.comando == "fechamento":
+        return _fechamento(args)
     if args.comando != "analisar":
         print(
             f"{args.comando} indisponível: integração ainda pendente", file=sys.stderr

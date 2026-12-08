@@ -432,3 +432,22 @@ Ficha em [`docs/metodologia/fechamento.md`](../metodologia/fechamento.md), seç�
 3. **Histerese: opção (b) mais o E5.** Na Fase 4 entram E1, E2, E3, E5 e E6; o E4 vai para a Fase 5. Persistência de 2 fechamentos, 0,25 pp no Bazin e 1 pp de saída na concentração aprovados.
 
 Ordem dada: F4-H09a (com `fii_engine.py` autorizado só para a Selic do contexto), F4-10, F4-2 e os demais itens do nível A, sem novas paradas até o próximo `[!]`, o checkpoint ou o limite de uso.
+
+## Decisões do Marcos de 08/12/2026 sobre o `[!]` do F4-2 e o agendamento
+
+1. **F4-2: exceção registrada à regra de três reprovações.** Uma 4ª rodada de revisão, limitada aos achados da revisão 3, por ser o item central do gate. Correções com D27:
+   - (a) fontes de cadência semanal ou mensal esperam a última segunda ou o último dia 1º, testado em dois dias seguidos;
+   - (b) COTAHIST na virada do mês: a falha que deixa o último pregão do mês anterior fora do banco vira incidente, e a coleta seguinte busca o mês anterior incompleto;
+   - (c) erro de banco na análise conta como falha (incidente), nunca como abstenção;
+   - (d) fechamento com `--sem-coleta` não conta no gate.
+
+   Achado novo fora desses pontos na 4ª rodada: só bloqueador reabre; ressalva vai para `docs/loop/pendencias.md`.
+2. **Pontos do diário do F4-2:**
+   - (a) `falhou` e `iniciado` interrompem o gate: confirmado;
+   - (b) a cadência usa os feriados da B3 da DD-109 (`proventos_b3._feriados_do_listado`), sem tratar o dia seguinte a feriado como atraso;
+   - (c) ANBIMA: tenta no dia 1º e, se falhar, todo dia até conseguir no mês;
+   - (d) IPCA diário com 7 dias de tolerância: aceito;
+   - (e) falha dentro da tolerância é aviso: confirmado.
+3. **F4-3 autorizado.** Depois do commit do F4-2 e de um fechamento manual completo pela CLI sem falha, registrar a tarefa no Agendador do Windows (via `wsl.exe`), diária às 06h00, «executar assim que possível após horário perdido», sem execução simultânea; documentar em `docs/operacao.md` e mostrar o comando exato ao Marcos antes de registrar.
+
+Ordem dada: F4-2 (4ª rodada e commit), F4-3, F4-5, F4-6. Parar no próximo `[!]`, antes do limite de uso (com passagem) ou quando o piloto estiver pronto para ligar.

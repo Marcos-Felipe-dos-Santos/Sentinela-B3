@@ -202,3 +202,67 @@ def buscar(
         (ticker, data, data, metodo, metodo, versao, versao, tipo, tipo),
     ).fetchall()
     return [_registro(linha) for linha in linhas]
+
+
+# --- Fechamento diário (F4-2; ficha docs/metodologia/fechamento.md) ---------------------------
+
+PREFIXO_FECHAMENTO = "fechamento:"
+NOVO = "novo"
+IGUAL = "igual"
+DIVERGENTE = "divergente"
+
+
+def gravar_do_fechamento(
+    conn: sqlite3.Connection,
+    *,
+    ticker: str,
+    dia: date,
+    metodo: str,
+    versao: str,
+    execucao_id: str,
+    proveniencia: Mapping,
+    resultado: Mapping | None = None,
+    motivo_abstencao: str | None = None,
+) -> tuple[str, Registro | None]:
+    """Grava o resultado do fechamento de D pela chave (ticker, lente, versão, D), ficha §3.
+
+    O `as_of` gravado é o dia D. Reexecutar D com um resultado já gravado para a chave (o
+    original ou um recálculo) não grava linha (`igual`); com resultado novo, grava um
+    `recalculo` sem sobrescrever (`divergente`, incidente para o fechamento). A `execucao_id`
+    tem o prefixo do fechamento.
+    """
+    if not execucao_id.startswith(PREFIXO_FECHAMENTO):
+        raise ValueError(f"execucao_id do fechamento começa com {PREFIXO_FECHAMENTO!r}")
+    if isinstance(dia, datetime) or not isinstance(dia, date):
+        raise TypeError("o fechamento grava pelo dia D (date)")
+    digest = hash_resultado(
+        None if resultado is None else json.loads(_json(dict(resultado))),
+        motivo_abstencao,
+    )
+    gravados = buscar(conn, ticker, as_of=dia, metodo=metodo, versao=versao)
+    if any(r.hash_resultado == digest for r in gravados):
+        return IGUAL, None
+    registro = gravar(
+        conn,
+        ticker=ticker,
+        as_of=dia,
+        metodo=metodo,
+        versao=versao,
+        execucao_id=execucao_id,
+        proveniencia=proveniencia,
+        resultado=resultado,
+        motivo_abstencao=motivo_abstencao,
+    )
+    return (DIVERGENTE if gravados else NOVO), registro
+
+
+def do_fechamento(conn: sqlite3.Connection, ate: date) -> list[Registro]:
+    """Os originais gravados pelos fechamentos até D, por ticker, lente, dia e versão."""
+    linhas = conn.execute(
+        "SELECT id, ticker, as_of, metodo, versao, execucao_id, tipo, resultado_json, "
+        "motivo_abstencao, hash_resultado, proveniencia_json FROM resultados_analise "
+        "WHERE tipo = ? AND execucao_id LIKE ? AND as_of <= ? "
+        "ORDER BY ticker, metodo, as_of, id",
+        (ORIGINAL, PREFIXO_FECHAMENTO + "%", ate.isoformat()),
+    ).fetchall()
+    return [_registro(linha) for linha in linhas]

@@ -185,7 +185,7 @@ def test_migracao_014_mantem_as_cargas_e_os_gatilhos(tmp_path):
         )
         banco.commit()
         antes = banco.execute("SELECT * FROM cargas_arquivo").fetchall()
-        assert migracoes.aplicar(banco) == [14]
+        assert migracoes.aplicar(banco) == [14, 15]
         assert banco.execute("SELECT * FROM cargas_arquivo").fetchall() == antes
         banco.execute(
             "INSERT INTO cargas_arquivo VALUES ('g', 'FRE', 'b.zip', 'f', 'c', 1, '{}')"

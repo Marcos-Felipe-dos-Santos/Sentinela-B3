@@ -1,0 +1,1079 @@
+"""Fechamento diário (F4-2; ficha `docs/metodologia/fechamento.md`, aprovada em 07/12/2026).
+
+Um fechamento por dia civil D, nesta ordem (ficha §1): coleta das fontes que vencem em D,
+análise do universo em D mais a watchlist pelo produtor histórico (o caminho `--offline` do
+F4-1, sem fonte corrente nem pares), gravação idempotente por (ticker, lente, versão, D) e as
+saídas: estado do job no banco, relatório de saúde, incidentes e o digest local.
+
+O `as_of` é capturado uma vez na borda e repassado a todas as etapas; nada aqui lê o relógio.
+O job registra incidentes e não corrige nada: não refaz carga com outro parâmetro, não troca de
+fonte e não apaga linha (decisão de 07/12/2026). Uma fonte que falha não bloqueia as outras nem
+a análise.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import tempfile
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta
+from functools import cache
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+from sentinela.data.proventos_b3 import _feriados_do_listado
+from sentinela.data.store import resultados
+from sentinela.reports import digest
+
+FUSO = ZoneInfo("America/Sao_Paulo")
+JANELA = (time(6, 0), time(9, 0))  # ficha §3, aprovada
+TRAVA_MAXIMA = timedelta(
+    hours=6
+)  # `iniciado` mais velho que isto não trava: é job sem estado final
+
+INICIADO = "iniciado"
+CONCLUIDO = "concluido"
+CONCLUIDO_COM_FALHAS = "concluido_com_falhas"
+FALHOU = "falhou"
+NAO_EXECUTADO = "nao_executado"
+ESTADOS_DO_GATE = frozenset({CONCLUIDO, CONCLUIDO_COM_FALHAS})
+
+SAIDA_OK = 0
+SAIDA_BLOQUEIO = 2
+SAIDA_SOBREPOSICAO = 3
+
+OK = "ok"
+ATRASADA = "atrasada"
+FALHA = "falha"
+NAO_VENCEU = "nao_venceu"
+# contagem por fonte (ficha §4), além de atrasada e falha
+CARREGADA = "carregada"
+REAPROVEITADA = "reaproveitada_pelo_hash"
+
+AVISO = "aviso"
+INCIDENTE = "incidente"
+BLOQUEIO = "bloqueio"
+
+MOTIVO_SOBREPOSICAO = "outro fechamento em andamento (trava do banco)"
+
+
+@dataclass(frozen=True)
+class Fonte:
+    """Uma fonte do fechamento (ficha §2): quando vence, como coleta e o que o banco cobre.
+
+    `coletar()` carrega no banco e devolve um resumo, ou levanta com o motivo. `cobertura(conn)`
+    é a última data que o banco cobre (`None` sem dado). `esperada(dia)` é a última publicação
+    esperada até D, e `atraso(esperada, cobertura)` conta o atraso na unidade da tolerância.
+    `lacuna(conn, dia)`, quando há, aponta o buraco que a cobertura máxima esconde (o motivo
+    vira incidente, revisão 3 do F4-2).
+    """
+
+    nome: str
+    coletar: Callable[[], Mapping]
+    vence: Callable[[date], bool]
+    cobertura: Callable[[sqlite3.Connection], date | None]
+    esperada: Callable[[date], date]
+    tolerancia: int
+    atraso: Callable[[date, date | None], int | None] = field(
+        default=lambda esperada, cobertura: (
+            None if cobertura is None else max((esperada - cobertura).days, 0)
+        )
+    )
+    lacuna: Callable[[sqlite3.Connection, date], str | None] | None = None
+
+
+@dataclass
+class Execucao:
+    """O que o fechamento de D produziu; `saida` é o código para o agendador (F4-3)."""
+
+    dia: date
+    estado: str
+    saida: int
+    contagens: dict = field(default_factory=dict)
+    saude: dict = field(default_factory=dict)
+    incidentes: list = field(default_factory=list)
+    avisos: list = field(default_factory=list)
+    bloqueios: list = field(default_factory=list)
+    divergencias: list = field(default_factory=list)
+
+
+def dia_local(instante: datetime) -> date:
+    if instante.utcoffset() is None:
+        raise ValueError("o instante do fechamento exige fuso horário")
+    return instante.astimezone(FUSO).date()
+
+
+def dentro_da_janela(instante: datetime) -> bool:
+    """De 06h00 (inclusive) a 09h00 (exclusive), no horário de São Paulo (ficha §3)."""
+    hora = instante.astimezone(FUSO).time()
+    return JANELA[0] <= hora < JANELA[1]
+
+
+@cache
+def _feriados(ano: int) -> frozenset[date]:
+    return frozenset(_feriados_do_listado(ano))
+
+
+def eh_pregao(dia: date) -> bool:
+    """Dia de semana fora dos feriados da B3 (DD-109; decisão do Marcos de 08/12/2026)."""
+    return dia.weekday() < 5 and dia not in _feriados(dia.year)
+
+
+def dia_util_anterior(dia: date) -> date:
+    """O último pregão antes de D: o dia seguinte a feriado não vira atraso."""
+    anterior = dia - timedelta(days=1)
+    while not eh_pregao(anterior):
+        anterior -= timedelta(days=1)
+    return anterior
+
+
+def dias_uteis_de_atraso(esperada: date, cobertura: date | None) -> int | None:
+    """Pregões de `cobertura` (exclusive) até `esperada` (inclusive); 0 se em dia."""
+    if cobertura is None:
+        return None
+    atraso, dia = 0, cobertura
+    while dia < esperada:
+        dia += timedelta(days=1)
+        if eh_pregao(dia):
+            atraso += 1
+    return atraso
+
+
+def ultima_segunda(dia: date) -> date:
+    """A segunda-feira mais recente até D, inclusive (cadência semanal)."""
+    return dia - timedelta(days=dia.weekday())
+
+
+def primeiro_do_mes(dia: date) -> date:
+    """O dia 1º do mês de D (cadência mensal)."""
+    return dia.replace(day=1)
+
+
+def ultimo_pregao_do_mes(ano: int, mes: int) -> date:
+    proximo = date(ano + mes // 12, mes % 12 + 1, 1)
+    return dia_util_anterior(proximo)
+
+
+# --- Estado do job, trava e dias perdidos ----------------------------------------------------
+
+
+def _iso(instante: datetime) -> str:
+    return instante.isoformat()
+
+
+def _travar(conn: sqlite3.Connection, dia: date, agora: datetime) -> bool:
+    """Marca D como `iniciado` sob a trava do banco; `False` se outro fechamento está ativo."""
+    nivel = conn.isolation_level
+    conn.isolation_level = None
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            ativos = [
+                inicio
+                for (inicio,) in conn.execute(
+                    "SELECT inicio FROM fechamentos WHERE estado = ?", (INICIADO,)
+                )
+                if inicio is not None
+                and agora - datetime.fromisoformat(inicio) < TRAVA_MAXIMA
+            ]
+            if ativos:
+                conn.execute(
+                    "INSERT INTO fechamento_tentativas (dia, instante, motivo) "
+                    "VALUES (?, ?, ?)",
+                    (dia.isoformat(), _iso(agora), MOTIVO_SOBREPOSICAO),
+                )
+                conn.execute("COMMIT")
+                return False
+            conn.execute(
+                "INSERT INTO fechamentos (dia, estado, inicio) VALUES (?, ?, ?) "
+                "ON CONFLICT (dia) DO UPDATE SET estado = excluded.estado, "
+                "inicio = excluded.inicio, fim = NULL",
+                (dia.isoformat(), INICIADO, _iso(agora)),
+            )
+            conn.execute("COMMIT")
+            return True
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+    finally:
+        conn.isolation_level = nivel
+
+
+def _sem_estado_final(
+    conn: sqlite3.Connection, dia: date, agora: datetime
+) -> list[str]:
+    """Dias anteriores a D que ficaram `iniciado` além da trava: job sem estado final."""
+    return [
+        d
+        for d, inicio in conn.execute(
+            "SELECT dia, inicio FROM fechamentos WHERE estado = ? AND dia < ? ORDER BY dia",
+            (INICIADO, dia.isoformat()),
+        )
+        if inicio is None or agora - datetime.fromisoformat(inicio) >= TRAVA_MAXIMA
+    ]
+
+
+def _dias_perdidos(conn: sqlite3.Connection, dia: date) -> list[date]:
+    """Dias entre o último fechamento registrado e D sem linha: viram `nao_executado`.
+
+    Sem fechamento anterior, não há dia perdido (o primeiro fechamento não cria passado).
+    """
+    (ultimo,) = conn.execute(
+        "SELECT MAX(dia) FROM fechamentos WHERE dia < ?", (dia.isoformat(),)
+    ).fetchone()
+    if ultimo is None:
+        return []
+    perdidos, atual = [], date.fromisoformat(ultimo) + timedelta(days=1)
+    while atual < dia:
+        perdidos.append(atual)
+        atual += timedelta(days=1)
+    with conn:
+        conn.executemany(
+            "INSERT OR IGNORE INTO fechamentos (dia, estado) VALUES (?, ?)",
+            [(d.isoformat(), NAO_EXECUTADO) for d in perdidos],
+        )
+    return perdidos
+
+
+def _dias_seguidos_sem_fechamento(conn: sqlite3.Connection, dia: date) -> int:
+    """Quantos dias imediatamente antes de D estão como `nao_executado`."""
+    seguidos, atual = 0, dia - timedelta(days=1)
+    while True:
+        linha = conn.execute(
+            "SELECT estado FROM fechamentos WHERE dia = ?", (atual.isoformat(),)
+        ).fetchone()
+        if linha is None or linha[0] != NAO_EXECUTADO:
+            return seguidos
+        seguidos += 1
+        atual -= timedelta(days=1)
+
+
+def _estado(conn: sqlite3.Connection, dia: date) -> dict:
+    """A linha do estado de D, sem as contagens e a saúde (que o digest traz à parte)."""
+    cursor = conn.execute(
+        "SELECT dia, estado, as_of, janela, retroativo, versao_codigo FROM fechamentos "
+        "WHERE dia = ?",
+        (dia.isoformat(),),
+    )
+    nomes = [c[0] for c in cursor.description]
+    return dict(zip(nomes, cursor.fetchone(), strict=True))
+
+
+def houve_pregao(conn: sqlite3.Connection, dia: date) -> bool:
+    """Algum pregão no COTAHIST do banco desde o dia do último fechamento até antes de D.
+
+    O fechamento roda antes da abertura, então o pregão do próprio dia do fechamento anterior
+    conta. Sem fechamento anterior, `True`.
+    """
+    (anterior,) = conn.execute(
+        "SELECT MAX(dia) FROM fechamentos WHERE dia < ? AND estado != ?",
+        (dia.isoformat(), NAO_EXECUTADO),
+    ).fetchone()
+    if anterior is None:
+        return True
+    linha = conn.execute(
+        "SELECT 1 FROM precos WHERE data >= ? AND data < ? LIMIT 1",
+        (anterior, dia.isoformat()),
+    ).fetchone()
+    return linha is not None
+
+
+def sequencia_do_gate(conn: sqlite3.Connection, pregoes: Sequence[date]) -> int:
+    """Pregões consecutivos, do mais recente para trás, com fechamento concluído (F4-9).
+
+    Decisão de 07/12/2026: a execução atrasada no mesmo dia conta; um pregão sem nenhum
+    fechamento (`nao_executado` ou sem linha) interrompe a sequência, e o retroativo feito
+    depois não desfaz a interrupção. Conta o dia com `no_prazo` (um fechamento não
+    retroativo concluído em D). Dias sem pregão não entram em `pregoes`, então não contam
+    nem interrompem. D que só chegou a `falhou` ou `iniciado` também interrompe (padrão do
+    lado da abstenção, a confirmar no F4-9).
+    """
+    no_prazo = dict(conn.execute("SELECT dia, no_prazo FROM fechamentos"))
+    sequencia = 0
+    for pregao in sorted(pregoes, reverse=True):
+        if no_prazo.get(pregao.isoformat()) != 1:
+            break
+        sequencia += 1
+    return sequencia
+
+
+# --- Coleta e saúde --------------------------------------------------------------------------
+
+
+def _ultimas_coletas_ok(conn: sqlite3.Connection, dia: date) -> dict[str, str]:
+    """A última coleta bem-sucedida de cada fonte nos fechamentos antes de D."""
+    ultimas: dict[str, str] = {}
+    for (saude_json,) in conn.execute(
+        "SELECT saude_json FROM fechamentos WHERE dia < ? ORDER BY dia",
+        (dia.isoformat(),),
+    ):
+        for nome, registro in json.loads(saude_json).items():
+            if registro.get("ultima_coleta_ok"):
+                ultimas[nome] = registro["ultima_coleta_ok"]
+    return ultimas
+
+
+def coletar_e_medir(
+    conn: sqlite3.Connection, fontes: Iterable[Fonte], dia: date, coleta: datetime
+) -> tuple[dict, list[dict]]:
+    """Coleta o que vence em D e mede a saúde de cada fonte (ficha §2 e §4).
+
+    Estado `falha` quando a coleta de D levantou; senão `ok` ou `atrasada` pelo atraso da
+    cobertura contra a publicação esperada. Atraso além do tolerado abre incidente; dentro
+    dele, ou falha dentro dele, é aviso. Fonte que ainda não venceu e nunca foi coletada
+    (sem cobertura) não abre nada: ainda não há o que esperar dela. `coleta` é o relógio
+    de aquisição da borda, gravado como última coleta ok.
+    """
+    anteriores = _ultimas_coletas_ok(conn, dia)
+    saude: dict[str, dict] = {}
+    ocorrencias: list[dict] = []
+    for fonte in fontes:
+        registro: dict[str, Any] = {"ultima_coleta_ok": anteriores.get(fonte.nome)}
+        estado = NAO_VENCEU
+        if fonte.vence(dia):
+            try:
+                registro["resumo"] = dict(fonte.coletar())
+                conn.commit()
+            except Exception as erro:  # noqa: BLE001 - a falha de uma fonte vai para a saúde
+                conn.rollback()
+                estado = FALHA
+                registro["motivo"] = f"{type(erro).__name__}: {erro}"
+            else:
+                estado = OK
+                registro["ultima_coleta_ok"] = _iso(coleta)
+        cobertura = fonte.cobertura(conn)
+        if cobertura is None and registro["ultima_coleta_ok"]:
+            cobertura = dia_local(datetime.fromisoformat(registro["ultima_coleta_ok"]))
+        esperada = fonte.esperada(dia)
+        atraso = fonte.atraso(esperada, cobertura)
+        if estado != FALHA and atraso is not None and atraso > 0:
+            estado = ATRASADA
+        registro |= {
+            "estado": estado,
+            "ultima_data_coberta": None if cobertura is None else cobertura.isoformat(),
+            "esperada": esperada.isoformat(),
+            "atraso": atraso,
+            "tolerancia": fonte.tolerancia,
+        }
+        saude[fonte.nome] = registro
+        lacuna = fonte.lacuna(conn, dia) if fonte.lacuna is not None else None
+        if lacuna is not None:
+            registro["lacuna"] = lacuna
+            ocorrencias.append(
+                {
+                    "nivel": INCIDENTE,
+                    "tipo": "lacuna",
+                    "origem": fonte.nome,
+                    "motivo": lacuna,
+                }
+            )
+        if estado == NAO_VENCEU and atraso is None:
+            continue
+        if atraso is None or atraso > fonte.tolerancia:
+            motivo = (
+                "sem cobertura no banco"
+                if atraso is None
+                else f"atraso de {atraso} além do tolerado ({fonte.tolerancia})"
+            )
+            if estado == FALHA:
+                motivo += f"; coleta falhou: {registro['motivo']}"
+            ocorrencias.append(
+                {
+                    "nivel": INCIDENTE,
+                    "tipo": "fonte",
+                    "origem": fonte.nome,
+                    "motivo": motivo,
+                }
+            )
+        elif estado in (FALHA, ATRASADA):
+            motivo = registro.get("motivo") or f"atraso de {atraso} dentro do tolerado"
+            ocorrencias.append(
+                {
+                    "nivel": AVISO,
+                    "tipo": "fonte",
+                    "origem": fonte.nome,
+                    "motivo": motivo,
+                }
+            )
+    return saude, ocorrencias
+
+
+# --- Análise e gravação ----------------------------------------------------------------------
+
+# Campos da lente que dependem do instante da execução, não de D: ficam na proveniência
+# (`as_of`) e fora do resultado gravado, para a reexecução de D ser idempotente.
+CAMPOS_DO_INSTANTE = ("as_of",)
+
+
+def _sem_instante(lente: Mapping) -> dict:
+    return {k: v for k, v in lente.items() if k not in CAMPOS_DO_INSTANTE}
+
+
+def _problema_da_lente(lente: Any) -> str | None:
+    """O que impede gravar a lente; conferido antes da primeira gravação do ativo."""
+    if not isinstance(lente, Mapping):
+        return "lente malformada"
+    versao = lente.get("versao")
+    if not isinstance(versao, str) or not versao.strip():
+        return "lente sem versão"
+    motivo = lente.get("abstencao")
+    if motivo is not None and (not isinstance(motivo, str) or not motivo.strip()):
+        return "motivo de abstenção vazio"
+    if motivo is None:
+        try:
+            json.dumps(_sem_instante(lente), allow_nan=False, sort_keys=True)
+        except (TypeError, ValueError) as erro:
+            return f"resultado não gravável: {erro}"
+    return None
+
+
+def _contagem_da_lente(por_lente: dict, nome: str) -> dict:
+    return por_lente.setdefault(nome, {"calculadas": 0, "abstidas": {}, "falhas": 0})
+
+
+def analisar_e_gravar(
+    conn: sqlite3.Connection,
+    tickers: Sequence[str],
+    analisar: Callable[[str], Any],
+    dia: date,
+    as_of: datetime,
+    retroativo: bool = False,
+) -> tuple[dict, list[dict]]:
+    """Analisa cada ticker e grava por (ticker, lente, versão, D); devolve contagens e divergências.
+
+    `analisar(ticker)` devolve o `AnalysisResult` do produtor histórico em D. Exceção da
+    análise ou lente malformada (conferida antes de gravar) vira falha do ativo (ficha §4:
+    erro de execução, não motivo de dado); erro do banco sobe (banco ilegível). Cada ativo cai em
+    uma das três contagens, então a diferença para o universo sempre tem motivo. Ativo sem
+    nenhuma lente não grava linha (a tabela é de lentes): o motivo fica nas contagens.
+    """
+    execucao_id = f"{resultados.PREFIXO_FECHAMENTO}{dia.isoformat()}:{uuid4()}"
+    ativos = {
+        "analisados": 0,
+        "com_lente_calculada": 0,
+        "so_abstencoes": 0,
+        "falhas": 0,
+    }
+    por_lente: dict[str, dict] = {}
+    falhas: dict[str, str] = {}
+    sem_lentes: dict[str, str] = {}
+    divergencias: list[dict] = []
+    for ticker in tickers:
+        ativos["analisados"] += 1
+        try:
+            resultado = analisar(ticker)
+            bruto = resultado.raw or {}
+            lentes = bruto.get("lentes") or {}
+        except Exception as erro:  # noqa: BLE001 - a falha de um ativo vai para o estado
+            ativos["falhas"] += 1
+            falhas[ticker] = f"{type(erro).__name__}: {erro}"
+            continue
+        if bruto.get(
+            "erro_de_execucao"
+        ):  # revisão 3 (c): erro de banco é falha, não motivo
+            ativos["falhas"] += 1
+            falhas[ticker] = str(bruto["erro_de_execucao"])
+            continue
+        if not lentes:
+            ativos["so_abstencoes"] += 1
+            sem_lentes[ticker] = (
+                resultado.error
+                or bruto.get("abstencao")
+                or "análise sem lentes e sem motivo"
+            )
+            continue
+        proveniencia = {
+            "fechamento": dia.isoformat(),
+            "as_of": _iso(as_of),
+            "retroativo": retroativo,
+            "fonte_preco": bruto.get("fonte_preco"),
+            "data_preco": bruto.get("data_preco"),
+        }
+        if not proveniencia["data_preco"]:
+            # BUG-3-16, como no serviço: nunca `None` silencioso no registro imutável
+            proveniencia["motivo_data_preco"] = (
+                bruto.get("motivo_data_preco") or "data do preço não informada"
+            )
+        problemas = {
+            nome: problema
+            for nome, lente in sorted(lentes.items())
+            if (problema := _problema_da_lente(lente)) is not None
+        }
+        if (
+            problemas
+        ):  # antes de gravar: a falha do ativo não deixa lente gravada pela metade
+            ativos["falhas"] += 1
+            falhas[ticker] = "; ".join(f"{n}: {p}" for n, p in problemas.items())
+            for nome in problemas:
+                _contagem_da_lente(por_lente, nome)["falhas"] += 1
+            continue
+        gravadas = []
+        for nome, lente in sorted(lentes.items()):
+            motivo = lente.get("abstencao")
+            situacao, _ = resultados.gravar_do_fechamento(
+                conn, ticker=ticker, dia=dia, metodo=nome, versao=lente["versao"],
+                execucao_id=execucao_id, proveniencia=proveniencia,
+                resultado=None if motivo else _sem_instante(lente), motivo_abstencao=motivo,
+            )  # fmt: skip
+            gravadas.append((nome, motivo))
+            if situacao == resultados.DIVERGENTE:
+                divergencias.append(
+                    {"ticker": ticker, "lente": nome, "versao": lente["versao"]}
+                )
+        for nome, motivo in gravadas:
+            contagem = _contagem_da_lente(por_lente, nome)
+            if motivo is None:
+                contagem["calculadas"] += 1
+            else:
+                contagem["abstidas"][motivo] = contagem["abstidas"].get(motivo, 0) + 1
+        if any(motivo is None for _, motivo in gravadas):
+            ativos["com_lente_calculada"] += 1
+        else:
+            ativos["so_abstencoes"] += 1
+    contagens = {
+        "ativos": ativos,
+        "por_lente": por_lente,
+        "falhas": falhas,
+        "sem_lentes": sem_lentes,
+    }
+    return contagens, divergencias
+
+
+# --- Incidentes ------------------------------------------------------------------------------
+
+
+def _gravar_atomico(caminho: Path, texto: str) -> None:
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    descritor, temporario = tempfile.mkstemp(
+        dir=caminho.parent, prefix=f".{caminho.name}."
+    )
+    with os.fdopen(descritor, "w", encoding="utf-8") as arquivo:
+        arquivo.write(texto)
+    os.replace(temporario, caminho)
+
+
+def ler_incidentes(caminho: Path) -> list[dict]:
+    if not caminho.is_file():
+        return []
+    return [
+        json.loads(linha) for linha in caminho.read_text("utf-8").splitlines() if linha
+    ]
+
+
+def registrar_incidentes(
+    caminho: Path, dia: date, ocorrencias: Iterable[dict]
+) -> list[dict]:
+    """Atualiza `incidentes.jsonl` (ficha §4) e devolve os incidentes abertos.
+
+    Um incidente por (tipo, origem) enquanto estiver `aberto`: a ocorrência de outro dia
+    atualiza o último dia e a contagem; a do mesmo dia não conta de novo (reexecução). O
+    Marcos marca `resolvido`; uma ocorrência depois disso abre outro incidente. Avisos não
+    viram incidente.
+    """
+    incidentes = ler_incidentes(caminho)
+    texto_dia = dia.isoformat()
+    for ocorrencia in ocorrencias:
+        if ocorrencia["nivel"] == AVISO:
+            continue
+        aberto = next(
+            (
+                i
+                for i in incidentes
+                if i["estado"] == "aberto"
+                and (i["tipo"], i["origem"])
+                == (ocorrencia["tipo"], ocorrencia["origem"])
+            ),
+            None,
+        )
+        if aberto is None:
+            incidentes.append(
+                {
+                    "tipo": ocorrencia["tipo"],
+                    "origem": ocorrencia["origem"],
+                    "nivel": ocorrencia["nivel"],
+                    "primeiro_dia": texto_dia,
+                    "ultimo_dia": texto_dia,
+                    "contagem": 1,
+                    "motivo": ocorrencia["motivo"],
+                    "estado": "aberto",
+                }
+            )
+        elif aberto["ultimo_dia"] < texto_dia:
+            aberto |= {
+                "ultimo_dia": texto_dia,
+                "contagem": aberto["contagem"] + 1,
+                "motivo": ocorrencia["motivo"],
+                "nivel": ocorrencia["nivel"],
+            }
+    _gravar_atomico(
+        caminho,
+        "".join(
+            json.dumps(i, ensure_ascii=False, sort_keys=True) + "\n" for i in incidentes
+        ),
+    )
+    return [i for i in incidentes if i["estado"] == "aberto"]
+
+
+# --- O fechamento ----------------------------------------------------------------------------
+
+
+def executar(
+    conn: sqlite3.Connection,
+    *,
+    as_of: datetime,
+    agora: datetime,
+    tickers: Sequence[str] | Callable[[], Sequence[str]],
+    analisar: Callable[[str], Any],
+    fontes: Sequence[Fonte] = (),
+    saida: Path,
+    versao_codigo: str | None = None,
+    retroativo: bool = False,
+    watchlist: Iterable[str] = (),
+    relogio_fim: Callable[[], datetime] | None = None,
+    sem_coleta: bool = False,
+) -> Execucao:
+    """O fechamento de D = dia local de `as_of` (ficha §1 a §4).
+
+    `agora` é o instante real do início, da borda: vale para a trava, o `inicio` e a janela
+    (no retroativo, a janela é a da execução, não a do `as_of`). `as_of` decide o corte.
+    `relogio_fim` é o relógio da borda para o `fim` (sem ele, o próprio `agora`). Com outro
+    fechamento ativo, registra a tentativa e sai com `SAIDA_SOBREPOSICAO`, sem tocar em D.
+    `tickers` pode ser chamável: o universo em D é lido depois da coleta. Erro do banco em
+    qualquer etapa depois da trava deixa D `falhou`, com bloqueio. `sem_coleta` (o
+    `--sem-coleta` da CLI) não conta no gate, com aviso (revisão 3, d).
+    """
+    dia = dia_local(as_of)
+    if not _travar(conn, dia, agora):
+        return Execucao(dia=dia, estado=INICIADO, saida=SAIDA_SOBREPOSICAO)
+    ocorrencias: list[dict] = []
+    bloqueios: list[str] = []
+    saude: dict = {}
+    contagens: dict = {}
+    divergencias: list[dict] = []
+    estado = FALHOU
+    try:
+        for perdido in _sem_estado_final(conn, dia, agora):
+            bloqueios.append(f"job sem estado final em {perdido}")
+            ocorrencias.append(
+                {"nivel": BLOQUEIO, "tipo": "sem_estado_final", "origem": perdido,
+                 "motivo": "fechamento iniciado sem estado final"}
+            )  # fmt: skip
+        for perdido in _dias_perdidos(conn, dia):
+            ocorrencias.append(
+                {"nivel": INCIDENTE, "tipo": "dia_perdido", "origem": perdido.isoformat(),
+                 "motivo": "dia sem nenhum fechamento (nao_executado)"}
+            )  # fmt: skip
+        seguidos = _dias_seguidos_sem_fechamento(conn, dia)
+        if seguidos >= 2:
+            bloqueios.append(f"{seguidos} dias seguidos sem fechamento antes de {dia}")
+            ocorrencias.append(
+                {"nivel": BLOQUEIO, "tipo": "dias_sem_fechamento", "origem": dia.isoformat(),
+                 "motivo": f"{seguidos} dias seguidos sem fechamento"}
+            )  # fmt: skip
+        saude, de_fontes = coletar_e_medir(conn, fontes, dia, agora)
+        ocorrencias += de_fontes
+        selecionados = tickers() if callable(tickers) else tickers
+        contagens, divergencias = analisar_e_gravar(
+            conn, selecionados, analisar, dia, as_of, retroativo
+        )
+        contagens["fontes"] = {nome: _contagem_da_fonte(r) for nome, r in saude.items()}
+        for d in divergencias:
+            ocorrencias.append(
+                {"nivel": INCIDENTE, "tipo": "divergencia",
+                 "origem": f"{d['ticker']}/{d['lente']}/{d['versao']}",
+                 "motivo": "reexecução de D com resultado diferente do gravado"}
+            )  # fmt: skip
+        if contagens["ativos"]["falhas"]:
+            ocorrencias.append(
+                {"nivel": INCIDENTE, "tipo": "falha_de_execucao", "origem": "analise",
+                 "motivo": f"{contagens['ativos']['falhas']} ativos com erro de execução"}
+            )  # fmt: skip
+        falhas = [o for o in ocorrencias if o["nivel"] != AVISO]
+        estado = CONCLUIDO_COM_FALHAS if falhas else CONCLUIDO
+    except sqlite3.Error as erro:
+        _banco_ilegivel(conn, erro, bloqueios, ocorrencias)
+    except Exception as erro:  # noqa: BLE001 - D nunca fica sem estado final depois da trava
+        _desfazer(conn)
+        motivo = f"{type(erro).__name__}: {erro}"
+        bloqueios.append(f"erro de execução do fechamento: {motivo}")
+        ocorrencias.append(
+            {
+                "nivel": BLOQUEIO,
+                "tipo": "execucao",
+                "origem": "fechamento",
+                "motivo": motivo,
+            }
+        )
+    fora = not dentro_da_janela(agora)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE fechamentos SET estado = ?, as_of = ?, fim = ?, janela = ?, "
+                "retroativo = ?, no_prazo = MAX(no_prazo, ?), versao_codigo = ?, "
+                "contagens_json = ?, saude_json = ? WHERE dia = ?",
+                (
+                    estado, _iso(as_of), _iso(relogio_fim() if relogio_fim else agora),
+                    "fora" if fora else "dentro", int(retroativo),
+                    int(not retroativo and not sem_coleta and estado in ESTADOS_DO_GATE),
+                    versao_codigo, json.dumps(contagens, ensure_ascii=False, sort_keys=True),
+                    json.dumps(saude, ensure_ascii=False, sort_keys=True), dia.isoformat(),
+                ),
+            )  # fmt: skip
+    except sqlite3.Error as erro:
+        estado = FALHOU
+        _banco_ilegivel(conn, erro, bloqueios, ocorrencias)
+    if fora:
+        ocorrencias.append(
+            {"nivel": AVISO, "tipo": "janela", "origem": "fechamento",
+             "motivo": "execução fora da janela de 06h00 a 09h00"}
+        )  # fmt: skip
+    if sem_coleta:
+        ocorrencias.append(
+            {"nivel": AVISO, "tipo": "sem_coleta", "origem": "fechamento",
+             "motivo": "fechamento sem coleta (--sem-coleta): não conta no gate"}
+        )  # fmt: skip
+    if retroativo and not fontes:
+        ocorrencias.append(
+            {"nivel": AVISO, "tipo": "retroativo", "origem": "fechamento",
+             "motivo": "fechamento retroativo sem coleta: só o banco até D"}
+        )  # fmt: skip
+    try:
+        abertos = registrar_incidentes(
+            saida / "fechamento" / "incidentes.jsonl", dia, ocorrencias
+        )
+        _gravar_atomico(
+            saida / "fechamento" / dia.isoformat() / "saude.json",
+            json.dumps(saude, ensure_ascii=False, sort_keys=True, indent=1) + "\n",
+        )
+    except (
+        OSError
+    ) as erro:  # o estado de D já está no banco; a falha vira bloqueio visível
+        abertos = [o for o in ocorrencias if o["nivel"] != AVISO]
+        bloqueios.append(f"saída ilegível: {erro}")
+    avisos = [o for o in ocorrencias if o["nivel"] == AVISO]
+    try:
+        eventos, estados = digest.transicoes(resultados.do_fechamento(conn, dia), dia)
+        registro_do_dia = _estado(conn, dia)
+        pregao = houve_pregao(conn, dia)
+    except sqlite3.Error as erro:
+        estado = FALHOU
+        _banco_ilegivel(conn, erro, bloqueios, [])
+        eventos, estados, pregao = [], {}, True
+        registro_do_dia = {"dia": dia.isoformat(), "estado": FALHOU, "as_of": _iso(as_of),
+                           "janela": "fora" if fora else "dentro", "retroativo": int(retroativo),
+                           "versao_codigo": versao_codigo}  # fmt: skip
+    conteudo = digest.montar(
+        dia=dia, estado=registro_do_dia, bloqueios=bloqueios, incidentes=abertos,
+        avisos=avisos, saude=saude, eventos=eventos, estados=estados,
+        watchlist=watchlist, contagens=contagens, pregao=pregao,
+    )  # fmt: skip
+    try:
+        digest.gravar(conteudo, saida / "digest")
+    except OSError as erro:
+        bloqueios.append(f"saída ilegível: {erro}")
+    return Execucao(
+        dia=dia,
+        estado=estado,
+        saida=SAIDA_BLOQUEIO if bloqueios or estado == FALHOU else SAIDA_OK,
+        contagens=contagens,
+        saude=saude,
+        incidentes=abertos,
+        avisos=avisos,
+        bloqueios=bloqueios,
+        divergencias=divergencias,
+    )
+
+
+def _desfazer(conn: sqlite3.Connection) -> None:
+    try:
+        conn.rollback()
+    except sqlite3.Error:
+        pass
+
+
+def _banco_ilegivel(
+    conn: sqlite3.Connection, erro: sqlite3.Error, bloqueios: list, ocorrencias: list
+) -> None:
+    """Bloqueio do banco ilegível (ficha §4); desfaz o que a etapa deixou aberto."""
+    _desfazer(conn)
+    bloqueios.append(f"banco ilegível: {erro}")
+    ocorrencias.append(
+        {
+            "nivel": BLOQUEIO,
+            "tipo": "banco",
+            "origem": "fechamento",
+            "motivo": str(erro),
+        }
+    )
+
+
+def _contagem_da_fonte(registro: Mapping) -> str:
+    """Por fonte (ficha §4): carregada, reaproveitada pelo hash, atrasada, falha ou não venceu."""
+    if registro["estado"] != OK:
+        return registro["estado"]
+    return REAPROVEITADA if _reaproveitou(registro.get("resumo")) else CARREGADA
+
+
+def _reaproveitou(resumo: Any) -> bool:
+    """O resumo da carga diz que o arquivo já estava carregado (mesmo hash)."""
+    if isinstance(resumo, Mapping):
+        if resumo.get("ja_carregado") is True:
+            return True
+        return any(_reaproveitou(v) for v in resumo.values())
+    if isinstance(resumo, list | tuple):
+        return any(_reaproveitou(v) for v in resumo)
+    return False
+
+
+# --- As fontes reais (ficha §2, aprovada com os ajustes de 07/12/2026) -----------------------
+
+
+def _todo_dia(dia: date) -> bool:
+    return True
+
+
+def _depois_de_pregao(dia: date) -> bool:
+    """Dia seguinte a um pregão da B3."""
+    return eh_pregao(dia - timedelta(days=1))
+
+
+def _dia_util(dia: date) -> bool:
+    return eh_pregao(dia)
+
+
+def _segunda(dia: date) -> bool:
+    return dia.weekday() == 0
+
+
+def _maximo(sql: str) -> Callable[[sqlite3.Connection], date | None]:
+    def cobertura(conn: sqlite3.Connection) -> date | None:
+        (valor,) = conn.execute(sql).fetchone()
+        return None if valor is None else date.fromisoformat(str(valor)[:10])
+
+    return cobertura
+
+
+def _sem_cobertura(conn: sqlite3.Connection) -> None:
+    return None
+
+
+def _no_dia(dia: date) -> date:
+    return dia
+
+
+def _etapa_do_backfill(backfill: Any, chave: str, executar: Callable[[], dict]):
+    """A etapa do `Backfill` (savepoint e relatório); a falha registrada vira exceção."""
+
+    def coletar() -> dict:
+        if backfill.estado.get(chave) == "ok":  # já carregada nesta pasta de D
+            return {"etapa_ja_feita_em_d": chave}
+        backfill.etapa(chave, executar)
+        registro = backfill.relatorio[-1]
+        if "falha" in registro:
+            raise RuntimeError(registro["falha"])
+        return {k: v for k, v in registro.items() if k not in ("etapa", "inicio")}
+
+    return coletar
+
+
+URL_COTAHIST_MENSAL = (
+    "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_M{mes:02d}{ano}.ZIP"
+)
+
+
+def _cotahist_falta_o_mes_anterior(conn: sqlite3.Connection, dia: date) -> date | None:
+    """O último pregão do mês anterior ao do esperado, se há preços no banco mas não ele."""
+    esperada = dia_util_anterior(dia)
+    anterior = primeiro_do_mes(esperada) - timedelta(days=1)
+    ultimo = ultimo_pregao_do_mes(anterior.year, anterior.month)
+    (cobertura,) = conn.execute("SELECT MAX(data) FROM precos").fetchone()
+    if cobertura is None:
+        return None
+    if conn.execute(
+        "SELECT 1 FROM precos WHERE data = ? LIMIT 1", (ultimo.isoformat(),)
+    ).fetchone():
+        return None
+    return ultimo
+
+
+def _cotahist_lacuna(conn: sqlite3.Connection, dia: date) -> str | None:
+    """Revisão 3 (b): o mês novo entrou e o último pregão do anterior não (o MAX esconde)."""
+    ultimo = _cotahist_falta_o_mes_anterior(conn, dia)
+    if ultimo is None:
+        return None
+    (cobertura,) = conn.execute("SELECT MAX(data) FROM precos").fetchone()
+    if str(cobertura) <= ultimo.isoformat():
+        return None  # o banco parou antes: é atraso, medido pela cobertura
+    return f"último pregão de {ultimo:%Y-%m} ({ultimo.isoformat()}) fora do banco"
+
+
+def fontes_padrao(
+    conn: sqlite3.Connection,
+    *,
+    backfill: Any,
+    provedor_macro: Any,
+    obter_indice: Callable[[], Any],
+    dia: date,
+    coleta: datetime,
+    universo_cvm: Sequence[int],
+    watchlist_cvm: Sequence[int],
+) -> list[Fonte]:
+    """As fontes do fechamento, na ordem da tabela da ficha §2, pelas cargas que já existem.
+
+    `coleta` é o relógio de aquisição da borda (o instante real da coleta, F4-H13), nunca um
+    `as_of` retroativo. COTAHIST pelo arquivo mensal do mês do pregão esperado; DFP, ITR, FCA,
+    FRE e Informe pelo `Backfill` do ano de D, com download diário (a carga pula o hash já
+    carregado). Eventos de cota de FII (B3) e IF.data ficam sem carga nesta fase (decisão de
+    07/12/2026, Fase 5). As famílias do macro saem de uma só chamada de
+    `macro.gravar_series` por D; a família que falha vira falha só dela.
+    """
+    from sentinela.data.providers import b3_cotahist, macro
+    from sentinela.data.referencia import universo
+
+    ano = dia.year
+    memo_macro: dict = {}
+    indice: dict = {}
+
+    def _macro() -> dict:
+        if "resumo" not in memo_macro:
+            try:
+                memo_macro["resumo"] = macro.gravar_series(
+                    conn, provedor_macro, coleta=coleta, datas=[dia]
+                )
+            except Exception as erro:  # noqa: BLE001 - uma chamada só, a falha vale para todas
+                memo_macro["resumo"] = erro
+        if isinstance(memo_macro["resumo"], Exception):
+            raise memo_macro["resumo"]
+        return memo_macro["resumo"]
+
+    def familia(nome: str) -> Callable[[], dict]:
+        def coletar() -> dict:
+            resumo = _macro()
+            falhas = {
+                k: v["abstencao"]
+                for k, v in resumo.items()
+                if (k == nome or k.startswith(f"{nome}_"))
+                and isinstance(v, dict)
+                and "abstencao" in v
+            }
+            if falhas:
+                raise ValueError(
+                    "; ".join(f"{k}: {v}" for k, v in sorted(falhas.items()))
+                )
+            return {"linhas": resumo.get(nome)}
+
+        return coletar
+
+    def _cotahist() -> dict:
+        """O mês do pregão esperado e, antes, o mês anterior sem o seu último pregão."""
+        esperada = dia_util_anterior(dia)
+        meses = [(esperada.year, esperada.month)]
+        if _cotahist_falta_o_mes_anterior(conn, dia) is not None:
+            anterior = primeiro_do_mes(esperada) - timedelta(days=1)
+            meses.insert(0, (anterior.year, anterior.month))
+        resumos, falhas = {}, {}
+        for ano_mes, mes in meses:
+            url = URL_COTAHIST_MENSAL.format(mes=mes, ano=ano_mes)
+            destino = backfill.brutos / "cotahist" / url.rsplit("/", 1)[1]
+            chave = f"{ano_mes}-{mes:02d}"
+            try:
+                caminho = backfill.fontes.arquivo(url, destino)
+                resumos[chave] = b3_cotahist.carregar(
+                    conn, caminho, fonte=url, coleta=_iso(coleta)
+                )
+            except Exception as erro:  # noqa: BLE001 - um mês que falha não impede o outro
+                falhas[chave] = f"{type(erro).__name__}: {erro}"
+        if falhas:
+            raise RuntimeError(f"COTAHIST {falhas}")
+        return resumos if len(resumos) > 1 else next(iter(resumos.values()))
+
+    def _referencia() -> dict:
+        resultado = obter_indice()
+        indice["gerado_em"] = str(resultado.gerado_em)
+        return {"gerado_em": indice["gerado_em"]}
+
+    def _cobertura_referencia(conn: sqlite3.Connection) -> date | None:
+        gerado = indice.get("gerado_em")
+        return None if gerado is None else date.fromisoformat(gerado[:10])
+
+    def _anbima_vence(d: date) -> bool:
+        """No dia 1º; se ainda não conseguiu no mês, todo dia (decisão de 08/12/2026)."""
+        if d.day == 1:
+            return True
+        ultima = _ultimas_coletas_ok(conn, d).get("anbima")
+        return ultima is None or dia_local(
+            datetime.fromisoformat(ultima)
+        ) < primeiro_do_mes(d)
+
+    def _proventos(companhias: Sequence[int]) -> Callable[[], dict]:
+        def coletar() -> dict:
+            falhas = {}
+            for cd_cvm in companhias:
+                try:
+                    backfill._proventos(cd_cvm)
+                    conn.commit()
+                except Exception as erro:  # noqa: BLE001 - conta a falha de cada emissor
+                    conn.rollback()
+                    falhas[str(cd_cvm)] = f"{type(erro).__name__}: {erro}"
+            if falhas:
+                raise RuntimeError(
+                    f"{len(falhas)} de {len(companhias)} emissores: {falhas}"
+                )
+            return {"emissores": len(companhias)}
+
+        return coletar
+
+    uteis = dias_uteis_de_atraso
+    fontes = [
+        Fonte(
+            "cotahist", _cotahist, _depois_de_pregao,
+            _maximo("SELECT MAX(data) FROM precos"), dia_util_anterior, 1, uteis,
+            _cotahist_lacuna,
+        ),
+        Fonte(
+            "ibovespa",
+            _etapa_do_backfill(backfill, f"IBOV:{ano}", lambda: backfill._ibovespa(ano)),
+            _depois_de_pregao,
+            _maximo("SELECT MAX(data) FROM benchmarks WHERE serie = 'IBOV'"),
+            dia_util_anterior, 1, uteis,
+        ),
+        Fonte("proventos_watchlist", _proventos(watchlist_cvm), _todo_dia, _sem_cobertura,
+              _no_dia, 1),
+        Fonte("proventos_universo", _proventos(universo_cvm), _segunda, _sem_cobertura,
+              ultima_segunda, 7),
+    ]  # fmt: skip
+    for tipo in ("DFP", "ITR", "FCA", "FRE", "FII_INFORME"):
+        coletar = _etapa_do_backfill(
+            backfill, f"{tipo}:{ano}", lambda t=tipo: backfill._zip(t, ano)
+        )
+        fontes.append(
+            Fonte(tipo.lower(), coletar, _todo_dia, _sem_cobertura, _no_dia, 3)
+        )
+    fontes += [
+        Fonte("referencia", _referencia, _todo_dia, _cobertura_referencia, _no_dia, 3),
+        Fonte("tesouro", familia("tesouro"), _dia_util, _sem_cobertura, dia_util_anterior, 1, uteis),
+        Fonte("anbima", familia("anbima"), _anbima_vence, _sem_cobertura, primeiro_do_mes, 31),
+        Fonte("focus", familia("focus"), _todo_dia, _sem_cobertura, _no_dia, 7),
+        Fonte("ipca", familia("ipca"), _todo_dia, _sem_cobertura, _no_dia, 7),
+        Fonte(
+            "selic", familia("selic"), _dia_util,
+            _maximo("SELECT MAX(data) FROM series_macro WHERE serie = 'sgs_432'"),
+            dia_util_anterior, 1, uteis,
+        ),
+        Fonte(
+            "cdi", lambda: macro.gravar_cdi(conn, provedor_macro, dia, coleta), _dia_util,
+            _maximo("SELECT MAX(data) FROM benchmarks WHERE serie = 'CDI'"),
+            dia_util_anterior, 1, uteis,
+        ),
+        Fonte(
+            "universo", lambda: {"listagens": universo.gerar(conn, _iso(coleta))}, _todo_dia,
+            _maximo("SELECT MAX(gerado_em) FROM universo"), _no_dia, 1,
+        ),
+    ]  # fmt: skip
+    return fontes

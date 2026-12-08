@@ -29,8 +29,13 @@ def _limpar_temporarios(tmp_path: Path, dest: Path) -> None:
         temporario.unlink(missing_ok=True)
 
 
-def baixar_arquivo(url: str, dest: Path) -> Path:
-    if is_fresh(dest):
+def baixar_arquivo(url: str, dest: Path, *, reaproveitar: bool = True) -> Path:
+    """Baixa o ZIP para `dest`; com `reaproveitar`, o baixado há menos de 7 dias é reusado.
+
+    O fechamento diário (F4-2) passa `reaproveitar=False`: baixa todo dia, e a carga pula o
+    arquivo de hash já carregado.
+    """
+    if reaproveitar and is_fresh(dest):
         logger.debug("Cache válido: %s", dest)
         return proveniencia.caminho_da_execucao(dest)
 

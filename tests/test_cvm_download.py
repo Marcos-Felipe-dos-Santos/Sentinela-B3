@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
+import cvm_download
 from cvm_download import baixar_arquivo
 
 
@@ -146,3 +147,19 @@ def test_download_transitorio_se_recupera_sem_nova_tentativa(
     sleep.assert_called_once_with(1)
     assert destino.read_bytes() == conteudo.getvalue()
     assert not destino.with_suffix(".tmp").exists()
+
+
+def test_validade_do_cache_configuravel(tmp_path):
+    """F4-2: o fechamento diário baixa todo dia (`reaproveitar=False`); o padrão reusa 7 dias."""
+    destino = tmp_path / "a.zip"
+    destino.write_bytes(b"x")
+    assert cvm_download.is_fresh(destino) is True
+    with patch("requests.get", side_effect=AssertionError("não devia baixar")):
+        assert cvm_download.baixar_arquivo("http://x/a.zip", destino).read_bytes() == b"x"
+    with (
+        patch("requests.get", side_effect=requests.ConnectionError("baixou")),
+        patch("time.sleep"),
+        pytest.raises(requests.ConnectionError, match="baixou"),
+    ):
+        cvm_download.baixar_arquivo("http://x/a.zip", destino, reaproveitar=False)
+    assert destino.read_bytes() == b"x"

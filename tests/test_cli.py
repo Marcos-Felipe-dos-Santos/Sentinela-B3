@@ -69,7 +69,7 @@ def test_offline_sem_banco_util_devolve_motivo(tmp_path, capsys, criar):
     assert caminho.exists() == criar
 
 
-@pytest.mark.parametrize("cmd", ["fechamento", "relatorio"])
+@pytest.mark.parametrize("cmd", ["relatorio"])
 def test_comando_ainda_sem_produtor_informa_pendencia(capsys, cmd):
     assert _cli().main([cmd]) == 2
     assert "indisponível" in capsys.readouterr().err
@@ -296,7 +296,7 @@ def test_ajuda_lista_comandos_e_descricoes(capsys):
     for texto in (
         "analisa um ativo no corte informado",
         "chama o produtor de dados históricos",
-        "integração prevista no F4-2",
+        "fechamento diário e digest",
         "integração prevista no F4-4",
     ):
         assert texto in ajuda
@@ -346,7 +346,11 @@ def test_offline_sem_banco_explicito_usa_o_banco_unico(tmp_path, monkeypatch):
     assert resultado.success is False
     assert resultado.ticker == "TSTE3"
     assert resultado.error.startswith("banco offline indisponível ou incompleto: ")
-    assert resultado.raw == {"abstencao": resultado.error, "lentes": {}}
+    assert resultado.raw == {
+        "abstencao": resultado.error,
+        "lentes": {},
+        "erro_de_execucao": resultado.error,  # F4-2: o fechamento conta como falha
+    }
     assert not ausente.exists()
 
 
