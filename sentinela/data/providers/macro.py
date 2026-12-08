@@ -1066,6 +1066,34 @@ def ipca_serie_do_banco(conn, exercicios: list[dict], instante: datetime) -> dic
     }
 
 
+def selic_do_banco(conn, instante: datetime) -> dict:
+    """Meta Selic (SGS 432) vigente em `instante` só com o `series_macro` (F4-H09a, BUG-4-66).
+
+    A última observação com data até o dia local, na coleta mais recente de cada data; sem
+    rede nem cache corrente. Sem observação, ou com valor não finito, abstém com o motivo.
+    Erro do SQLite sobe para quem chama.
+    """
+    try:
+        dia = _local(instante)
+        linhas = _ultimas(
+            conn, "s.serie = 'sgs_432' AND s.data <= ?", (dia.isoformat(),)
+        )
+    except FALHAS_DA_FONTE as erro:
+        return _falha_da_fonte(erro)
+    except ERROS_DO_CODIGO as erro:
+        return _erro_do_codigo(erro)
+    if not linhas:
+        return {"abstencao": f"sgs_432 sem observação no banco até {dia.isoformat()}"}
+    linha = max(linhas, key=lambda l: l[1])
+    if not isinstance(linha[2], (int, float)) or not math.isfinite(linha[2]):
+        return {"abstencao": f"sgs_432 com valor não finito no banco em {linha[1]}"}
+    return {
+        "valor": linha[2] / 100,
+        "data": linha[1],
+        "proveniencia": _proveniencia_das_linhas([linha]),
+    }
+
+
 def _pib_do_banco(conn, instante: datetime) -> dict:
     try:
         dia = _local(instante)

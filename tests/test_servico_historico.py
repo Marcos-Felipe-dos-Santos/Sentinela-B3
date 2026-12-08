@@ -544,3 +544,111 @@ def test_fii_antes_da_geracao_do_cotahist_tem_lente_pelos_pregoes_publicados(
     cobertura = lente["janela"]["continuidade_historica"]["cobertura"]
     assert (cobertura["ancora"], cobertura["fim"]) == ("2025-11-28", "2025-12-29")
     assert lente["valor"] > 0
+
+
+def _selic_gravada(conn, linhas):
+    """Linhas `sgs_432` do `series_macro` (data, valor, coleta), como as grava o provedor."""
+    conn.executemany(
+        "INSERT INTO series_macro VALUES ('sgs_432', ?, ?, NULL, '{}', 'BCB SGS 432', ?, 'h')",
+        linhas,
+    )
+
+
+@pytest.mark.parametrize(
+    ("linhas", "esperado"),
+    [
+        # a última observação até D, na coleta mais recente; a data posterior a D fica de fora
+        (
+            [
+                ("2024-01-18", 12.25, "2024-02-01T10:00:00+00:00"),
+                ("2024-01-19", 11.0, "2024-01-25T10:00:00+00:00"),
+                ("2024-01-19", 11.75, "2024-02-01T10:00:00+00:00"),
+                ("2024-01-21", 10.0, "2024-02-01T10:00:00+00:00"),
+            ],
+            {
+                "valor": pytest.approx(0.1175),
+                "data": "2024-01-19",
+                "proveniencia": {
+                    "fonte": "BCB SGS 432",
+                    "data_coleta": "2024-02-01T10:00:00+00:00",
+                    "hash_sha256": "h",
+                    "aviso": None,
+                },
+            },
+        ),
+        (
+            [("2024-01-19", math.inf, "2024-02-01T10:00:00+00:00")],
+            {"abstencao": "sgs_432 com valor não finito no banco em 2024-01-19"},
+        ),
+        (
+            [("2024-01-19", None, "2024-02-01T10:00:00+00:00")],
+            {"abstencao": "sgs_432 com valor não finito no banco em 2024-01-19"},
+        ),
+        (
+            [("2024-01-21", 10.0, "2024-02-01T10:00:00+00:00")],
+            {"abstencao": "sgs_432 sem observação no banco até 2024-01-20"},
+        ),
+    ],
+)
+def test_selic_do_banco_ate_d(linhas, esperado):
+    """F4-H09a: a meta Selic em D só pelo `series_macro`, no dia local de São Paulo."""
+    with closing(sqlite3.connect(":memory:")) as conn:
+        migracoes.aplicar(conn)
+        _selic_gravada(conn, linhas)
+        # 20/01 às 23h em São Paulo já é 21/01 em UTC: vale o dia local
+        instante = datetime(2024, 1, 20, 23, 0, tzinfo=FUSO_SP)
+        assert macro_provider.selic_do_banco(conn, instante) == esperado
+
+
+def test_selic_do_banco_sem_fuso_abstem_com_o_motivo():
+    """F4-H09a: o padrão de erro do provedor macro; instante sem fuso não sobe exceção."""
+    with closing(sqlite3.connect(":memory:")) as conn:
+        migracoes.aplicar(conn)
+        sem_fuso = datetime(2024, 1, 20, 12, 0)  # noqa: DTZ001 - o caso testado
+        assert macro_provider.selic_do_banco(conn, sem_fuso) == {
+            "abstencao": "as_of exige fuso horário"
+        }
+
+
+def test_selic_do_banco_com_erro_do_codigo_abstem(monkeypatch):
+    """F4-H09a: `KeyError`/`TypeError` viram o motivo genérico do provedor macro."""
+
+    def quebra(*args, **kwargs):
+        raise TypeError("linha malformada")
+
+    monkeypatch.setattr(macro_provider, "_ultimas", quebra)
+    instante = datetime(2024, 1, 20, 12, 0, tzinfo=FUSO_SP)
+    assert macro_provider.selic_do_banco(None, instante) == {
+        "abstencao": "erro inesperado no provedor macro: TypeError"
+    }
+
+
+def test_selic_contexto_usa_o_as_of_do_motor(monkeypatch):
+    """F4-H09a: D é o `as_of` do motor, mesmo quando a cascata não repassa o argumento."""
+    pedidos = []
+    monkeypatch.setattr(
+        macro_provider,
+        "selic_do_banco",
+        lambda conn, instante: pedidos.append(instante) or {},
+    )
+    motor = historico.MotorHistorico.__new__(historico.MotorHistorico)
+    motor.conn = None
+    motor.as_of = datetime(2024, 1, 20, 12, 0, tzinfo=FUSO_SP)
+    motor._selic_contexto({})
+    assert pedidos == [motor.as_of]
+
+
+def test_selic_contexto_com_banco_indisponivel_abstem_so_o_contexto():
+    """F4-H09a: erro do banco vira motivo do contexto, sem fonte corrente nem exceção."""
+    conn = sqlite3.connect(":memory:")
+    conn.close()
+    motor = historico.MotorHistorico.__new__(historico.MotorHistorico)
+    motor.conn = conn
+    motor.as_of = datetime(2024, 1, 20, 12, 0, tzinfo=FUSO_SP)
+    dados = {}
+    motor._selic_contexto(dados)
+    assert dados == {
+        "selic_contexto": {
+            "abstencao": "series_macro indisponível: Cannot operate on a closed database."
+        }
+    }

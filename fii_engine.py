@@ -72,7 +72,12 @@ class FIIEngine:
         if pvp <= 0 or not math.isfinite(pvp):
             pvp = None
         selic_liquida = None
-        if consultar_selic:
+        if "selic_contexto" in dados:
+            # F4-H09a: no histórico, a Selic do `series_macro` até D, nunca a fonte corrente
+            selic = (dados["selic_contexto"] or {}).get("valor")
+            if isinstance(selic, (int, float)) and math.isfinite(selic):
+                selic_liquida = selic * MACRO.FII_FATOR_IR
+        elif consultar_selic:
             selic = MacroContext(
                 as_of=instante.astimezone(ZoneInfo("America/Sao_Paulo")).date()
             ).selic

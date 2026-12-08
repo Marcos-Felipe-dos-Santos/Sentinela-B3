@@ -403,6 +403,20 @@ class MotorHistorico(MarketEngine):
             self._continuidade_fii(ticker, dados)
         if self._is_fii_ticker(ticker, dados):
             self._pvp_fii(dados)
+            self._selic_contexto(dados)
+
+    def _selic_contexto(self, dados: dict[str, Any]) -> None:
+        """Selic do contexto do FII pelo `sgs_432` deste banco até D (F4-H09a, BUG-4-66).
+
+        D é o `as_of` do motor, não o argumento opcional de `_buscar_rendimento_fii`. Nunca a
+        fonte corrente; a ausência abstém só o contexto, com o motivo, e não a lente.
+        """
+        try:
+            dados["selic_contexto"] = macro.selic_do_banco(self.conn, self.as_of)
+        except sqlite3.Error as erro:
+            dados["selic_contexto"] = {
+                "abstencao": f"series_macro indisponível: {erro}"
+            }
 
     def _pvp_fii(self, dados: dict[str, Any]) -> None:
         """O aceite 2 da ficha FII 1.4 (§3d) no P/VP do Informe (F4-A07c).

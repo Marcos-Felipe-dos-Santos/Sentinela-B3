@@ -421,6 +421,7 @@ def test_secao_vigente_ilegivel_nao_recua_ao_ano_anterior(
     motor = MotorHistorico.__new__(MotorHistorico)
     motor.cvm_fii = CVMFIIProvider(cache_dir=str(tmp_path))
     motor.dia = D.date()
+    motor.as_of = D  # o contexto da Selic do FII lê o D do motor (F4-H09a)
     dados = {"cnpj": CNPJ, "classe_ativo": "FII", "preco_atual": 100,
              "fonte_preco": FONTE_PRECO}
     if consumidor == "vpa":
