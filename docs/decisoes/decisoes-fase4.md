@@ -477,3 +477,11 @@ Se o fechamento manual terminar limpo e dentro de 3 h: reabrir o F4-3, aplicar o
   - A fonte `cdi` (SGS 12, tolerância de 1 dia útil) ficou atrasada: a coleta das 12h57 trouxe dados só até 04/12, para 07/12 esperado. Às 16h o SGS já devolvia 07/12. Se o SGS publica o CDI de D−1 só depois das 06h00, o fechamento das 06h00 terminaria `concluido_com_falhas` todos os dias. A hora de publicação não foi verificada.
   - Os 19 incidentes de divergência abertos (8 ativos) vêm da execução interrompida da manhã, que analisou com preços até 30/11. Agora há preços até 07/12.
 - Por isso o F4-3 **não foi reaberto** e o `stash@{0}` segue guardado: a condição «limpo» da decisão não foi cumprida.
+
+## Decisões do Marcos de 08/12/2026 (tarde) sobre o fechamento medido
+
+1. **CDI (SGS 12):** tolerância de 2 dias úteis só para o CDI (1 dia útil de atraso é normal; acima de 2, incidente). O F4-6 confere o horário real de publicação do BCB e propõe ajuste com evidência, se preciso. Implementação com D27, mutação isolada (`setsid`, `--max-children 2`), revisão e commit: item F4-3c.
+2. **Duração:** o critério é terminar antes das 10h00. Até 3h45 de duração total segue como está; acima disso, em fechamento real, abrir item para a análise em dois processos paralelos (com a memória medida). Fica registrado que os downloads da CVM não entraram na medição de 2:58:33.
+3. **Divergências de 08/12:** as 19 divergências vêm da execução interrompida com preços até 30/11; registradas como explicadas, sem bug.
+
+Depois do F4-3c: novo fechamento manual limpo, com backup verificado antes em `/mnt/e`. Se terminar `concluido`, reabrir o F4-3, aplicar o `stash@{0}`, mostrar ao Marcos o comando `Register-ScheduledTask` exato das 06h00 e parar para ele autorizar.

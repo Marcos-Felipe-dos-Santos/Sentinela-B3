@@ -2335,3 +2335,5 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Resultado:** `concluido_com_falhas`, pela fonte `cdi` atrasada (dados até 04/12, esperado 07/12). Às 16h o SGS 12 já devolvia 07/12.
 - **Janela ampliada** para as 06h00 às 10h00 na §3 da ficha, pela regra «até 3 h». As ressalvas da medição estão em `decisoes-fase4.md`.
 - **F4-3 segue `[!]`:** a execução não terminou limpa, condição da decisão para reabrir o item. Decisão pendente do Marcos: a tolerância do CDI ou a hora de publicação do SGS 12.
+
+- **Decisões do Marcos de 08/12/2026 (tarde)** (em `decisoes-fase4.md` e na §9 da ficha): tolerância de 2 dias úteis só para o CDI (item F4-3c na fila, antes do F4-3); critério de duração «terminar antes das 10h00», com item de dois processos só acima de 3h45 num fechamento real; as 19 divergências de 08/12 ficam explicadas, sem bug. Os downloads da CVM não entraram na medição de 2:58:33.

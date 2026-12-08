@@ -47,7 +47,7 @@ Regras gerais:
 ## 3. Corte e janela de execução
 
 - **Instante de referência.** O `as_of` do fechamento é o instante de início do job, com fuso de São Paulo, capturado uma vez na borda e repassado a todas as etapas (F4-H13). O dia D é o dia local desse instante. Nenhuma etapa lê o relógio para decidir o corte.
-- **Janela.** De 06h00 a 10h00 em São Paulo, todos os dias civis (ampliada de 09h00 para 10h00 pela regra do Marcos de 08/12/2026, depois do fechamento manual medido em 2:58:33; registro em `docs/decisoes/decisoes-fase4.md`). Às 06h00, o COTAHIST e o Ibovespa do pregão anterior e o CSV do Tesouro com data-base do dia útil anterior já devem estar publicados (a conferir no F4-6). A janela termina antes da abertura do pregão, para que nenhum dado do próprio dia entre por engano.
+- **Janela.** De 06h00 a 10h00 em São Paulo, todos os dias civis (ampliada de 09h00 para 10h00 pela regra do Marcos de 08/12/2026, depois do fechamento manual medido em 2:58:33; registro em `docs/decisoes/decisoes-fase4.md`). Critério de duração (decisão de 08/12/2026, tarde): o fechamento termina antes das 10h00. Até 3h45 de duração total, segue como está; acima disso, num fechamento real, abre-se item para a análise em dois processos paralelos, com a memória medida. A medição de 2:58:33 não incluiu os downloads da CVM (DFP, ITR, FCA, FRE e Informe de FII), já feitos em D por uma execução anterior. Às 06h00, o COTAHIST e o Ibovespa do pregão anterior e o CSV do Tesouro com data-base do dia útil anterior já devem estar publicados (a conferir no F4-6). A janela termina antes da abertura do pregão, para que nenhum dado do próprio dia entre por engano.
 - **Dias sem pregão.** O job roda igual: coleta o que vence, registra log e estado e analisa com os dados publicados antes de D. O digest diz «sem pregão desde o último fechamento». Esses dias não contam nem interrompem a sequência de dez pregões do gate (decisão de 07/12/2026).
 - **Efeito no gate** (decisão de 07/12/2026). A execução atrasada no mesmo dia conta normalmente. Um pregão da B3 sem nenhum fechamento (estado `nao_executado`) interrompe a sequência de dez pregões e reinicia a contagem.
 - **Execução atrasada.** Se o computador estava desligado às 06h00, o agendador (F4-3) roda o job assim que possível no mesmo dia. O `as_of` é o instante real do início, e o estado registra «fora da janela».
@@ -158,3 +158,9 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
    - Sem retroativo automático, como proposto.
 2. **Saúde e incidentes:** estado, incidentes e os três níveis de escalonamento aprovados como na seção 4.
 3. **Histerese** (`[DECISÃO]` 2 do F4-2): opção (b) mais o E5. Na Fase 4, E1, E2, E3, E5 e E6; o E4 vai para a Fase 5. Persistência de 2 fechamentos, 0,25 pp no Bazin e 1 pp de saída na concentração aprovados.
+
+## 9. Decisões do Marcos (08/12/2026, tarde)
+
+1. **CDI (SGS 12):** tolerância de 2 dias úteis só para o CDI. Um dia útil de atraso é normal; acima de 2, incidente. A meta Selic segue com 1 dia útil. O F4-6 confere o horário real de publicação do BCB e propõe ajuste com evidência, se preciso. Implementada no F4-3c.
+2. **Duração:** o critério é terminar antes das 10h00 (seção 3). Até 3h45 de duração total, segue como está; acima disso, num fechamento real, abre-se item para a análise em dois processos paralelos, com a memória medida. A medição de 2:58:33 não incluiu os downloads da CVM.
+3. **Divergências de 08/12:** as 19 divergências (8 ativos) vêm da execução interrompida da manhã, que analisou com preços até 30/11. Estão explicadas e não são bug.
