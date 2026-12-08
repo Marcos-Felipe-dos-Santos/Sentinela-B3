@@ -1,6 +1,6 @@
 # Fechamento diário · contrato operacional · ficha F4-2a
 
-**Estado** · Minuta para decisão do Marcos, em 07/12/2026. Ela abre os dois `[DECISÃO]` do F4-2: o primeiro sobre cadência e janela (seções 1 a 4), o segundo sobre a histerese por lente (seção 6). Nenhum parâmetro desta ficha está em produção. As frequências de publicação marcadas «a conferir» são leitura do executor e não foram verificadas na fonte. O F4-6 as confere com respostas públicas gravadas antes do código do F4-2.
+**Estado** · Aprovada pelo Marcos em 07/12/2026, com os ajustes da seção 8 (decisões em `docs/decisoes/decisoes-fase4.md`). Ela fechou os dois `[DECISÃO]` do F4-2: o primeiro sobre cadência e janela (seções 1 a 4), o segundo sobre a histerese por lente (seção 6). Nenhum parâmetro desta ficha está em produção antes do F4-2. As frequências de publicação marcadas «a conferir» são leitura do executor e não foram verificadas na fonte. O F4-6 as confere com respostas públicas gravadas antes do código do F4-2.
 
 Referências: ADR-0002 D6 (um job por dia, sem daemon, agendado pelo Windows via `wsl.exe`), PLANO F4-2, contrato de histerese da apresentação 1.0 (`docs/metodologia/apresentacao.md`, §7), inventário de relógios do F4-H13 (`docs/decisoes/relogios-fechamento-f4.md`) e decisões do Marcos de 07/12/2026 (gate de dez pregões, backup em `/mnt/e/sentinela-backups/`, digest em `outputs/`, incidentes registrados sem correção automática).
 
@@ -24,7 +24,7 @@ O corte da análise é sempre o da regra de publicação: só entra o que foi pu
 | COTAHIST (B3), arquivo mensal do mês corrente | `b3_cotahist.carregar` | arquivo do mês atualizado a cada pregão, à noite | diária, em dia seguinte a pregão | 1 pregão |
 | Ibovespa (B3) | `b3_indices.coletar` e `gravar_ibovespa` | diária | diária, em dia seguinte a pregão | 1 pregão |
 | Proventos e eventos em ações (B3, por companhia) | `b3_proventos.coletar`, `gravar_eventos` e `gravar_proventos` | por anúncio | diária para a watchlist; semanal (segunda) para o universo | 7 dias no universo, 1 dia na watchlist |
-| Eventos de cota de FII (B3, complemento do fundo) | nenhuma hoje: `b3_fundos.coletar` só consulta a fonte corrente | por anúncio | diária para os FIIs do universo | 1 dia |
+| Eventos de cota de FII (B3, complemento do fundo) | nenhuma hoje: `b3_fundos.coletar` só consulta a fonte corrente | por anúncio | Fase 5: diária para os FIIs do universo | 1 dia |
 | DFP, ITR, FCA e FRE (CVM, arquivos do ano corrente) | `carga_cvm` | arquivos do ano reescritos com frequência que o portal declara (a conferir) | diária, com reaproveitamento pelo hash | 3 dias |
 | Informe Mensal de FII (CVM) | `carga_cvm` (`FII_INFORME`) | idem | diária, com reaproveitamento pelo hash | 3 dias |
 | Cadastro de companhias (CVM) | `sentinela/data/referencia` (índice oficial) | diária (a conferir) | diária | 3 dias |
@@ -33,12 +33,12 @@ O corte da análise é sempre o da regra de publicação: só entra o que foi pu
 | Focus (BCB) | `macro.gravar_series` (`focus`) | semanal, às segundas | diária, com reaproveitamento pelo hash | 1 semana |
 | IPCA e agenda do IBGE | `macro.gravar_series` (`ipca`) | mensal, na data da agenda | diária na semana da divulgação; semanal no resto do mês | 1 dia depois da data da agenda |
 | Meta Selic (SGS 432) e CDI (SGS 12) | `macro.gravar_series` (`selic`), `macro.gravar_cdi` | diária | diária, em dia útil | 1 dia útil |
-| IF.data (BCB) | nenhuma hoje: `ifdata` só consulta a fonte corrente | trimestral | semanal | 1 trimestre depois da data-base esperada |
+| IF.data (BCB) | nenhuma hoje: `ifdata` só consulta a fonte corrente | trimestral | Fase 5: semanal | 1 trimestre depois da data-base esperada |
 | Universo | `universo.gerar` | derivado das cargas acima | diária, depois das cargas | — |
 
 Regras gerais:
 
-- **Fontes sem carga no banco.** Os eventos de cota de FII da B3 e o IF.data são hoje só consultas correntes, e o motor histórico os abstém (`MOTIVO_FONTE_CORRENTE`). Gravá-los a cada fechamento criaria o histórico que hoje falta, mas exige carga nova, com tabela e migração: fica fora do F4-2, como item próprio, se o Marcos aprovar a cadência.
+- **Fontes sem carga no banco.** Os eventos de cota de FII da B3 e o IF.data são hoje só consultas correntes, e o motor histórico os abstém (`MOTIVO_FONTE_CORRENTE`). Gravá-los a cada fechamento criaria o histórico que hoje falta, mas exige carga nova, com tabela e migração. **Decisão de 07/12/2026:** os dois continuam sem carga no banco nesta fase; a carga nova vai para a Fase 5, e o motor histórico segue abstendo com `MOTIVO_FONTE_CORRENTE`. As duas linhas da tabela valem só a partir da Fase 5.
 - Downloads um de cada vez, com a pausa da decisão 38. O limite de 100 GB de brutos da decisão 39 continua valendo.
 - Uma fonte que falha não bloqueia as outras. A falha vai ao relatório de saúde e ao estado do job, com o motivo.
 - Nenhuma fonte usa contingência numérica. Ausência continua ausência, com motivo na lente.
@@ -49,8 +49,9 @@ Regras gerais:
 - **Instante de referência.** O `as_of` do fechamento é o instante de início do job, com fuso de São Paulo, capturado uma vez na borda e repassado a todas as etapas (F4-H13). O dia D é o dia local desse instante. Nenhuma etapa lê o relógio para decidir o corte.
 - **Janela.** De 06h00 a 09h00 em São Paulo, todos os dias civis. Às 06h00, o COTAHIST e o Ibovespa do pregão anterior e o CSV do Tesouro com data-base do dia útil anterior já devem estar publicados (a conferir no F4-6). A janela termina antes da abertura do pregão, para que nenhum dado do próprio dia entre por engano.
 - **Dias sem pregão.** O job roda igual: coleta o que vence, registra log e estado e analisa com os dados publicados antes de D. O digest diz «sem pregão desde o último fechamento». Esses dias não contam nem interrompem a sequência de dez pregões do gate (decisão de 07/12/2026).
+- **Efeito no gate** (decisão de 07/12/2026). A execução atrasada no mesmo dia conta normalmente. Um pregão da B3 sem nenhum fechamento (estado `nao_executado`) interrompe a sequência de dez pregões e reinicia a contagem.
 - **Execução atrasada.** Se o computador estava desligado às 06h00, o agendador (F4-3) roda o job assim que possível no mesmo dia. O `as_of` é o instante real do início, e o estado registra «fora da janela».
-- **Dia perdido inteiro.** Proposta: não há fechamento retroativo automático. O dia fica no estado como `nao_executado`, e o próximo fechamento abre incidente. Um fechamento retroativo pode ser pedido pelo Marcos pela CLI (`fechamento --as-of`), com o rótulo «retroativo» no resultado e no digest. A análise é ponto-no-tempo, então o resultado retroativo é o mesmo que o da janela, salvo coletas que só existem depois (por exemplo, os eventos de cota da B3, que não têm histórico).
+- **Dia perdido inteiro.** Não há fechamento retroativo automático (aprovado em 07/12/2026). O dia fica no estado como `nao_executado`, e o próximo fechamento abre incidente. Um fechamento retroativo pode ser pedido pelo Marcos pela CLI (`fechamento --as-of`), com o rótulo «retroativo» no resultado e no digest. A análise é ponto-no-tempo, então o resultado retroativo é o mesmo que o da janela, salvo coletas que só existem depois (por exemplo, os eventos de cota da B3, que não têm histórico).
 - **Sem sobreposição.** Uma trava no banco impede dois fechamentos simultâneos. O segundo sai com código próprio e registra a tentativa.
 - **Idempotência.** A chave do resultado é (ticker, lente, versão do método, D). Reexecutar o mesmo D não duplica linha nem muda o resultado já gravado. Se o resultado novo diverge do gravado para a mesma chave, o job registra incidente de divergência e mantém os dois, sem sobrescrever.
 
@@ -134,6 +135,8 @@ Regras comuns:
 - **(b) Mínima:** só E1 a E3 e E6 no digest da Fase 4. O E4 e o E5 ficam para quando o F4-4 tiver o histórico imutável por lente.
 - **(c) Com banda:** aplicar o §7 com uma banda por lente. Exige calibrar a banda antes, e a F3-8d mostrou que a amostra atual não forma quintis. Fica fora desta proposta.
 
+**Decisão de 07/12/2026:** opção (b) mais o E5. Na Fase 4 entram E1, E2, E3, E5 e E6; o E4 vai para a Fase 5. Persistência de 2 fechamentos, 0,25 pp no Bazin e 1 pp de saída na concentração aprovados.
+
 ## 7. Aceite do F4-2 derivado desta ficha
 
 Pelo serviço, com dados sintéticos ou públicos gravados:
@@ -143,11 +146,15 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
 - dia sem pregão com log e estado, fora da contagem do gate;
 - execução fora da janela registrada, com o `as_of` do início real;
 - trava de sobreposição;
-- os seis exemplos da seção 6.3 como testes do estado de alerta;
+- os exemplos da seção 6.3 como testes do estado de alerta, exceto o 3 (E4, na Fase 5);
+- pregão sem nenhum fechamento (`nao_executado`) reinicia a contagem do gate; execução atrasada no mesmo dia conta;
 - a auditoria de relógios do F4-H13 sobre a construção real do serviço e sobre uma reexecução do mesmo D.
 
-## 8. Decisões pedidas
+## 8. Decisões do Marcos (07/12/2026)
 
-1. **Cadência e janela** (`[DECISÃO]` 1 do F4-2): a tabela da seção 2, a janela de 06h00 a 09h00, o tratamento do dia perdido (sem retroativo automático) e os atrasos tolerados.
-2. **Saúde e incidentes:** a definição de falha silenciosa e os três níveis de escalonamento da seção 4.
-3. **Histerese** (`[DECISÃO]` 2 do F4-2): opção (a), (b) ou (c) da seção 6.4; a persistência de 2 fechamentos; os 0,25 pp do Bazin; o 1 pp de saída da concentração.
+1. **Cadência e janela** (`[DECISÃO]` 1 do F4-2): aprovadas como nas seções 2 e 3, com dois ajustes.
+   - (a) Os eventos de cota de FII (B3) e o IF.data continuam sem carga no banco nesta fase. A carga nova vai para a Fase 5, e o motor histórico segue abstendo com `MOTIVO_FONTE_CORRENTE`.
+   - (b) Efeito no gate: a execução atrasada no mesmo dia conta normalmente; um pregão da B3 sem nenhum fechamento (estado `nao_executado`) interrompe a sequência de dez pregões e reinicia a contagem.
+   - Sem retroativo automático, como proposto.
+2. **Saúde e incidentes:** estado, incidentes e os três níveis de escalonamento aprovados como na seção 4.
+3. **Histerese** (`[DECISÃO]` 2 do F4-2): opção (b) mais o E5. Na Fase 4, E1, E2, E3, E5 e E6; o E4 vai para a Fase 5. Persistência de 2 fechamentos, 0,25 pp no Bazin e 1 pp de saída na concentração aprovados.

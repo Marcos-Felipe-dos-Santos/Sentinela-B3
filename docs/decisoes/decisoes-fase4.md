@@ -418,3 +418,17 @@ O caminho de hoje fica como está nesta fase:
 - **Declarado no F4-D16:** o P/VP de hoje ainda pode vir de fonte sem VP datado.
 - **Bloco 2:** entra o item "aplicar o aceite 2 da ficha FII 1.4 à análise de hoje (com predicado do golden)".
 - **Ordem:** o F4-A07c volta de `[!]` para `[ ]` e é feito pelas regras de sempre (D27, mutação ≥ 80%, revisão e commit), depois do F4-D15 e do F4-D16, que já estão em andamento.
+
+## Decisões do Marcos de 07/12/2026 sobre a ficha do fechamento (F4-2a)
+
+Ficha em [`docs/metodologia/fechamento.md`](../metodologia/fechamento.md), seção 8.
+
+1. **Cadência e janela aprovadas** como nas seções 2 e 3 da ficha, com dois ajustes:
+   - (a) os eventos de cota de FII (B3) e o IF.data continuam sem carga no banco nesta fase. A carga nova vai para a Fase 5, e o motor histórico segue abstendo com `MOTIVO_FONTE_CORRENTE`;
+   - (b) efeito no gate: execução atrasada no mesmo dia conta normalmente. Um pregão da B3 sem nenhum fechamento (estado `nao_executado`) interrompe a sequência de 10 pregões e reinicia a contagem.
+
+   Sem retroativo automático, como proposto.
+2. **Saúde, estado, incidentes** e os três níveis de escalonamento aprovados como na seção 4.
+3. **Histerese: opção (b) mais o E5.** Na Fase 4 entram E1, E2, E3, E5 e E6; o E4 vai para a Fase 5. Persistência de 2 fechamentos, 0,25 pp no Bazin e 1 pp de saída na concentração aprovados.
+
+Ordem dada: F4-H09a (com `fii_engine.py` autorizado só para a Selic do contexto), F4-10, F4-2 e os demais itens do nível A, sem novas paradas até o próximo `[!]`, o checkpoint ou o limite de uso.

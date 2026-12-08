@@ -2197,3 +2197,13 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Revisão leve 1:** pode commitar. Os nomes das cargas foram conferidos no código e corrigidos na tabela; os eventos de cota de FII da B3 e o IF.data não têm carga no banco (só consulta corrente), e gravá-los fica como item próprio.
 - **Decisões que ficaram para o Marcos:** as três da seção 8 da ficha, mais a carga nova dos eventos de cota de FII e do IF.data.
 - **Para o Marcos revisar:** a janela de 06h00 a 09h00 supõe o COTAHIST, o Ibovespa e o Tesouro do dia anterior já publicados às 06h00 (a conferir no F4-6).
+
+### [DECISÃO] F4-2 — docs: record the daily close decisions
+- **Executor:** claude-code (Opus 5.5), registro das decisões do Marcos de 07/12/2026.
+- **O que foi feito:** decisões na ficha `docs/metodologia/fechamento.md` (estado, seções 2, 3, 6.4, 7 e 8) e em `docs/decisoes/decisoes-fase4.md`; os dois `[DECISÃO]` do F4-2 marcados `[x]`.
+  - cadência e janela aprovadas; eventos de cota de FII e IF.data sem carga nesta fase (Fase 5), com o motor histórico abstendo por `MOTIVO_FONTE_CORRENTE`;
+  - gate: atraso no mesmo dia conta; pregão sem fechamento (`nao_executado`) reinicia a contagem; sem retroativo automático;
+  - saúde, incidentes e três níveis aprovados;
+  - histerese (b) mais E5: E1, E2, E3, E5 e E6 na Fase 4; E4 na Fase 5. O exemplo 3 da ficha (E4) sai do aceite do F4-2.
+- **Ordem dada:** F4-H09a (`fii_engine.py` autorizado só para a Selic do contexto, `AGENTS.md` em `5b063ab`), F4-10, F4-2 e os demais itens A. O F4-H09a volta de `[!]` para `[ ]`, com `fii_engine.py` na lista de arquivos; a linha do F4-2 ganha o recorte da histerese.
+- **Revisão leve 1:** pode commitar; os dois médios (fila do F4-H09a e do F4-2) e os dois menores (posição da decisão na 6.4 e «Fase 5» nas linhas da tabela) foram incorporados.
