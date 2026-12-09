@@ -922,7 +922,7 @@ def test_macro_uma_chamada_por_dia_e_falha_por_familia(conn, monkeypatch):
     assert fontes["selic"].coletar() == {"linhas": 5}
     assert chamadas == [("macro", COLETA, (D,))]
     assert fontes["cdi"].coletar() == {"n": 1}
-    assert chamadas[-1] == ("cdi", D, COLETA)
+    assert chamadas[-1] == ("cdi", date(2026, 12, 4), COLETA)
 
 
 def test_macro_que_levanta_e_chamado_uma_vez(conn, monkeypatch):

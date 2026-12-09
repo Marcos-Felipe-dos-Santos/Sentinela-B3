@@ -1132,8 +1132,10 @@ def test_avaliar_estrutura_completa_com_juros(conn, monkeypatch):
     assert list(relatorio["correlacoes"]) == ["AAAA3|BBBB3"]
     serie = [(d, retornos["AAAA3", d]) for d in dias[1:]]
     ibov = risco.retornos_do_ibovespa(conn, dias)
+    assert fechamentos[-1] == date(2024, 3, 27)
+    # À meia-noite do dia 28, a taxa-base de 27/03 ainda não foi publicada.
     delta = risco.variacao_da_taxa(
-        {f: (v, "k") for f, v in taxas_pp.items()}, fechamentos
+        {f: (v, "k") for f, v in taxas_pp.items() if f < fechamentos[-1]}, fechamentos
     )
     juros = risco.sensibilidade(
         risco.semanal(serie, fechamentos), [(d, v) for d, v in delta],

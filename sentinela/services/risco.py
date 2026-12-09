@@ -15,7 +15,7 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from itertools import pairwise
 from statistics import stdev
 
@@ -548,9 +548,11 @@ def ntnb_por_pregao(
 
     linhas = macro._ultimas(  # a mesma leitura do `registro_do_banco` (BUG-3-23)
         conn,
-        "s.serie LIKE 'tesouro|%' AND s.data < ? AND s.coleta = ("
+        "s.serie LIKE 'tesouro|%' AND s.data <= ? AND s.coleta = ("
         "SELECT MAX(t.coleta) FROM series_macro t WHERE t.serie LIKE 'tesouro|%')",
-        (dia.isoformat(),),
+        (macro.ultima_data_publicada(
+            datetime.combine(dia, time.min, macro.FUSO), macro.PUBLICACAO_TESOURO
+        ).isoformat(),),
     )
     if not linhas:
         return {}
@@ -737,7 +739,7 @@ def retorno_do_backtest(conn, dia: date):
     from pathlib import Path
 
     from backtesting.backtest_pit import BacktestPIT
-    from sentinela.data.providers import b3_indices, b3_proventos
+    from sentinela.data.providers import b3_indices, b3_proventos, macro
 
     motor = BacktestPIT(
         conn,
@@ -746,7 +748,13 @@ def retorno_do_backtest(conn, dia: date):
         cache_dir=Path.home() / ".cache" / "sentinela-risco",
     )
     datas = pregoes_do_banco(conn, dia, JANELA_PREGOES + 1)
-    benchmarks = {s: b3_indices.benchmarks_ate(conn, s, dia) for s in ("IBOV", "CDI")}
+    ate_cdi = macro.ultima_data_publicada(
+        datetime.combine(dia, time.min, macro.FUSO), macro.PUBLICACAO_CDI
+    )
+    benchmarks = {
+        "IBOV": b3_indices.benchmarks_ate(conn, "IBOV", dia),
+        "CDI": b3_indices.benchmarks_ate(conn, "CDI", ate_cdi + timedelta(days=1)),
+    }
 
     def calcular(ticker: str, cnpj: str | None, inicio: date, fim: date) -> dict:
         return motor._retornos(  # a regra do retorno total, sem reimplementação

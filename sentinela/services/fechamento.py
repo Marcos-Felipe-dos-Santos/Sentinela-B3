@@ -970,9 +970,9 @@ def _segunda(dia: date) -> bool:
     return dia.weekday() == 0
 
 
-def _maximo(sql: str) -> Callable[[sqlite3.Connection], date | None]:
+def _maximo(sql: str, parametros: tuple = ()) -> Callable[[sqlite3.Connection], date | None]:
     def cobertura(conn: sqlite3.Connection) -> date | None:
-        (valor,) = conn.execute(sql).fetchone()
+        (valor,) = conn.execute(sql, parametros).fetchone()
         return None if valor is None else date.fromisoformat(str(valor)[:10])
 
     return cobertura
@@ -1214,6 +1214,8 @@ def fontes_padrao(
         return coletar
 
     uteis = dias_uteis_de_atraso
+    ate_tesouro = macro.ultima_data_publicada(coleta, macro.PUBLICACAO_TESOURO)
+    ate_cdi = macro.ultima_data_publicada(coleta, macro.PUBLICACAO_CDI)
     fontes = [
         Fonte(
             "cotahist", _cotahist, _depois_de_pregao,
@@ -1241,18 +1243,25 @@ def fontes_padrao(
         )
     fontes += [
         Fonte("referencia", _referencia, _todo_dia, _cobertura_referencia, _no_dia, 3),
-        Fonte("tesouro", familia("tesouro"), _dia_util, _sem_cobertura, dia_util_anterior, 1, uteis),
+        Fonte(
+            "tesouro", familia("tesouro"), _dia_util,
+            _maximo("SELECT MAX(data) FROM series_macro WHERE serie LIKE 'tesouro|%' AND data <= ?",
+                    (ate_tesouro.isoformat(),)),
+            dia_util_anterior, 1, uteis,
+        ),
         Fonte("anbima", familia("anbima"), _anbima_vence, _sem_cobertura, primeiro_do_mes, 31),
         Fonte("focus", familia("focus"), _todo_dia, _sem_cobertura, _no_dia, 7),
         Fonte("ipca", familia("ipca"), _todo_dia, _cobertura_ipca, _ipca_esperado, 7),
         Fonte(
             "selic", familia("selic"), _dia_util,
-            _maximo("SELECT MAX(data) FROM series_macro WHERE serie = 'sgs_432'"),
+            _maximo("SELECT MAX(data) FROM series_macro WHERE serie = 'sgs_432' AND data < ?",
+                    (dia.isoformat(),)),
             dia_util_anterior, 1, uteis,
         ),
         Fonte(
-            "cdi", lambda: macro.gravar_cdi(conn, provedor_macro, dia, coleta), _dia_util,
-            _maximo("SELECT MAX(data) FROM benchmarks WHERE serie = 'CDI'"),
+            "cdi", lambda: macro.gravar_cdi(conn, provedor_macro, ate_cdi, coleta), _dia_util,
+            _maximo("SELECT MAX(data) FROM benchmarks WHERE serie = 'CDI' AND data <= ?",
+                    (ate_cdi.isoformat(),)),
             dia_util_anterior, 2, uteis,  # decisão de 08/12/2026 (tarde)
         ),
         Fonte(

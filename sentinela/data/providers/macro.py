@@ -9,7 +9,8 @@ import logging
 import math
 import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from functools import cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo
@@ -25,6 +26,9 @@ ANBIMA = "https://www.anbima.com.br/feriados/fer_nacionais/{ano}.asp"
 SGS = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{serie}/dados?formato=json"
 TTL = 86400
 FUSO = ZoneInfo("America/Sao_Paulo")
+PUBLICACAO_TESOURO = time(7, 21)
+# Limite superior do intervalo observado no F4-6, sem presumir publicação anterior.
+PUBLICACAO_CDI = time(14, 16)
 # Falha da fonte ou do formato vira abstenção com o motivo da exceção; KeyError e TypeError
 # são erro do código (F2B-51, BUG-2B-31): vão para o log e têm motivo próprio.
 FALHAS_DA_FONTE = (requests.RequestException, OSError, ValueError)
@@ -52,6 +56,30 @@ def _local(as_of: datetime) -> date:
     if as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ValueError("as_of exige fuso horário")
     return as_of.astimezone(ZoneInfo("America/Sao_Paulo")).date()
+
+
+@cache
+def _feriados(ano: int) -> frozenset[date]:
+    from sentinela.data.proventos_b3 import _feriados_do_listado
+
+    return frozenset(_feriados_do_listado(ano))
+
+
+def _dia_util(data: date) -> bool:
+    return data.weekday() < 5 and data not in _feriados(data.year)
+
+
+def ultima_data_publicada(instante: datetime, hora: time) -> date:
+    """Data-base da última publicação anterior ao corte, para séries com defasagem de um dia útil."""
+    divulgacao = _local(instante)
+    if instante.astimezone(FUSO).time() <= hora:
+        divulgacao -= timedelta(days=1)
+    while not _dia_util(divulgacao):
+        divulgacao -= timedelta(days=1)
+    base = divulgacao - timedelta(days=1)
+    while not _dia_util(base):
+        base -= timedelta(days=1)
+    return base
 
 
 def _numero(valor: object, nome: str) -> float:
@@ -513,7 +541,10 @@ class MacroProvider:
         try:
             arquivo = TesouroProvider(self.cache_dir / "tesouro").baixar(coleta)
             leitor = ler_historico if historico else ler_snapshot
-            cesta = selecionar_ofertas(leitor(arquivo, as_of=instante))
+            limite = ultima_data_publicada(instante, PUBLICACAO_TESOURO)
+            cesta = selecionar_ofertas(
+                tuple(t for t in leitor(arquivo, as_of=instante) if t.data_base <= limite)
+            )
             dia = _local(instante)
             ano_inicial = cesta.data_base.year if cesta.data_base else dia.year
             calendarios = [
@@ -898,8 +929,8 @@ def registro_do_banco(
 ) -> dict:
     """Registro da taxa real em `instante` só com o que está em `series_macro` (F3-1c).
 
-    Os mesmos cálculos do caminho histórico (F3-1c-a): linhas do Tesouro com data-base
-    anterior ao dia, calendário ANBIMA dos anos, edição Focus devida e IPCA divulgado até o
+    Os mesmos cálculos do caminho histórico (F3-1c-a): linhas do Tesouro publicadas
+    antes do instante, calendário ANBIMA dos anos, edição Focus devida e IPCA divulgado até o
     instante. Sem linha no banco, abstém sem contingência numérica.
     """
     from sentinela.data import taxas
@@ -917,9 +948,9 @@ def registro_do_banco(
         # antiga, com sufixo na série, não pode sobreviver ao arquivo corrigido).
         tesouro_linhas = _ultimas(
             conn,
-            "s.serie LIKE 'tesouro|%' AND s.data < ? AND s.coleta = ("
+            "s.serie LIKE 'tesouro|%' AND s.data <= ? AND s.coleta = ("
             "SELECT MAX(t.coleta) FROM series_macro t WHERE t.serie LIKE 'tesouro|%')",
-            (dia.isoformat(),),
+            (ultima_data_publicada(instante, PUBLICACAO_TESOURO).isoformat(),),
         )
         if not tesouro_linhas:
             return {"abstencao": SEM_NTNB_NO_BANCO}
@@ -1069,14 +1100,14 @@ def ipca_serie_do_banco(conn, exercicios: list[dict], instante: datetime) -> dic
 def selic_do_banco(conn, instante: datetime) -> dict:
     """Meta Selic (SGS 432) vigente em `instante` só com o `series_macro` (F4-H09a, BUG-4-66).
 
-    A última observação com data até o dia local, na coleta mais recente de cada data; sem
+    A última observação com data anterior ao dia local, na coleta mais recente de cada data; sem
     rede nem cache corrente. Sem observação, ou com valor não finito, abstém com o motivo.
     Erro do SQLite sobe para quem chama.
     """
     try:
         dia = _local(instante)
         linhas = _ultimas(
-            conn, "s.serie = 'sgs_432' AND s.data <= ?", (dia.isoformat(),)
+            conn, "s.serie = 'sgs_432' AND s.data < ?", (dia.isoformat(),)
         )
     except FALHAS_DA_FONTE as erro:
         return _falha_da_fonte(erro)

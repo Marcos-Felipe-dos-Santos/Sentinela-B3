@@ -60,9 +60,9 @@ def test_selic_do_contexto_vem_do_banco_sem_fonte_corrente(
     raw = servico_historico._analisar_fii(tmp_path, monkeypatch, DIA)
     assert raw["lentes"][FiiYield.nome]["abstencao"] is None
     assert consultas == []
-    # recorte público: meta Selic de 15,00% em 02/01/2026 (última observação até D)
+    # Recorte público: meta Selic de 15,00% em 01/01/2026, última observação antes de D.
     assert raw["selic_contexto"]["valor"] == pytest.approx(0.15)
-    assert raw["selic_contexto"]["data"] == "2026-01-02"
+    assert raw["selic_contexto"]["data"] == "2026-01-01"
     assert raw["selic_liquida"] == pytest.approx(0.15 * config.MACRO.FII_FATOR_IR)
 
 

@@ -41,8 +41,9 @@ from valuation_engine import ValuationEngine
 # A relação gravada da Ambev comprova R$ 0,8464 brutos por ação na janela.
 BAZIN = 0.8464 / 0.06
 # Soma de (DY mensal × VP do mês anterior), de nov/2025 a out/2026 no Informe.
-# A taxa de 19/11 é a média das 11 ofertas elegíveis do Tesouro (vencimento >= 2035).
-RENDIMENTO = 13.2894829421 / (0.0763363636364 + 0.03505842448151178)
+# A taxa de 18/11 é a média das 11 ofertas elegíveis (vencimento >= 2035). Em 20/11,
+# feriado, a data-base 19/11 ainda aguarda publicação no dia útil seguinte.
+RENDIMENTO = 13.2894829421 / (0.0757454545454545 + 0.03505842448151178)
 JANELA_INCOMPLETA = "exige cinco exercícios completos contínuos"
 IPCA_INDISPONIVEL = "inflação indisponível: IPCA com cobertura desatualizada ou futura"
 TOLERANCIA = 1e-6
@@ -211,6 +212,7 @@ def test_lentes_da_analise_de_hoje(cascata, borda, ticker):
         assert raw["preco_atual"] == pytest.approx(41.81, abs=0.001)
     if ticker == "HGLG11":
         assert raw["b3_fundo"]["coleta"] == AGORA.isoformat()
+        assert raw["taxa_real"]["data_base"] == "2026-11-18"
 
 
 def test_fii_de_hoje_com_informe_valido_e_sem_dy_da_cascata(
