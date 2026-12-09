@@ -494,3 +494,21 @@ Depois do F4-3c: novo fechamento manual limpo, com backup verificado antes em `/
 2. **`docs/operacao.md`** documenta como desativar (`Disable-ScheduledTask`) e remover (`Unregister-ScheduledTask`) a tarefa.
 3. **Ensaio:** as execuções diárias antes do início oficial do piloto são ensaio e não contam no gate. A contagem só começa depois de concluídos o F4-5 e o F4-6, com a versão estabilizada.
 4. **Ordem:** F4-5, F4-6 e F4-4, parando antes do limite de uso, com passagem.
+
+## Decisões do Marcos de 09/12/2026 sobre o `[!]` do F4-5
+
+1. **Backup (F4-5): opção (2) com (3).**
+   - **Agendamento:** tarefa própria no Agendador às 10h00. Ela só roda se o fechamento do dia estiver `concluido`; senão, registra aviso no estado, sem backup.
+   - **Diário leve:** snapshot consistente, manifesto e checksum em `/mnt/e/sentinela-backups/`.
+   - **Restauração completa de teste:** semanal, aos domingos.
+   - **Retenção:** os 3 backups verificados mais recentes.
+   - **Falha:** a falha do backup é incidente de nível Bloqueio, como na ficha.
+   - Reabrir o F4-5 com esse desenho, mostrar ao Marcos o comando `Register-ScheduledTask` da tarefa de backup e parar para ele autorizar.
+2. **F4-6, F4-4 e F4-7 liberados** para execução, na ordem que o `fila.py` permitir, independentemente do F4-5.
+
+**Escolhas do executor no desenho** (técnicas, classe 4 da política; revisáveis no checkpoint):
+- O estado do backup de cada dia fica num arquivo local, `outputs/backup/<D>.json`, e não no banco. Assim a cópia não contém o próprio estado e não há migração do banco, que a política só permite depois de backup verificado.
+- O snapshot é gravado primeiro no disco local do WSL e depois copiado para `/mnt/e`, com o SHA-256 conferido nos dois lados.
+- O manifesto é o último arquivo gravado e marca o backup verificado.
+- A retenção só apaga pastas criadas pelo próprio backup diário, em `/mnt/e/sentinela-backups/diario/`, que têm manifesto. Os backups manuais das outras pastas não são tocados.
+- No fechamento seguinte, o backup que falhou vira Bloqueio. O backup ausente para um dia `concluido` (tarefa que não rodou) vira aviso.
