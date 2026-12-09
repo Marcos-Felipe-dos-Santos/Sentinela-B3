@@ -161,6 +161,8 @@ class _Hoje(date):
 def _zip(destino: Path, ano: int, linhas: list[dict]) -> Path:
     # sem linhas, o cabeçalho: CSV de zero bytes é seção ilegível (F4-H02), não ano vazio
     colunas = None if linhas else ["CNPJ_Fundo_Classe", "Data_Referencia", "Versao"]
+    linhas = [{"Data_Referencia": f"{ano}-01-01", "Versao": "1", **linha}
+              for linha in linhas]
     csv = pd.DataFrame(linhas, columns=colunas).to_csv(sep=";", index=False).encode("latin-1")
     with zipfile.ZipFile(destino, "w") as zf:
         zf.writestr(f"inf_mensal_fii_complemento_{ano}.csv", csv)

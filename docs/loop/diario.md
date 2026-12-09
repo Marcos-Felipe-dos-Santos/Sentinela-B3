@@ -2758,3 +2758,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **O que foi feito:** com a cotação sem data, o P/VP de FII abstém por base indeterminada. O valor bruto da CVM permanece disponível.
 - **Testes:** BUG-4-71 com xfail estrito reproduziu P/VP 0,9 onde a ficha exige abstenção. Após a correção, os 11 testes focados passaram e a suíte registrou 6432 passed, 1 skipped e 1 xfailed. Ruff CI e golden conferidos.
 - **Mutação:** rodada isolada da função com `setsid` e 2 filhos. O relatório registrou 2 mutantes mortos entre 54 (3,7%), incluindo a inversão da guarda nova. A baixa detecção dos outros mutantes da função fica como ressalva da rodada.
+
+### F4-R2-C1 — fix: reject incompatible FII monthly report headers
+
+- **Executor:** codex
+- **O que foi feito:** Cabeçalho inválido na seção presente do Informe impede recuo de VP, P/VP e DY.
+- **Verificações:** Quatro casos vermelhos por ausência de abstenção documental, 98 testes focados verdes após ajuste das fixtures. Mutação isolada da leitura de seção, 18/47 mortos. Golden igual.

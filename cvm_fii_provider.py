@@ -361,12 +361,22 @@ class CVMFIIProvider:
         """Seção `complemento` ou `geral` do Informe do ano (F4-H02, BUG-3-49).
 
         Seção ausente devolve tabela vazia, como antes; arquivo ou seção presente e ilegível
-        (CSV vazio ou malformado, ZIP corrompido) levanta `InformeIlegivel`, sem recuo.
+        (CSV vazio, malformado ou sem a chave documental, ZIP corrompido) levanta
+        `InformeIlegivel`, sem recuo.
         """
         try:
             if parte == "complemento":
-                return self._parsear_complemento(zip_path, ano, literal=literal)
-            return self._tabela(zip_path, parte, literal=literal)
+                tabela = self._parsear_complemento(zip_path, ano, literal=literal)
+            else:
+                tabela = self._tabela(zip_path, parte, literal=literal)
+            if len(tabela.columns):
+                exigidas = {"CNPJ_Fundo_Classe", "Data_Referencia", "Versao"}
+                if parte == "geral":
+                    exigidas.add("Data_Entrega")
+                faltantes = exigidas.difference(tabela.columns)
+                if faltantes:
+                    raise ValueError(f"cabeçalho sem colunas obrigatórias: {', '.join(sorted(faltantes))}")
+            return tabela
         except (ValueError, KeyError, zipfile.BadZipFile) as exc:
             raise InformeIlegivel(parte, ano, exc) from exc
 
