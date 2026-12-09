@@ -2782,3 +2782,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** Bloqueio de backup persiste até uma cópia verificada posterior.
 - **Verificações:** Os dois casos reproduziram aviso indevido no lugar de Bloqueio e passaram com a correção. Suíte integrada com 6445 passed, 1 skipped e 1 xfailed. Mutação isolada da consulta ao estado anterior, 32/72 mortos. Golden igual.
+
+### F4-R2-C6 — fix: retain verified backups by distinct days
+
+- **Executor:** codex
+- **O que foi feito:** Retenção conta dias distintos com cópia presente e SHA-256 conferido.
+- **Verificações:** A regressão reproduziu exclusão excessiva. Após a correção, somente o backup do dia mais antigo foi removido. Testes de backup e golden conferidos. Mutação isolada no relatório outputs/r2-rodada-restante-mutmut.txt.

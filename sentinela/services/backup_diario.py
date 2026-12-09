@@ -116,17 +116,31 @@ def _manifesto(pasta: Path) -> dict | None:
     return conteudo if isinstance(conteudo, dict) else None
 
 
-def _verificados(diaria: Path) -> list[Path]:
-    """Pastas do backup diário com manifesto próprio e sem marcador, da mais antiga à mais nova."""
+def _verificados(diaria: Path) -> dict[date, list[Path]]:
+    """Agrupa por dia os backups cujo arquivo ainda confere com o manifesto."""
     if not diaria.is_dir():
-        return []
-    return sorted(
-        pasta
-        for pasta in diaria.iterdir()
-        if pasta.is_dir()
-        and not (pasta / EM_ANDAMENTO).exists()
-        and (_manifesto(pasta) or {}).get("tipo") == TIPO
-    )
+        return {}
+    verificados: dict[date, list[Path]] = {}
+    for pasta in sorted(diaria.iterdir()):
+        if pasta.is_symlink() or not pasta.is_dir() or (pasta / EM_ANDAMENTO).exists():
+            continue
+        manifesto = _manifesto(pasta) or {}
+        if manifesto.get("tipo") != TIPO:
+            continue
+        nome = manifesto.get("arquivo")
+        if not isinstance(nome, str) or not nome or Path(nome).name != nome:
+            continue
+        copia = pasta / nome
+        if copia.is_symlink() or not copia.is_file():
+            continue
+        try:
+            dia = date.fromisoformat(manifesto["dia"])
+            confere = backup.sha256(copia) == manifesto.get("sha256")
+        except (KeyError, TypeError, ValueError, OSError):
+            continue
+        if confere:
+            verificados.setdefault(dia, []).append(pasta)
+    return verificados
 
 
 def limpar_incompletos(diaria: Path, exceto: Path | None = None) -> list[str]:
@@ -151,9 +165,10 @@ def limpar_incompletos(diaria: Path, exceto: Path | None = None) -> list[str]:
 
 
 def aplicar_retencao(diaria: Path, manter: int = RETENCAO) -> list[str]:
-    """Mantém os `manter` backups verificados mais recentes; apaga os mais antigos."""
+    """Mantém cópias dos `manter` dias verificados mais recentes."""
     verificados = _verificados(diaria)
-    antigos = verificados[: max(len(verificados) - manter, 0)]
+    dias_antigos = sorted(verificados)[: max(len(verificados) - manter, 0)]
+    antigos = [pasta for dia in dias_antigos for pasta in verificados[dia]]
     for pasta in antigos:
         shutil.rmtree(pasta)
     return [pasta.name for pasta in antigos]

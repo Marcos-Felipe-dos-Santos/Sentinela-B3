@@ -276,8 +276,8 @@ def test_retencao_ignora_pasta_sem_manifesto_proprio(tmp_path):
     (diaria / "d" / backup_diario.MANIFESTO).write_text("{ilegível")
     (diaria / "e").mkdir()
     (diaria / "e" / backup_diario.MANIFESTO).write_text('["backup_diario"]')
-    assert backup_diario.aplicar_retencao(diaria, manter=1) == ["a"]
-    assert sorted(p.name for p in diaria.iterdir()) == ["b", "c", "d", "e"]
+    assert backup_diario.aplicar_retencao(diaria, manter=1) == []
+    assert sorted(p.name for p in diaria.iterdir()) == ["a", "b", "c", "d", "e"]
 
 
 def test_retencao_e_limpeza_sem_pasta(tmp_path):
