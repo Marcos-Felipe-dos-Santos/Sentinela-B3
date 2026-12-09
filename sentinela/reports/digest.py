@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from sentinela.data.store import resultados
+from sentinela.services import risco as risco_carteira
 
 PERSISTENCIA = 2
 BAZIN = "Bazin"
@@ -37,7 +38,8 @@ E6_ENTRA = "E6_concentracao_acima"
 E6_SAI = "E6_concentracao_normal"
 VERSAO_NOVA = "versao_nova"
 
-RISCO_PENDENTE = "alertas de risco da carteira: integração no F4-7"
+
+RISCO_NAO_AVALIADO = "risco da carteira não avaliado neste fechamento"
 
 
 @dataclass(frozen=True)
@@ -143,7 +145,7 @@ def eventos_de_concentracao(
     """E6 (ficha §6.2): entra com peso estritamente acima do limite, sai com peso ≤ limite − 1 pp.
 
     O primeiro peso só fixa o estado; peso ausente (risco abstido) suspende o alerta, e a volta
-    reavalia pela regra. A integração com a carteira é do F4-7.
+    reavalia pela regra. A carteira entra pela `secao_de_risco` (F4-7).
     """
     eventos: list[dict] = []
     alerta: bool | None = None
@@ -167,6 +169,69 @@ def eventos_de_concentracao(
             eventos.append({"tipo": E6_SAI, "dia": dia, "peso": peso, "limite": limite})
         alerta, inicial = novo, False
     return eventos, alerta
+
+
+def _quadros_ate(pasta: Path, dia: date) -> list[tuple[str, Mapping]]:
+    """Os quadros de concentração gravados até D, em ordem de dia (`<pasta>/<dia>.json`)."""
+    quadros = []
+    for arquivo in sorted(pasta.glob("????-??-??.json")):
+        try:
+            dia_do_arquivo = date.fromisoformat(arquivo.stem)
+        except ValueError:
+            continue
+        if dia_do_arquivo <= dia:
+            quadros.append(
+                (arquivo.stem, json.loads(arquivo.read_text(encoding="utf-8")))
+            )
+    return quadros
+
+
+def secao_de_risco(quadro: Mapping, dia: date, pasta: Path) -> dict:
+    """Grava o quadro de concentração de D e devolve a seção de risco do digest (ficha §5).
+
+    Só entram alertas de concentração demonstrados e o motivo de indisponibilidade. O E6 de cada
+    (dimensão, categoria) sai do histórico dos quadros gravados até D: quadro abstido suspende o
+    alerta; categoria ausente num quadro válido pesa zero; categoria «não demonstrada» não alerta.
+    Gravar de novo o mesmo D substitui o quadro do dia, sem duplicar evento.
+    """
+    pasta.mkdir(parents=True, exist_ok=True)
+    texto = dia.isoformat()
+    (pasta / f"{texto}.json").write_text(
+        json.dumps(quadro, ensure_ascii=False, sort_keys=True, indent=1) + "\n",
+        encoding="utf-8",
+    )
+    quadros = _quadros_ate(pasta, dia)
+    chaves = sorted(
+        {
+            (dimensao, categoria)
+            for _, q in quadros
+            if not q.get("motivo")
+            for dimensao, pesos in q["pesos"].items()
+            for categoria in pesos
+        }
+    )
+    eventos = []
+    for dimensao, categoria in chaves:
+        if categoria in risco_carteira.INDETERMINADAS:  # nunca alertam (ficha F4-7a, §2)
+            continue
+        pesos = [
+            (d, None if q.get("motivo") else q["pesos"][dimensao].get(categoria, 0.0))
+            for d, q in quadros
+        ]
+        limite = next(q["limites"][dimensao] for _, q in quadros if not q.get("motivo"))
+        do_par, _ = eventos_de_concentracao(pesos, limite)
+        eventos += [
+            {"dimensao": dimensao, "categoria": categoria, **e}
+            for e in do_par
+            if e["dia"] == texto
+        ]
+    return {
+        "motivo": quadro.get("motivo"),
+        "data_preco": quadro.get("data_preco"),
+        "alertas": list(quadro.get("alertas") or []),
+        "eventos": eventos,
+        "fora_do_escopo": list(quadro.get("fora_do_escopo") or []),
+    }
 
 
 def _observacao(registro: resultados.Registro) -> Observacao:
@@ -221,6 +286,7 @@ def montar(
     watchlist: Iterable[str],
     contagens: Mapping,
     pregao: bool,
+    risco: Mapping | None = None,
 ) -> dict:
     """O conteúdo do digest de D (ficha §5), na ordem das seções; sem relógio."""
     vigia = {t.upper() for t in watchlist}
@@ -244,7 +310,7 @@ def montar(
             "watchlist": [e for e in eventos if e["ticker"] in vigia],
             "universo": [e for e in eventos if e["ticker"] not in vigia],
         },
-        "risco": {"motivo": RISCO_PENDENTE},
+        "risco": dict(risco) if risco is not None else {"motivo": RISCO_NAO_AVALIADO},
         "contagens": dict(contagens),
         "estados_atuais": {t: estados[t] for t in sorted(estados)},
     }
@@ -255,6 +321,26 @@ def _linha_evento(e: Mapping) -> str:
         f"{k}: {e[k]}" for k in sorted(e) if k not in ("ticker", "lente", "tipo", "dia")
     )
     return f"- {e['ticker']} · {e['lente']} · {e['tipo']} ({extra})"
+
+
+def _linhas_de_risco(risco: Mapping) -> list[str]:
+    if risco.get("motivo"):
+        return [f"- indisponível: {risco['motivo']}"]
+    linhas = [f"- cotações do pregão de {risco['data_preco']}"]
+    linhas += [
+        f"- ALERTA: {a['dimensao']} · {a['categoria']} · {a['peso']:.2%} "
+        f"(limite {a['limite']:.0%})"
+        for a in risco["alertas"]
+    ] or ["- nenhuma concentração acima do limite"]
+    linhas += [
+        f"- {e['tipo']}: {e['dimensao']} · {e['categoria']} · {e['peso']:.2%}"
+        for e in risco["eventos"]
+    ]
+    linhas += [
+        f"- fora do escopo: {f['ticker']} ({f['motivo']})"
+        for f in risco["fora_do_escopo"]
+    ]
+    return linhas
 
 
 def markdown(conteudo: Mapping) -> str:
@@ -290,7 +376,7 @@ def markdown(conteudo: Mapping) -> str:
         linhas += ["", f"## Transições de lente · {grupo}", ""]
         eventos = conteudo["transicoes"][grupo]
         linhas += [_linha_evento(e) for e in eventos] or ["- nenhuma"]
-    linhas += ["", "## Risco da carteira", "", f"- {conteudo['risco']['motivo']}"]
+    linhas += ["", "## Risco da carteira", ""] + _linhas_de_risco(conteudo["risco"])
     linhas += ["", "## Contagens", "", "```json"]
     linhas.append(
         json.dumps(conteudo["contagens"], ensure_ascii=False, sort_keys=True, indent=1)

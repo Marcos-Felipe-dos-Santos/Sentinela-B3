@@ -641,6 +641,7 @@ def executar(
     watchlist: Iterable[str] = (),
     relogio_fim: Callable[[], datetime] | None = None,
     sem_coleta: bool = False,
+    risco: Callable[[date], Mapping] | None = None,
 ) -> Execucao:
     """O fechamento de D = dia local de `as_of` (ficha §1 a §4).
 
@@ -650,7 +651,9 @@ def executar(
     fechamento ativo, registra a tentativa e sai com `SAIDA_SOBREPOSICAO`, sem tocar em D.
     `tickers` pode ser chamável: o universo em D é lido depois da coleta. Erro do banco em
     qualquer etapa depois da trava deixa D `falhou`, com bloqueio. `sem_coleta` (o
-    `--sem-coleta` da CLI) não conta no gate, com aviso (revisão 3, d).
+    `--sem-coleta` da CLI) não conta no gate, com aviso (revisão 3, d). `risco(dia)` devolve o
+    quadro de concentração da carteira em D (F4-7), gravado em `<saida>/risco/` e levado ao
+    digest; sem ele, o digest diz que o risco não foi avaliado.
     """
     dia = dia_local(as_of)
     if not _travar(conn, dia, agora):
@@ -780,10 +783,20 @@ def executar(
         registro_do_dia = {"dia": dia.isoformat(), "estado": FALHOU, "as_of": _iso(as_of),
                            "janela": "fora" if fora else "dentro", "retroativo": int(retroativo),
                            "versao_codigo": versao_codigo}  # fmt: skip
+    secao_risco = None
+    if risco is not None:
+        try:
+            quadro = risco(dia)
+        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError) as erro:
+            quadro = {"motivo": f"risco da carteira indisponível: {erro}"}
+        try:
+            secao_risco = digest.secao_de_risco(quadro, dia, saida / "risco")
+        except (OSError, ValueError) as erro:
+            bloqueios.append(f"saída ilegível: {erro}")
     conteudo = digest.montar(
         dia=dia, estado=registro_do_dia, bloqueios=bloqueios, incidentes=abertos,
         avisos=avisos, saude=saude, eventos=eventos, estados=estados,
-        watchlist=watchlist, contagens=contagens, pregao=pregao,
+        watchlist=watchlist, contagens=contagens, pregao=pregao, risco=secao_risco,
     )  # fmt: skip
     try:
         digest.gravar(conteudo, saida / "digest")

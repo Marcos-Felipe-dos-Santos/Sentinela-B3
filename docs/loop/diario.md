@@ -2707,3 +2707,46 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - a ficha restringe a conferência às fontes da §2.1; o Ibovespa foi conferido (consulta às 14h32 e coleta do banco às 00h05) e volta à §3; as demais seguem «a conferir»;
   - médios: cadastro pelo leitor real; ausência da seção 3.1 provada pela lista de membros do original; proveniência do CDI conferida (URL da janela, coleta e hash); `cargas_cotahist` asserido para o arquivo sem registro, com a limitação em `pendencias.md`; mutação estendida às funções exercitadas; bancos de teste em pasta própria e conexões fechadas;
   - menores: sem contatos no recorte do cadastro; limite inferior do CDI «depois das 12h57»; a §2.1 diz quais observações não têm resposta gravada; `atrasada` esperado do Tesouro e do CDI registrado. O `arquivo_original` das fixtures do SGS («dataFinal=09/12/2026») ficou: é o fim da URL, como o teste paramétrico exige.
+
+## F4-7 · feat · Risco descritivo da carteira — 09/12/2026 — claude-code
+
+- **`sentinela/services/risco.py`** (ficha `docs/metodologia/risco.md`, aprovada em 07/12):
+  - **Concentração** por ativo, classe, setor e grupo (emissor pelo mesmo CNPJ), com os limites 15/70/35/25% e alerta só estritamente acima. Lotes do mesmo ativo são somados, e lotes com corte divergente abstêm. Abstém sem denominador completo: cotação ausente, de outro pregão ou não representável. Categorias «não demonstradas» têm peso e nunca alertam. Instrumentos fora de ações, units e FIIs ficam fora do denominador, com motivo. A unit entra como instrumento, sem somar componentes.
+  - **Séries:** volatilidade (`ddof=1` × √252, ≥ 504 retornos), drawdown (janela contínua do primeiro ao último retorno válido, ≥ 504, lacuna interna abstém), correlação de Pearson (≥ 504 pares, variância positiva), série hipotética da carteira com os pesos de D só nos pregões todos cobertos (sem renormalizar), cobertura e intervalo em cada quadro.
+  - **Juros:** retorno semanal no último pregão de cada semana, sem atravessar lacuna; Δ da taxa NTN-B média da cesta da ficha 1.1 observada no próprio pregão, com a mesma cesta nos dois pontos; MQO com intercepto e o Ibovespa semanal como controle; ≤ 156 e ≥ 104 semanas; abstém sem variância da taxa ou com posto incompleto; coeficiente em pp por +1 pp, com N, R² e o aviso de associação descritiva.
+  - **Leitura do banco:** pregões encerrados antes de D; `carteira_real`; preço do pregão do corte; identidade do índice em D (`universo.indice_em`); Ibovespa de `benchmarks`; taxa do `series_macro` pela mesma leitura do `registro_do_banco` (BUG-3-23); retorno total pela regra do backtest (`BacktestPIT._retornos`, sem reimplementação).
+- **Digest e fechamento:**
+  - `digest.secao_de_risco` grava o quadro de D em `<saida>/risco/<D>.json` e leva ao digest só os alertas de concentração, os eventos E6 de D e o motivo de indisponibilidade. O E6 sai do histórico dos quadros até D: quadro abstido suspende o alerta, categoria ausente num quadro válido pesa zero, e reexecutar o mesmo D substitui o quadro do dia, sem duplicar evento.
+  - `fechamento.executar(risco=...)` chama o quadro de D. Uma falha da leitura vira motivo no digest; uma falha de escrita vira bloqueio «saída ilegível».
+  - O marcador `RISCO_PENDENTE` virou `RISCO_NAO_AVALIADO`. Dois asserts de `tests/test_fechamento.py` que esperavam o texto antigo foram ajustados.
+- **CLI:**
+  - o `fechamento` passa a concentração da carteira do banco;
+  - o novo comando `risco` (só leitura, `mode=ro`) grava o relatório completo em `outputs/risco/relatorio-<D>.json`.
+- **Leituras do executor, a confirmar pelo Marcos:**
+  - **FII:** volatilidade, drawdown, correlação e juros de FII abstêm. O banco não tem nenhum evento de cota de FII (a carga ficou para a Fase 5 pela decisão de 07/12/2026), então a «base de cotas comparável» da ficha não tem prova. A carteira com FII abstém a série da carteira, sem renormalizar.
+  - **IFIX:** sem série integrada, a comparação de FII com benchmark e a sensibilidade da carteira mista abstêm com motivo.
+  - **Fechamento:** leva só a concentração. O retorno total custa de 1 a 4 min por ativo, e as métricas de série ficam no comando local.
+  - **Carteira:** a `carteira_real` do banco único está vazia hoje; o digest diz «carteira sem posição registrada no banco».
+- **Execução real** (só leitura, carteira sintética de três ações e um FII públicos, `outputs/F4-7/`):
+  - 756 pregões (28/11/2023 a 08/12/2026), 263 s e 2,2 GB;
+  - o drawdown de uma das ações abstém por 4 dias com «natureza de provento não prevista na ficha» (regra do backtest);
+  - uma correlação entre duas ações de 0,10, conferida contra o retorno de preço direto do banco (0,086): vem dos dados.
+- **Mutação** (`outputs/F4-7/`, isolada, `--max-children 2`; todas as funções de `risco.py`, `digest.secao_de_risco`, `_quadros_ate`, `_linhas_de_risco`, `montar` e `cli._risco`; o `fechamento.executar` e o `cli.main` não entraram, por serem anteriores e longos):
+  - **1ª rodada: 1143/1447 = 79,0%**, abaixo do mínimo. Sobreviventes: asserts parciais (chaves, motivos e coberturas sem igualdade completa), o `indice_do_banco` sem teste e três condições sem chamador. O cadastro passou a ser lido por `_cadastro()`, comum ao índice e ao backtest. Saíram a guarda `total <= 0` (inalcançável com quantidades e preços positivos), o `indice is not None`, o `get(t, {})` e o `linha[1]` (a CHECK da migração garante fator positivo). Os testes passaram a comparar quadros inteiros.
+  - **2ª rodada: 1347/1405 = 95,9%** (5 min, 495 MB). Restam equivalentes: caixa do SQL, `encoding`/`ensure_ascii` sobre texto UTF-8, `zip(strict=...)`, `x + mx` na covariância (soma dos desvios nula), escala do intercepto e `rcond`.
+- **Gate** (`gate.py --item F4-7`): 6427 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual. A primeira tentativa falhou só no `--check` (linha em branco no fim do diário). Fora da linha do item: `sentinela/cli.py` e `sentinela/services/fechamento.py` (a integração com o F4-2, dependência do item) e `tests/test_fechamento.py` (os dois asserts do marcador antigo).
+- **Revisão 1: NÃO PODE COMMITAR.** Críticos:
+  1. **Ativo sem vínculo no índice em D:** saía do denominador como «fora do escopo», contra a ficha §1 (resíduo com peso) e §2. Agora só a classe demonstrada fora do escopo (ETF, BDR) sai; classe ausente fica no denominador como «classe não demonstrada», com peso, e as métricas de série dela abstêm (`MOTIVO_CLASSE`).
+  2. **Pendências:** as leituras provisórias não tinham linha em `pendencias.md`. Ganharam sete linhas: FII, setor de FII, só concentração no fechamento, retroativo, ruído do E6 depois de suspensão, calendário e última semana, e as regressões da §5 com o retorno real.
+
+  Médios corrigidos:
+  - **Posição vendida:** fica fora com motivo (`MOTIVO_VENDIDA`), sem abster o quadro.
+  - **D passado:** como a `carteira_real` não tem histórico datado, abstém (`MOTIVO_RETROATIVO`) no fechamento retroativo e no `risco --ate` passado.
+  - **Guarda do total:** a guarda `total <= 0` voltou, com teste de produto que zera.
+  - **Posições:** são lidas uma vez só no `avaliar`.
+  - **Testes novos:** corte em D (nenhum retorno usa o pregão de D) e a delegação do retorno ao `BacktestPIT._retornos`.
+
+  A lista de ativos da execução real saiu do diário. O motivo do FII cita a decisão de 07/12 (carga dos eventos de cota na Fase 5).
+  - **3ª rodada de mutação** (depois da revisão 1): **1376/1450 = 94,9%** (4 min 43 s, 511 MB).
+- **Gate da rodada 2** (`gate.py --item F4-7`): 6431 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual.
+- **Revisão 2: PODE COMMITAR.** As cinco ressalvas médias foram para `pendencias.md`: o retroativo que regrava um quadro válido, as exceções não previstas do risco no fechamento, o vocabulário de posição vendida, o limite do E6 vindo do primeiro quadro e o bloqueio fora do `incidentes.jsonl`.

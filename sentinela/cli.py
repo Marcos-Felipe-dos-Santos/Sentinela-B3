@@ -97,7 +97,7 @@ def _fechamento(args: argparse.Namespace) -> int:
     from fii_engine import FIIEngine
     from sentinela.data.referencia import universo
     from sentinela.data.store import migracoes, unico
-    from sentinela.services import fechamento, historico
+    from sentinela.services import fechamento, historico, risco
     from sentinela.services.analyze_asset import AnalysisService
     from technical_engine import TechnicalEngine
     from valuation_engine import ValuationEngine
@@ -140,11 +140,20 @@ def _fechamento(args: argparse.Namespace) -> int:
             do_universo = [linha["ticker"] for linha in universo.tickers_em(conn, dia)]
             return sorted(set(do_universo) | set(vigiados))
 
+        def concentracao(dia_do_risco):
+            if retroativo:  # a carteira do banco não tem histórico datado
+                return risco.concentracao_do_banco(
+                    conn, dia_do_risco, None, retroativo=True
+                )
+            return risco.concentracao_do_banco(
+                conn, dia_do_risco, risco.indice_do_banco(conn, dia_do_risco)
+            )
+
         execucao = fechamento.executar(
             conn, as_of=as_of, agora=agora, tickers=tickers, analisar=analisar,
             fontes=fontes, saida=args.saida, versao_codigo=_versao_codigo(),
             retroativo=retroativo, watchlist=vigiados, sem_coleta=args.sem_coleta,
-            relogio_fim=lambda: datetime.now(FUSO_SP),
+            relogio_fim=lambda: datetime.now(FUSO_SP), risco=concentracao,
         )  # fmt: skip
     print(
         json.dumps(
@@ -195,6 +204,39 @@ def _relatorio(args: argparse.Namespace) -> int:
         rastreabilidade.renderizar_universo(contexto), ate, args.saida
     )
     print(json.dumps({"arquivo": str(destino), "resumo": contexto["resumo"]},
+                     ensure_ascii=False))  # fmt: skip
+    return 0
+
+
+def _risco(args: argparse.Namespace) -> int:
+    """Risco descritivo da carteira em D (F4-7): só leitura do banco, saída local em `outputs/`."""
+    import sqlite3
+    from contextlib import closing
+    from datetime import date
+
+    from sentinela.data.store import unico
+    from sentinela.services import risco
+
+    agora = datetime.now(FUSO_SP)
+    dia = date.fromisoformat(args.ate) if args.ate else agora.date()
+    banco = (args.banco or Path(unico.caminho_padrao())).resolve()
+    if not banco.is_file():
+        print(f"banco não encontrado: {banco}", file=sys.stderr)
+        return 1
+    with closing(sqlite3.connect(f"{banco.as_uri()}?mode=ro", uri=True)) as conn:
+        relatorio = risco.avaliar(
+            conn, dia, risco.indice_do_banco(conn, dia),
+            calcular_retorno=risco.retorno_do_backtest(conn, dia),
+            retroativo=dia < agora.date(),
+        )  # fmt: skip
+    destino = args.saida / "risco" / f"relatorio-{dia.isoformat()}.json"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(
+        json.dumps(relatorio, ensure_ascii=False, sort_keys=True, indent=1) + "\n",
+        encoding="utf-8",
+    )
+    print(json.dumps({"arquivo": str(destino), "dia": relatorio["dia"],
+                      "motivo": relatorio["concentracao"].get("motivo")},
                      ensure_ascii=False))  # fmt: skip
     return 0
 
@@ -295,7 +337,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     relatorio.add_argument("--ate", help="último dia D (AAAA-MM-DD; padrão: hoje)")
     relatorio.add_argument("--saida", type=Path, default=Path("outputs"))
+    quadro = comandos.add_parser(
+        "risco", help="risco descritivo da carteira em D, só local em outputs/ (F4-7)"
+    )
+    quadro.add_argument("--banco", type=Path, help="banco único (padrão: o do projeto)")
+    quadro.add_argument("--ate", help="dia D (AAAA-MM-DD; padrão: hoje)")
+    quadro.add_argument("--saida", type=Path, default=Path("outputs"))
     args = parser.parse_args(argumentos)
+    if args.comando == "risco":
+        return _risco(args)
     if args.comando == "fechamento":
         return _fechamento(args)
     if args.comando == "backup":

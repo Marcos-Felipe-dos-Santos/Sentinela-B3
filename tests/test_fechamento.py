@@ -619,7 +619,7 @@ def test_transicoes_pelo_fechamento_separam_watchlist_e_universo(conn, tmp_path)
         "versao": "2.1.0",
         "motivo": motivo,
     }
-    assert conteudo["risco"] == {"motivo": digest.RISCO_PENDENTE}
+    assert conteudo["risco"] == {"motivo": digest.RISCO_NAO_AVALIADO}
     md = (tmp_path / "digest" / f"{D}.md").read_text("utf-8")
     assert "- AAAA3 · Graham · E1_passou_a_abster" in md
     for palavra in ("recomenda", "compra", "venda", "score"):
@@ -1153,7 +1153,7 @@ def test_markdown_do_digest_completo():
         "",
         "## Risco da carteira",
         "",
-        f"- {digest.RISCO_PENDENTE}",
+        f"- indisponível: {digest.RISCO_NAO_AVALIADO}",
         "",
         "## Contagens",
         "",
