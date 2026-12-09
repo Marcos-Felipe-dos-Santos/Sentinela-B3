@@ -402,8 +402,10 @@ def coletar_e_medir(
                 estado = OK
                 registro["ultima_coleta_ok"] = _iso(coleta)
         cobertura = fonte.cobertura(conn)
-        if cobertura is None and registro["ultima_coleta_ok"] and fonte.nome not in {"cotahist", "ipca"}:
-            cobertura = dia_local(datetime.fromisoformat(registro["ultima_coleta_ok"]))
+        if estado == OK and cobertura is None:
+            estado = FALHA
+            registro["motivo"] = "coleta sem data de cobertura comprovada"
+            registro["ultima_coleta_ok"] = anteriores.get(fonte.nome)
         esperada = fonte.esperada(dia)
         atraso = fonte.atraso(esperada, cobertura)
         if estado != FALHA and atraso is not None and atraso > 0:
@@ -1014,10 +1016,6 @@ def _maximo(sql: str, parametros: tuple = ()) -> Callable[[sqlite3.Connection], 
     return cobertura
 
 
-def _sem_cobertura(conn: sqlite3.Connection) -> None:
-    return None
-
-
 def _no_dia(dia: date) -> date:
     return dia
 
@@ -1091,6 +1089,7 @@ def fontes_padrao(
     coleta: datetime,
     universo_cvm: Sequence[int],
     watchlist_cvm: Sequence[int],
+    indice_salvo: Callable[[], Any] | None = None,
 ) -> list[Fonte]:
     """As fontes do fechamento, na ordem da tabela da ficha §2, pelas cargas que já existem.
 
@@ -1205,6 +1204,13 @@ def fontes_padrao(
 
     def _cobertura_referencia(conn: sqlite3.Connection) -> date | None:
         gerado = indice.get("gerado_em")
+        if gerado is None and indice_salvo is not None:
+            try:
+                anterior = indice_salvo()
+                if anterior is not None:
+                    gerado = anterior.gerado_em
+            except (OSError, ValueError, KeyError, TypeError):
+                return None
         return None if gerado is None else date.fromisoformat(gerado[:10])
 
     def _anbima_vence(d: date) -> bool:
@@ -1233,6 +1239,8 @@ def fontes_padrao(
 
     def _proventos(companhias: Sequence[int]) -> Callable[[], dict]:
         def coletar() -> dict:
+            if not companhias:
+                raise ValueError("universo de emissores vazio")
             falhas = {}
             for cd_cvm in companhias:
                 try:
@@ -1248,6 +1256,13 @@ def fontes_padrao(
             return {"emissores": len(companhias)}
 
         return coletar
+
+    def _cobertura_proventos(companhias: Sequence[int]):
+        return _maximo(
+        "SELECT MAX(data_com) FROM proventos WHERE date(data_com) = data_com "
+            "AND data_com <= ? AND cd_cvm IN (SELECT CAST(value AS TEXT) FROM json_each(?))",
+            (dia.isoformat(), json.dumps(list(companhias))),
+        )
 
     uteis = dias_uteis_de_atraso
     ate_tesouro = macro.ultima_data_publicada(coleta, macro.PUBLICACAO_TESOURO)
@@ -1265,28 +1280,44 @@ def fontes_padrao(
             _maximo("SELECT MAX(data) FROM benchmarks WHERE serie = 'IBOV'"),
             dia_util_anterior, 1, uteis,
         ),
-        Fonte("proventos_watchlist", _proventos(watchlist_cvm), _todo_dia, _sem_cobertura,
-              _no_dia, 1),
-        Fonte("proventos_universo", _proventos(universo_cvm), _segunda, _sem_cobertura,
-              ultima_segunda, 7),
+        Fonte("proventos_watchlist", _proventos(watchlist_cvm), lambda _: bool(watchlist_cvm),
+              _cobertura_proventos(watchlist_cvm), _no_dia, 1),
+        Fonte("proventos_universo", _proventos(universo_cvm), _segunda,
+              _cobertura_proventos(universo_cvm), ultima_segunda, 7),
     ]  # fmt: skip
-    for tipo in ("DFP", "ITR", "FCA", "FRE", "FII_INFORME"):
+    entregas = {
+        "DFP": _maximo("SELECT MAX(dt_receb) FROM entregas WHERE documento = ? AND dt_receb <= ?",
+                       ("DFP", dia.isoformat())),
+        "ITR": _maximo("SELECT MAX(dt_receb) FROM entregas WHERE documento = ? AND dt_receb <= ?",
+                       ("ITR", dia.isoformat())),
+        "FCA": _maximo("SELECT MAX(dt_receb) FROM fca_entregas WHERE dt_receb <= ?", (dia.isoformat(),)),
+        "FRE": _maximo("SELECT MAX(dt_receb) FROM fre_entregas WHERE dt_receb <= ?", (dia.isoformat(),)),
+        "FII_INFORME": _maximo("SELECT MAX(data_entrega) FROM fii_informe_linhas "
+                               "WHERE data_entrega <> '' AND data_entrega <= ?", (dia.isoformat(),)),
+    }
+    for tipo, cobertura in entregas.items():
         coletar = _etapa_do_backfill(
             backfill, f"{tipo}:{ano}", lambda t=tipo: backfill._zip(t, ano)
         )
         fontes.append(
-            Fonte(tipo.lower(), coletar, _todo_dia, _sem_cobertura, _no_dia, 3)
+            Fonte(tipo.lower(), coletar, _todo_dia, cobertura, _no_dia, 3)
         )
     fontes += [
-        Fonte("referencia", _referencia, _todo_dia, _cobertura_referencia, _no_dia, 3),
+        Fonte("referencia", _referencia, _todo_dia, _cobertura_referencia, _no_dia, 8),
         Fonte(
             "tesouro", familia("tesouro"), _dia_util,
             _maximo("SELECT MAX(data) FROM series_macro WHERE serie LIKE 'tesouro|%' AND data <= ?",
                     (ate_tesouro.isoformat(),)),
             dia_util_anterior, 1, uteis,
         ),
-        Fonte("anbima", familia("anbima"), _anbima_vence, _sem_cobertura, primeiro_do_mes, 31),
-        Fonte("focus", familia("focus"), _todo_dia, _sem_cobertura, _no_dia, 7),
+        Fonte("anbima", familia("anbima"), _anbima_vence,
+              _maximo("SELECT MAX(data) FROM series_macro WHERE serie = 'anbima_ano' AND data <= ?",
+                       (dia.isoformat(),)), lambda d: date(d.year, 1, 1), 31),
+        Fonte("focus", familia("focus"), _todo_dia,
+              _maximo("SELECT MAX(agenda.divulgacao) FROM series_macro agenda "
+                      "JOIN series_macro foco ON foco.serie LIKE 'focus_pib|%' AND foco.data = agenda.data "
+                      "WHERE agenda.serie = 'focus_edicao' AND julianday(agenda.divulgacao) < julianday(?)",
+                      (_iso(coleta),)), _no_dia, 7),
         Fonte("ipca", familia("ipca"), _todo_dia, _cobertura_ipca, _ipca_esperado, 7),
         Fonte(
             "selic", familia("selic"), _dia_util,

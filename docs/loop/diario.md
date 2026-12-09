@@ -2842,3 +2842,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** Gate exclui ensaios e exige registro versionado do início do piloto.
 - **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
+
+### F4-R2-G2 — fix: report source refresh failures and actual coverage
+
+- **Executor:** codex
+- **O que foi feito:** Saúde do fechamento usa datas dos dados e sinaliza falha nas consultas estritas.
+- **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.

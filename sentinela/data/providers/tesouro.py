@@ -321,8 +321,9 @@ def ler_historico(
 
 
 class TesouroProvider:
-    def __init__(self, cache_dir: str | Path = "data/tesouro") -> None:
+    def __init__(self, cache_dir: str | Path = "data/tesouro", *, atualizar: bool = False) -> None:
         self.cache_dir = Path(cache_dir)
+        self.atualizar = atualizar
 
     def _snapshot(self, caminho: Path, avisos: tuple[str, ...] = ()) -> ArquivoTesouro:
         registro = proveniencia.registrar_sem_falhar(
@@ -348,7 +349,7 @@ class TesouroProvider:
             idade = instante.timestamp() - caminho.stat().st_mtime
             if idade < 0:
                 raise ValueError("cache com coleta posterior ao instante")
-            if idade < _TTL:
+            if idade < _TTL and not self.atualizar:
                 return self._snapshot(caminho)
         try:
             resposta = requests.get(URL, timeout=60)
@@ -360,7 +361,7 @@ class TesouroProvider:
                 validar_aplicacao=False,
             )
         except (requests.RequestException, ValueError) as erro:
-            if not caminho.exists():
+            if self.atualizar or not caminho.exists():
                 raise
             aviso = f"fonte indisponível; usando cache de {proveniencia.data_da_coleta(caminho)}: {erro}"
             logger.warning(aviso)

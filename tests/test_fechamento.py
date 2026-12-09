@@ -233,7 +233,7 @@ def test_fonte_em_dia_e_ok_e_a_coleta_entra_na_proxima_saude(conn, tmp_path):
     assert seguinte.saude["cotahist"]["ultima_coleta_ok"] == _as_of().isoformat()
 
 
-def test_fonte_sem_cobertura_usa_a_ultima_coleta_ok(conn, tmp_path):
+def test_fonte_sem_cobertura_nao_usa_a_ultima_coleta_ok(conn, tmp_path):
     fonte = fechamento.Fonte(
         nome="dfp", coletar=dict, vence=lambda dia: True, cobertura=lambda c: None,
         esperada=lambda dia: dia, tolerancia=3,
@@ -245,7 +245,7 @@ def test_fonte_sem_cobertura_usa_a_ultima_coleta_ok(conn, tmp_path):
     )  # fmt: skip
     execucao = _executar(conn, tmp_path, dia=D + timedelta(days=4), fontes=[falhou])
     saude = execucao.saude["dfp"]
-    assert (saude["ultima_data_coberta"], saude["atraso"]) == (D.isoformat(), 4)
+    assert (saude["ultima_data_coberta"], saude["atraso"]) == (None, None)
     assert [i["origem"] for i in execucao.incidentes if i["tipo"] == "fonte"] == ["dfp"]
 
 
@@ -796,7 +796,7 @@ COLETA = datetime(2026, 12, 8, 6, 5, tzinfo=FUSO)  # relógio de aquisição da 
 
 
 def _fontes_padrao(
-    conn, monkeypatch, *, resumo=None, backfill=None, indice=None, dia=D
+    conn, monkeypatch, *, resumo=None, backfill=None, indice=None, dia=D, universo_cvm=(1, 2)
 ):
     from sentinela.data.providers import b3_cotahist, macro
     from sentinela.data.referencia import universo
@@ -830,7 +830,7 @@ def _fontes_padrao(
     fontes = fechamento.fontes_padrao(
         conn, backfill=backfill or _Backfill(), provedor_macro="p",
         obter_indice=lambda: indice or SimpleNamespace(gerado_em="2026-12-08T06:30:00+00:00"),
-        dia=dia, coleta=COLETA, universo_cvm=[1, 2], watchlist_cvm=[2],
+        dia=dia, coleta=COLETA, universo_cvm=universo_cvm, watchlist_cvm=[2],
     )  # fmt: skip
     return {f.nome: f for f in fontes}, chamadas
 
@@ -845,7 +845,7 @@ def test_fontes_padrao_na_ordem_da_ficha_sem_eventos_de_fii_nem_ifdata(
         "selic", "cdi", "universo",
     ]  # fmt: skip
     assert {nome: f.tolerancia for nome, f in fontes.items()} == {
-        "referencia": 3, "cotahist": 1, "ibovespa": 1, "dfp": 3, "itr": 3, "fca": 3, "fre": 3,
+        "referencia": 8, "cotahist": 1, "ibovespa": 1, "dfp": 3, "itr": 3, "fca": 3, "fre": 3,
         "fii_informe": 3, "tesouro": 1, "anbima": 31, "focus": 7, "ipca": 7, "selic": 1,
         "cdi": 2, "proventos_watchlist": 1, "proventos_universo": 7, "universo": 1,
     }  # fmt: skip
@@ -1076,7 +1076,9 @@ def test_fontes_reais_pelo_indice_e_pela_watchlist(tmp_path, monkeypatch, conn):
     monkeypatch.setattr(
         fechamento, "fontes_padrao", lambda c, **kw: capturado.update(kw) or []
     )
-    monkeypatch.setattr(referencia, "obter_indice", lambda agora, pasta: (agora, pasta))
+    monkeypatch.setattr(
+        referencia, "obter_indice", lambda agora, pasta, *, atualizar: (agora, pasta, atualizar)
+    )
     args = argparse.Namespace(
         saida=tmp_path / "saida", brutos=tmp_path / "brutos", indice=indice
     )
@@ -1086,7 +1088,7 @@ def test_fontes_reais_pelo_indice_e_pela_watchlist(tmp_path, monkeypatch, conn):
     assert capturado["universo_cvm"] == [8, 9]
     assert capturado["watchlist_cvm"] == [9]
     assert (capturado["dia"], capturado["coleta"]) == (D, _as_of())
-    assert capturado["obter_indice"]() == (_as_of(), tmp_path / "data")
+    assert capturado["obter_indice"]() == (_as_of(), tmp_path / "data", True)
     backfill = capturado["backfill"]
     assert (backfill.de, backfill.ate) == (2026, 2026)
     assert backfill.saida == tmp_path / "saida" / "fechamento" / str(D) / "coleta"
@@ -1593,8 +1595,17 @@ def test_mesmo_motivo_em_outra_lente_ou_versao_grava(conn, tmp_path):
     assert execucao.divergencias == []
 
 
+def _provento_com_data(conn, dia):
+    conn.execute(
+        "INSERT INTO proventos (emissor, linha_sha256, cd_cvm, data_com, linha_json, "
+        "fonte, coleta, hash_sha256) VALUES ('e', 'l', '2', ?, '{}', 'f', 'c', 'h')",
+        (dia.isoformat(),),
+    )
+
+
 def test_fechamento_com_as_fontes_padrao(conn, tmp_path, monkeypatch):
     """Todas as fontes reais passam pela medição de saúde (cobertura, esperada e atraso)."""
+    _provento_com_data(conn, D)
     fontes, _ = _fontes_padrao(conn, monkeypatch, backfill=_Backfill(brutos=tmp_path))
     execucao = _executar(conn, tmp_path, fontes=list(fontes.values()))
     assert set(execucao.saude) == set(fontes)
@@ -1826,6 +1837,7 @@ def _fonte_do_dia(conn, monkeypatch, tmp_path, dia, nome, **kw):
 
 
 def test_proventos_do_universo_em_dois_dias_seguidos(conn, tmp_path, monkeypatch):
+    _provento_com_data(conn, date(2026, 12, 7))
     for dia in (date(2026, 12, 7), date(2026, 12, 8)):  # segunda e terça
         fonte, _ = _fonte_do_dia(conn, monkeypatch, tmp_path, dia, "proventos_universo")
         execucao = _executar(conn, tmp_path, dia=dia, fontes=[fonte])
@@ -1839,13 +1851,17 @@ def test_proventos_do_universo_em_dois_dias_seguidos(conn, tmp_path, monkeypatch
 
 
 def test_anbima_em_dois_dias_seguidos(conn, tmp_path, monkeypatch):
+    conn.execute(
+        "INSERT INTO series_macro VALUES ('anbima_ano', '2026-01-01', NULL, NULL, "
+        "'{}', 'f', 'c', 'h')"
+    )
     for dia in (date(2026, 12, 1), date(2026, 12, 2)):
         fonte, chamadas = _fonte_do_dia(conn, monkeypatch, tmp_path, dia, "anbima")
         execucao = _executar(conn, tmp_path, dia=dia, fontes=[fonte])
     assert chamadas == []  # no dia 2, com o dia 1º bem-sucedido, não tenta de novo
     saude = execucao.saude["anbima"]
     assert (saude["estado"], saude["esperada"], saude["atraso"]) == (
-        fechamento.NAO_VENCEU, "2026-12-01", 0,
+        fechamento.NAO_VENCEU, "2026-01-01", 0,
     )  # fmt: skip
     fontes_avisos = [a for a in execucao.avisos if a["tipo"] != "backup"]  # F4-5
     assert (fontes_avisos, execucao.incidentes) == ([], [])
@@ -1864,6 +1880,10 @@ def test_anbima_que_falhou_no_dia_1_tenta_nos_dias_seguintes(
     assert segunda.saude["anbima"]["estado"] == fechamento.FALHA  # tentou de novo
     fonte, chamadas = _fonte_do_dia(
         conn, monkeypatch, tmp_path, date(2026, 12, 3), "anbima"
+    )
+    conn.execute(
+        "INSERT INTO series_macro VALUES ('anbima_ano', '2026-01-01', NULL, NULL, "
+        "'{}', 'f', 'c', 'h')"
     )
     terceira = _executar(conn, tmp_path, dia=date(2026, 12, 3), fontes=[fonte])
     assert terceira.saude["anbima"]["estado"] == fechamento.OK

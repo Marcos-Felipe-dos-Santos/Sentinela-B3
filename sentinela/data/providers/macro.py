@@ -297,8 +297,9 @@ class SnapshotMacro:
 
 
 class MacroProvider:
-    def __init__(self, cache_dir: str | Path = "data/macro") -> None:
+    def __init__(self, cache_dir: str | Path = "data/macro", *, atualizar: bool = False) -> None:
         self.cache_dir = Path(cache_dir)
+        self.atualizar = atualizar
 
     def baixar(self, url: str, instante: datetime) -> SnapshotMacro:
         _local(instante)
@@ -316,13 +317,13 @@ class MacroProvider:
             idade = (instante - datetime.fromisoformat(anterior.coleta)).total_seconds()
             if idade < 0:
                 raise ValueError("coleta macro posterior ao as_of")
-            if idade < TTL:
+            if idade < TTL and not self.atualizar:
                 return anterior
         try:
             resposta = requests.get(url, timeout=60)
             resposta.raise_for_status()
         except requests.RequestException:
-            if anterior is None:
+            if anterior is None or self.atualizar:
                 raise
             return SnapshotMacro(
                 anterior.conteudo,
@@ -669,7 +670,10 @@ def gravar_series(
             resumo[nome] = _erro_do_codigo(erro)
 
     def _tesouro():
-        arquivo = tesouro.TesouroProvider(provedor.cache_dir / "tesouro").baixar(coleta)
+        fonte_tesouro = tesouro.TesouroProvider(
+            provedor.cache_dir / "tesouro", atualizar=getattr(provedor, "atualizar", False)
+        )
+        arquivo = fonte_tesouro.baixar(coleta)
         if arquivo.proveniencia is None:
             raise ValueError("proveniência ausente")
         if proveniencia_hash(arquivo.caminho) != arquivo.proveniencia.hash_sha256:

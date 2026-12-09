@@ -474,6 +474,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-83 | Fechamento carrega índices mensais do SIDRA e mede a competência publicada | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_83_fechamento_coleta_ipca.py` | F4-R2-G1 | corrigido |
 | BUG-4-85 | Corte das séries macro usa a publicação por fonte | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_85_macro_corte_publicacao.py` | F4-R2-G4 | corrigido |
 | BUG-4-84 | Gate exclui ensaios e exige registro versionado do início do piloto | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_84_gate_inicio_do_piloto.py` | F4-R2-C10 | corrigido |
+| BUG-4-86 | Saúde do fechamento usa datas dos dados e sinaliza falha nas consultas estritas | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_86_saude_sem_data_de_coleta.py` | F4-R2-G2 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

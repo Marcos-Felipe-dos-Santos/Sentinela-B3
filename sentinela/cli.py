@@ -276,10 +276,11 @@ def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str
     from scripts.backfill_fase3 import Backfill, Fontes, companhias_do_indice
     from sentinela.data.providers import macro
     from sentinela.data.referencia.fontes import obter_indice
+    from sentinela.data.referencia.indice import carregar_indice
     from sentinela.services import fechamento
 
     pasta = args.saida / "fechamento" / dia.isoformat() / "coleta"
-    provedor = macro.MacroProvider(args.brutos / "macro")
+    provedor = macro.MacroProvider(args.brutos / "macro", atualizar=True)
     backfill = Backfill(
         conn, args.brutos, pasta,
         Fontes(baixar=partial(baixar_arquivo, reaproveitar=False), macro=provedor,
@@ -298,7 +299,8 @@ def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str
     )  # fmt: skip
     return fechamento.fontes_padrao(
         conn, backfill=backfill, provedor_macro=provedor,
-        obter_indice=lambda: obter_indice(agora, args.indice.parent.parent),
+        obter_indice=lambda: obter_indice(agora, args.indice.parent.parent, atualizar=True),
+        indice_salvo=lambda: carregar_indice(args.indice.parent),
         dia=dia, coleta=agora, universo_cvm=universo_cvm, watchlist_cvm=watchlist_cvm,
     )  # fmt: skip
 

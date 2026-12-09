@@ -41,10 +41,12 @@ TTL_SEGUNDOS = 7 * 24 * 3600
 MESES_COTAHIST = 3
 
 
-def _baixar_com_ttl(url: str, destino: Path, agora: datetime, eh_zip: bool) -> Path:
+def _baixar_com_ttl(
+    url: str, destino: Path, agora: datetime, eh_zip: bool, *, atualizar: bool = False
+) -> Path:
     """Baixa com TTL de 7 dias; com a rede fora, vale a cópia antiga, com aviso."""
     destino.parent.mkdir(parents=True, exist_ok=True)
-    if destino.exists() and agora.timestamp() - destino.stat().st_mtime < TTL_SEGUNDOS:
+    if not atualizar and destino.exists() and agora.timestamp() - destino.stat().st_mtime < TTL_SEGUNDOS:
         return destino
     temporario = destino.with_suffix(".tmp")
     try:
@@ -53,11 +55,12 @@ def _baixar_com_ttl(url: str, destino: Path, agora: datetime, eh_zip: bool) -> P
         temporario.write_bytes(resposta.content)
         if eh_zip:
             with zipfile.ZipFile(temporario) as zf:
-                zf.testzip()
+                if zf.testzip() is not None:
+                    raise zipfile.BadZipFile("membro ZIP com CRC inválido")
         os.replace(temporario, destino)
     except (requests.RequestException, zipfile.BadZipFile):
         temporario.unlink(missing_ok=True)
-        if not destino.exists():
+        if atualizar or not destino.exists():
             raise
         logger.warning("Falha ao baixar %s; usando a cópia antiga", url)
     return destino
@@ -107,7 +110,9 @@ def _data_do_arquivo(caminho: Path) -> str:
     return datetime.fromtimestamp(caminho.stat().st_mtime, tz=UTC).date().isoformat()
 
 
-def _zip_do_ano(modelo: str, nome_csv: str, ano: int, cache: Path, agora: datetime):
+def _zip_do_ano(
+    modelo: str, nome_csv: str, ano: int, cache: Path, agora: datetime, *, atualizar: bool = False
+):
     """(caminho, DataFrame) do zip do ano, ou `None` se o ano ainda não foi entregue (HTTP 404).
 
     Qualquer outra falha (rede, zip ilegível, CSV ausente) sobe: o chamador volta para o
@@ -115,7 +120,11 @@ def _zip_do_ano(modelo: str, nome_csv: str, ano: int, cache: Path, agora: dateti
     """
     destino = cache / f"{Path(modelo).stem.split('{')[0]}{ano}.zip"
     try:
-        caminho = baixar_zip(modelo.format(ano=ano), destino, agora)
+        url = modelo.format(ano=ano)
+        caminho = (
+            _baixar_com_ttl(url, destino, agora, eh_zip=True, atualizar=True)
+            if atualizar else baixar_zip(url, destino, agora)
+        )
     except requests.HTTPError as erro:
         if _nao_entregue(erro):
             logger.warning("Arquivo de %d ainda não entregue: %s", ano, modelo)
@@ -168,13 +177,17 @@ def _registrar(
         registros.append({"arquivo": caminho.name, **registro.para_dict()})
 
 
-def carregar_fontes(agora: datetime, pasta_dados: Path) -> Fontes:
+def carregar_fontes(agora: datetime, pasta_dados: Path, *, atualizar: bool = False) -> Fontes:
     """Baixa (ou lê do cache) os arquivos oficiais e lê a tabela de correções."""
     correcoes = ler_correcoes()
     cache = pasta_dados / "fontes"
     data = agora.date().isoformat()
     registros: list[dict] = []
-    cadastro_csv = baixar_csv(URL_CADASTRO, cache / "cad_cia_aberta.csv", agora)
+    destino_cadastro = cache / "cad_cia_aberta.csv"
+    cadastro_csv = (
+        _baixar_com_ttl(URL_CADASTRO, destino_cadastro, agora, eh_zip=False, atualizar=True)
+        if atualizar else baixar_csv(URL_CADASTRO, destino_cadastro, agora)
+    )
     cadastro = _ler_csv(cadastro_csv)
     _registrar(
         registros, cadastro_csv, URL_CADASTRO, "Cadastro", None,
@@ -183,7 +196,8 @@ def carregar_fontes(agora: datetime, pasta_dados: Path) -> Fontes:
     fcas, fonte_fca, entregas = [], {}, []
     for ano in (agora.year - 1, agora.year):
         lido = _zip_do_ano(
-            URL_FCA, "fca_cia_aberta_valor_mobiliario_{ano}.csv", ano, cache, agora
+            URL_FCA, "fca_cia_aberta_valor_mobiliario_{ano}.csv", ano, cache, agora,
+            **({"atualizar": True} if atualizar else {}),
         )
         if lido is None:
             continue
@@ -200,7 +214,8 @@ def carregar_fontes(agora: datetime, pasta_dados: Path) -> Fontes:
     informes, arquivos_informe, datas_informe = [], [], []
     for ano in (agora.year - 1, agora.year):
         lido = _zip_do_ano(
-            URL_INFORME, "inf_mensal_fii_geral_{ano}.csv", ano, cache, agora
+            URL_INFORME, "inf_mensal_fii_geral_{ano}.csv", ano, cache, agora,
+            **({"atualizar": True} if atualizar else {}),
         )
         if lido is None:
             continue
@@ -216,7 +231,10 @@ def carregar_fontes(agora: datetime, pasta_dados: Path) -> Fontes:
     cotacoes, arquivos_cotahist, datas_cotahist = [], [], []
     for ano, mes in _meses_recentes(agora, MESES_COTAHIST):
         try:
-            caminho = b3_cotahist.baixar_mes(ano, mes, agora, pasta_dados / "cotahist")
+            caminho = b3_cotahist.baixar_mes(
+                ano, mes, agora, pasta_dados / "cotahist",
+                **({"permitir_cache_antigo": False} if atualizar else {}),
+            )
         except requests.HTTPError as erro:
             if not _nao_entregue(erro):
                 raise
@@ -280,9 +298,13 @@ def montar_das_fontes(f: Fontes) -> Indice:
     )
 
 
-def obter_indice(agora: datetime, pasta_dados: Path) -> Indice:
+def obter_indice(agora: datetime, pasta_dados: Path, *, atualizar: bool = False) -> Indice:
     """Índice salvo, se ainda dentro do TTL; senão reconstrói; se a rede falha, vale o salvo."""
     pasta = pasta_dados / "referencia"
+    if atualizar:
+        novo = montar_das_fontes(carregar_fontes(agora, pasta_dados, atualizar=True))
+        salvar_indice(novo, pasta)
+        return novo
     caminho = pasta / "indice.json"
     try:
         salvo = carregar_indice(pasta)
