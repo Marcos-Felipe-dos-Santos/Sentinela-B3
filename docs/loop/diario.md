@@ -2764,3 +2764,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** Cabeçalho inválido na seção presente do Informe impede recuo de VP, P/VP e DY.
 - **Verificações:** Quatro casos vermelhos por ausência de abstenção documental, 98 testes focados verdes após ajuste das fixtures. Mutação isolada da leitura de seção, 18/47 mortos. Golden igual.
+
+### F4-R2-C7 — fix: require the Windows E drive mount before backup
+
+- **Executor:** codex
+- **O que foi feito:** Backup para E exige montagem drvfs antes de criar o destino ou copiar.
+- **Verificações:** Antes, a simulação de E desmontado retornava 0. Depois, grava falha, não copia e o fechamento seguinte mostra Bloqueio. Mutação isolada da verificação de montagem, 11/40 mortos. Golden igual.

@@ -461,6 +461,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-70 | A janela do fechamento no código (`fechamento.JANELA`, `dentro_da_janela`, aviso de execução fora da janela) ainda termina às 09h00; a ficha (§3) diz 10h00 desde a decisão do Marcos de 08/12/2026 (commit `2e73907`). Uma execução entre 09h00 e 10h00 sai `janela = fora` | revisão 2 do F4-3 (09/12/2026); `fechamento.py:34` com `time(9, 0)` | F4-3 (revisão) | `test_bug_4_70_janela_do_codigo_termina_as_09h00.py` | F4-3d | corrigido |
 | BUG-4-71 | P/VP principal de FII aceito com preço sem data | R2 Codex 13 (09/12/2026) | F4-10 | `test_bug_4_71_pvp_com_preco_sem_data.py` | F4-R2-C2 | corrigido |
 | BUG-4-74 | Cabeçalho inválido na seção presente do Informe impede recuo de VP, P/VP e DY | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_74_informe_com_cabecalho_invalido.py` | F4-R2-C1 | corrigido |
+| BUG-4-72 | Backup para E exige montagem drvfs antes de criar o destino ou copiar | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_72_backup_sem_montagem_e.py` | F4-R2-C7 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

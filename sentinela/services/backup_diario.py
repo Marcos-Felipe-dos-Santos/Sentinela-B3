@@ -42,6 +42,7 @@ TIPO = "backup_diario"
 NOME_DA_PASTA = re.compile(r"\d{8}T\d{12}Z(-\d+)?")
 RETENCAO = 3
 DOMINGO = 6
+PONTO_DRIVE_E = Path("/mnt/e")
 
 INICIADO = "iniciado"
 CONCLUIDO = "concluido"
@@ -179,6 +180,20 @@ def _restaurar_e_conferir(copia: Path, local: Path, referencia: dict) -> dict:
     return conferencia
 
 
+def _drive_e_montado() -> bool:
+    """Confere a montagem E: do WSL, inclusive o drvfs exposto como 9p no WSL2."""
+    for linha in Path("/proc/self/mountinfo").read_text(encoding="utf-8").splitlines():
+        montagem, sistema = linha.split(" - ", maxsplit=1)
+        if montagem.split()[4] != str(PONTO_DRIVE_E):
+            continue
+        tipo, origem, opcoes = sistema.split(maxsplit=2)
+        if origem.upper().startswith("E:") and (
+            tipo == "drvfs" or (tipo == "9p" and "aname=drvfs;" in opcoes)
+        ):
+            return True
+    return False
+
+
 def executar(
     banco: Path | str,
     *,
@@ -216,6 +231,11 @@ def executar(
             return preliminar
         diaria = raiz / PASTA_DIARIA
         try:  # o destino (limpeza e retenção); disco E ausente vira falha com estado
+            usa_drive_e = raiz.absolute().is_relative_to(PONTO_DRIVE_E) or (
+                raiz.resolve().is_relative_to(PONTO_DRIVE_E)
+            )
+            if usa_drive_e and not _drive_e_montado():
+                raise OSError("unidade E: não montada via drvfs")
             diaria.mkdir(parents=True, exist_ok=True)
             trava_destino = (diaria / TRAVA).open("a")
         except OSError as erro:
