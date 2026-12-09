@@ -2399,3 +2399,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - a linha do F4-3 na fila diz que o bloqueio foi resolvido.
   - **Achado fora do escopo, BUG-4-70:** `fechamento.JANELA` ainda termina às 09h00, e a ficha diz 10h00 desde o `2e73907`. O bug vai para a regressão e ganha item próprio (F4-3d), depois deste commit.
 - **Gate depois da revisão 2:** 6277 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual.
+
+## BUG-4-70 · registro — claude-code, 09/12/2026
+
+- Achado na revisão 2 do F4-3. A janela do código (`fechamento.JANELA = (time(6, 0), time(9, 0))`, `dentro_da_janela` e o texto do aviso) ainda termina às 09h00. A ficha diz 10h00 desde o `2e73907`, que mudou só a documentação.
+- A regressão `tests/regressao/test_bug_4_70_janela_do_codigo_termina_as_09h00.py` fica xfail estrito. Com `--runxfail`, ela falha (`outputs/F4-3/vermelho-bug-4-70.txt`: `dentro_da_janela(09h30)` dá `False`).
+- O registro está no README da regressão, e o item F4-3d entrou na fila.
