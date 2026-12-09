@@ -436,3 +436,260 @@ def test_contrato_ifdata_com_proveniencia(tmp_path, monkeypatch):
             registro["hash_sha256"] == hashlib.sha256(arquivo.read_bytes()).hexdigest()
         )
         assert registro["data_coleta"] == proveniencia.data_da_coleta(arquivo)
+
+
+# ── F4-6: as fontes do fechamento diário que ainda não tinham contrato ─────────
+
+
+def _banco(pasta):
+    """Banco migrado novo em `pasta` (criada aqui); o chamador fecha a conexão."""
+    import sqlite3
+
+    from sentinela.data.store import migracoes
+
+    pasta.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(pasta / "contratos.db")
+    migracoes.aplicar(conn)
+    return conn
+
+
+def test_contrato_cotahist_diario(tmp_path):
+    """O arquivo diário (BUG-4-69) tem o leiaute do mensal e entra pela mesma carga."""
+    caminho, fixture = _montar("cotahist_d08122026_petrobras.json", tmp_path)
+    linhas = fixture["membros"]["COTAHIST_D08122026.TXT"].splitlines()
+    assert {len(linha) for linha in linhas} == {245}
+    assert [linha[:2] for linha in (linhas[0], linhas[-1])] == ["00", "99"]
+    assert b3_cotahist.data_de_geracao(caminho) == "2026-12-08"
+
+    cotacoes = b3_cotahist.ler_zip(caminho)
+    assert [(c.data.isoformat(), c.codigo_negociacao) for c in cotacoes] == [
+        ("2026-12-08", "PETR3"),
+        ("2026-12-08", "PETR4"),
+    ]
+    petr3, petr4 = cotacoes
+    # PETR3: PREULT 0000000004594, VOLTOT 000000042667842200, FATCOT 0000001.
+    assert petr3.fechamento == pytest.approx(45.94)
+    assert petr3.volume_financeiro == pytest.approx(426_678_422.00)
+    assert (petr3.fator_cotacao, petr3.isin, petr3.tipo_mercado) == (
+        1,
+        "BRPETRACNOR9",
+        "010",
+    )
+    # PETR4: PREULT 0000000004059, VOLTOT 000000133535601700.
+    assert petr4.fechamento == pytest.approx(40.59)
+    assert petr4.volume_financeiro == pytest.approx(1_335_356_017.00)
+
+    conn = _banco(tmp_path)
+    b3_cotahist.carregar(
+        conn, caminho, fonte=fixture["fonte"], coleta=fixture["data_coleta"]
+    )
+    assert conn.execute(
+        "SELECT data, codigo_negociacao, fechamento_centavos, volume_centavos, fonte "
+        "FROM precos ORDER BY codigo_negociacao"
+    ).fetchall() == [
+        ("2026-12-08", "PETR3", 4594, 42667842200, fixture["fonte"]),
+        ("2026-12-08", "PETR4", 4059, 133535601700, fixture["fonte"]),
+    ]
+    conn.close()
+
+
+def test_contrato_cotahist_estrutura_invalida(tmp_path):
+    """Pela carga do fechamento: o registro truncado é recusado com motivo e o resto entra.
+
+    Limitação fixada (pendencias.md, F4-6): um arquivo sem cabeçalho nem registro 01 é aceito
+    sem linha nenhuma e fica marcado como carregado, com `data_geracao` nula; só a cobertura de
+    preços do fechamento (atraso do COTAHIST) o denuncia.
+    """
+    _, fixture = _montar("cotahist_d08122026_petrobras.json", tmp_path)
+    linhas = fixture["membros"]["COTAHIST_D08122026.TXT"].splitlines()
+    resumos = {}
+    for nome, texto in (
+        ("cortado", "\r\n".join([linhas[0], linhas[1][:200], linhas[2], linhas[-1]])),
+        ("estranho", "x\r\n"),
+    ):
+        caminho = tmp_path / f"{nome}.zip"
+        with zipfile.ZipFile(caminho, "w") as zf:
+            zf.writestr("COTAHIST_D08122026.TXT", texto)
+        conn = _banco(tmp_path / nome)
+        resumos[nome] = b3_cotahist.carregar(
+            conn, caminho, fonte=fixture["fonte"], coleta=fixture["data_coleta"]
+        )
+        resumos[nome]["precos"] = conn.execute(
+            "SELECT codigo_negociacao FROM precos"
+        ).fetchall()
+        resumos[nome]["cargas"] = conn.execute(
+            "SELECT arquivo, data_geracao FROM cargas_cotahist"
+        ).fetchall()
+        conn.close()
+    assert resumos["cortado"]["recusadas"] == [
+        {"linha": 2, "motivo": "registro 01 truncado: 200 caracteres"}
+    ]
+    assert resumos["cortado"]["precos"] == [("PETR4",)]
+    assert (resumos["estranho"]["total_recusadas"], resumos["estranho"]["precos"]) == (
+        0,
+        [],
+    )
+    assert resumos["cortado"]["cargas"] == [("cortado.zip", "2026-12-08")]
+    assert resumos["estranho"]["cargas"] == [("estranho.zip", None)]
+    vazio = tmp_path / "vazio.zip"
+    zipfile.ZipFile(vazio, "w").close()
+    conn = _banco(tmp_path / "vazio")
+    with pytest.raises(zipfile.BadZipFile):
+        b3_cotahist.carregar(
+            conn, vazio, fonte=fixture["fonte"], coleta=fixture["data_coleta"]
+        )
+    assert conn.execute("SELECT COUNT(*) FROM cargas_cotahist").fetchone() == (0,)
+    conn.close()
+
+
+def test_contrato_ibovespa():
+    from sentinela.data.providers import b3_indices
+
+    fixture = _fixture("b3_ibov_2024_2025.json")
+    corpo = json.loads(fixture["membros"]["GetPortfolioDay_2024.json"])
+    fechamentos = b3_indices.ler(corpo, 2024)
+    # results[0] (dia 1): rateValue2 "128.481,02"; results[-1] (dia 31): rateValue1 "127.752,28".
+    assert (date(2024, 2, 1), "128.481,02", 128481.02) in fechamentos
+    assert (date(2024, 1, 31), "127.752,28", 127752.28) in fechamentos
+    assert fechamentos == sorted(fechamentos)
+    assert len({d for d, _, _ in fechamentos}) == len(fechamentos)
+    assert all(d.year == 2024 for d, _, _ in fechamentos)
+    assert b3_indices.ler({"results": []}, 2024) == []  # ano sem fechamento
+    for invalido in ({"min": {}}, {"results": [{"day": "1"}]},
+                     {"results": [{"day": 1, "rateValue3": 129180.37}]}):  # fmt: skip
+        with pytest.raises(ValueError):
+            b3_indices.ler(invalido, 2024)
+
+
+def _sgs(nome):
+    fixture = _fixture(nome)
+    ((_, texto),) = fixture["membros"].items()
+    return fixture, texto
+
+
+def test_contrato_sgs_432_e_12():
+    from sentinela.data import macro_por_data
+
+    _, selic = _sgs("bcb_sgs432_2026_12.json")
+    observacoes = macro_por_data.ler_sgs(selic)
+    assert (observacoes[0].data, observacoes[0].valor) == (date(2026, 10, 1), 13.75)
+    assert observacoes[-1].data == date(
+        2026, 12, 9
+    )  # meta do dia, já na coleta das 14h16
+    _, cdi = _sgs("bcb_sgs12_2026_12.json")
+    observacoes = macro_por_data.ler_sgs(cdi)
+    # coleta de 09/12 às 14h16 (Brasília): o CDI de 08/12 já publicado, o de 09/12 ainda não
+    assert (observacoes[-1].data, observacoes[-1].valor) == (
+        date(2026, 12, 8),
+        0.050788,
+    )
+    assert macro_por_data.ler_sgs("[]") == ()
+    for invalido in ('{"erro": "x"}', '[{"data": "08/12/2026"}]',
+                     '[{"data": "08/12/2026", "valor": true}]', "<html>"):  # fmt: skip
+        with pytest.raises(ValueError):
+            macro_por_data.ler_sgs(invalido)
+
+
+def test_contrato_cdi_gravado_pela_carga_do_fechamento(tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+
+    from sentinela.data.providers import macro
+
+    fixture, cdi = _sgs("bcb_sgs12_2026_12.json")
+    provedor = macro.MacroProvider()
+
+    def baixar(url, instante):
+        conteudo = cdi if "dataFinal=09/12/2026" in url else "[]"
+        resumo = hashlib.sha256(conteudo.encode("latin-1")).hexdigest()
+        return macro.SnapshotMacro(conteudo, url, fixture["data_coleta"], resumo)
+
+    monkeypatch.setattr(provedor, "baixar", baixar)
+    conn = _banco(tmp_path / "cdi")
+    coleta = datetime(2026, 12, 9, 17, 16, 45, tzinfo=UTC)
+    macro.gravar_cdi(conn, provedor, date(2026, 12, 9), coleta)
+    linhas = conn.execute(
+        "SELECT data, valor, valor_texto FROM benchmarks WHERE serie = 'CDI' ORDER BY data"
+    ).fetchall()
+    # primeira observação da resposta: {"data": "01/10/2026", "valor": "0.050788"}
+    assert linhas[0] == ("2026-10-01", 0.050788, "0.050788")
+    assert linhas[-1] == ("2026-12-08", 0.050788, "0.050788")
+    assert len(linhas) == len(json.loads(cdi))
+    # cada linha leva a URL e o hash da janela do SGS que a devolveu (BUG-3-18)
+    proveniencias = conn.execute(
+        "SELECT DISTINCT fonte, coleta, hash_sha256 FROM benchmarks WHERE serie = 'CDI'"
+    ).fetchall()
+    assert len(proveniencias) == 1
+    fonte, registrada, resumo = proveniencias[0]
+    assert fonte.startswith(macro.SGS.format(serie=12))
+    assert "dataFinal=09/12/2026" in fonte
+    assert registrada == coleta.isoformat()
+    assert resumo == fixture["sha256_membros"]["sgs12.json"]
+    conn.close()
+
+
+def test_contrato_cadastro_cvm():
+    """Pelo leitor da produção (`fontes._ler_csv`, latin-1): «PETRÓLEO» prova a codificação."""
+    from io import BytesIO
+
+    from sentinela.data.referencia import fontes, montagem
+
+    fixture = _fixture("cvm_cad_cia_aberta_2026_12.json")
+    texto = fixture["membros"]["cad_cia_aberta.csv"]
+    cadastro = fontes._ler_csv(BytesIO(texto.encode("latin-1")))
+    assert {"CNPJ_CIA", "DENOM_SOCIAL", "SIT", "CD_CVM", "SETOR_ATIV",
+            "CONTROLE_ACIONARIO"} <= set(cadastro.columns)  # fmt: skip
+    assert montagem.cd_cvm_por_cnpj(cadastro)[PETROBRAS] == (
+        9512,
+        "PETRÓLEO BRASILEIRO S.A. - PETROBRAS",
+    )
+    assert montagem.atributos_por_cnpj(cadastro)[PETROBRAS] == (
+        "Petróleo e Gás",
+        "ESTATAL HOLDING",
+    )
+    assert montagem.cd_cvm_por_cnpj(cadastro)["07.526.557/0001-00"][0] == 23264
+    with pytest.raises(KeyError):
+        montagem.cd_cvm_por_cnpj(cadastro.drop(columns=["CD_CVM"]))
+
+
+def test_contrato_fre_2026_so_com_o_indice(tmp_path):
+    """O FRE de 2026 não traz a seção 3.1 (`informacao_financeira`), presente até 2021:
+    a lista de membros do ZIP original, gravada na fixture, prova a ausência; a carga grava só
+    o índice de entregas e lista a seção que não lê."""
+    from sentinela.data.pit import carga_cvm
+
+    caminho, fixture = _montar("fre_2026_petrobras.json", tmp_path)
+    originais = fixture["membros_do_original"]
+    assert len(originais) == 36
+    assert set(fixture["membros"]) <= set(originais)
+    assert "fre_cia_aberta_2026.csv" in originais
+    assert not [m for m in originais if "informacao_financeira" in m]
+    conn = _banco(tmp_path / "fre")
+    resumo = carga_cvm.carregar(
+        conn, caminho, tipo="FRE", fonte=fixture["fonte"], coleta=fixture["data_coleta"]
+    )
+    assert resumo.ignorados == ["fre_cia_aberta_capital_social_2026.csv"]
+    assert resumo.total_recusadas == 0
+    assert conn.execute("SELECT COUNT(*) FROM fre_linhas").fetchone() == (0,)
+    assert conn.execute(
+        "SELECT cd_cvm, categoria, dt_receb, link_documento FROM fre_entregas "
+        "WHERE id_documento = '157861'"
+    ).fetchone() == (
+        "009512", "FRE WEB", "2026-05-22",
+        (
+            "http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx"
+            "?CodigoInstituicao=1&NumeroSequencialDocumento=157861"
+        ),
+    )  # fmt: skip
+    assert conn.execute("SELECT COUNT(*) FROM fre_entregas").fetchone() == (14,)
+    conn.close()
+    sem_indice = tmp_path / "sem_indice.zip"
+    with zipfile.ZipFile(sem_indice, "w") as zf:
+        zf.writestr("fre_cia_aberta_capital_social_2026.csv", "x")
+    conn = _banco(tmp_path / "sem_indice")
+    with pytest.raises(ValueError):
+        carga_cvm.carregar(
+            conn, sem_indice, tipo="FRE", fonte=fixture["fonte"],
+            coleta=fixture["data_coleta"],
+        )  # fmt: skip
+    assert conn.execute("SELECT COUNT(*) FROM fre_entregas").fetchone() == (0,)
+    conn.close()

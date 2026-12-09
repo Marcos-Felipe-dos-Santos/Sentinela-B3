@@ -1,0 +1,13 @@
+{
+ "fonte": "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_D08122026.ZIP",
+ "arquivo_original": "COTAHIST_D08122026.ZIP",
+ "data_coleta": "2026-12-09T17:16:45+00:00",
+ "sha256_original": "a38d206c31cac7a20018e10d93decde1ba9368e57d532ee019c764e73ab125b9",
+ "recorte": "Cabeçalho, as linhas de PETR3 e PETR4 (mercado à vista) e o trailer do COTAHIST diário de 08/12/2026, na ordem e no texto do arquivo (F4-6).",
+ "membros": {
+  "COTAHIST_D08122026.TXT": "00COTAHIST.2026BOVESPA 20261208                                                                                                                                                                                                                      \r\n012026120802PETR3       010PETROBRAS   ON  ED  N2   R$  000000000460000000000046380000000004523000000000458200000000045940000000004585000000000459419562000000000009312000000000042667842200000000000000009999123100000010000000000000BRPETRACNOR9216\r\n012026120802PETR4       010PETROBRAS   PN  ED  N2   R$  000000000408900000000041090000000004022000000000405900000000040590000000004059000000000406052339000000000032895400000000133535601700000000000000009999123100000010000000000000BRPETRACNPR6231\r\n99COTAHIST.2026BOVESPA 2026120800000013432                                                                                                                                                                                                           \r\n"
+ },
+ "sha256_membros": {
+  "COTAHIST_D08122026.TXT": "efd96953e8e8ce1db03a0e93d3a11b7fab3a080c791bac6fa39e5fd9c8e7c182"
+ }
+}

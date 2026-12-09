@@ -1,0 +1,53 @@
+{
+ "fonte": "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FRE/DADOS/fre_cia_aberta_2026.zip",
+ "arquivo_original": "fre_cia_aberta_2026.zip",
+ "data_coleta": "2026-12-09T17:16:45+00:00",
+ "sha256_original": "7341c6db7d973fe4fc626f4695351d2487001a0961869f44bf17a26ffb1a8431",
+ "recorte": "Índice de entregas do FRE 2026 (cabeçalho e linhas da Petrobras) e a seção capital_social (cabeçalho e uma linha da Petrobras). O ZIP de 2026 não traz a seção informacao_financeira (item 3.1), presente até 2021 (F4-6).",
+ "membros": {
+  "fre_cia_aberta_2026.csv": "CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;CATEG_DOC;ID_DOC;DT_RECEB;LINK_DOC\n33.000.167/0001-01;2026-12-31;1;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;157861;2026-05-22;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=157861\n33.000.167/0001-01;2026-12-31;2;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;157986;2026-05-26;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=157986\n33.000.167/0001-01;2026-12-31;3;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;158945;2026-06-03;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=158945\n33.000.167/0001-01;2026-12-31;4;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;159103;2026-06-16;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=159103\n33.000.167/0001-01;2026-12-31;5;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;159462;2026-07-10;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=159462\n33.000.167/0001-01;2026-12-31;6;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;159566;2026-07-20;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=159566\n33.000.167/0001-01;2026-12-31;7;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;160125;2026-08-04;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=160125\n33.000.167/0001-01;2026-12-31;8;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;161069;2026-08-25;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161069\n33.000.167/0001-01;2026-12-31;9;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;161123;2026-08-28;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161123\n33.000.167/0001-01;2026-12-31;10;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;161185;2026-09-02;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161185\n33.000.167/0001-01;2026-12-31;11;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;161298;2026-09-11;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161298\n33.000.167/0001-01;2026-12-31;12;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;161309;2026-09-11;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161309\n33.000.167/0001-01;2026-12-31;13;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;162799;2026-11-19;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162799\n33.000.167/0001-01;2026-12-31;14;PETROLEO BRASILEIRO S.A. PETROBRAS;009512;FRE WEB;162934;2026-12-02;http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162934\n",
+  "fre_cia_aberta_capital_social_2026.csv": "CNPJ_Companhia;Data_Referencia;Versao;ID_Documento;Nome_Companhia;ID_Capital_Social;Tipo_Capital;Data_Autorizacao_Aprovacao;Valor_Capital;Prazo_Integralizacao;Quantidade_Acoes_Ordinarias;Quantidade_Acoes_Preferenciais;Quantidade_Total_Acoes\n33.000.167/0001-01;2026-12-31;14;162934;PETROLEO BRASILEIRO S.A. PETROBRAS;361033;Capital Emitido;2014-04-02;205431960490.52;Não aplicável;7442231382;5446501379;12888732761\n"
+ },
+ "sha256_membros": {
+  "fre_cia_aberta_2026.csv": "c678ac36e84e954acb82b01306482f2855b74e568b70a705388047165ab2d041",
+  "fre_cia_aberta_capital_social_2026.csv": "080ba7cc28e9cadb2bcc4c60ec1c005dc4afcbf15b94f1cf410e564c1b4f02d4"
+ },
+ "membros_do_original": [
+  "fre_cia_aberta_2026.csv",
+  "fre_cia_aberta_acao_entregue_2026.csv",
+  "fre_cia_aberta_administrador_PCD_2026.csv",
+  "fre_cia_aberta_administrador_declaracao_genero_2026.csv",
+  "fre_cia_aberta_administrador_declaracao_raca_2026.csv",
+  "fre_cia_aberta_administrador_membro_conselho_fiscal_2026.csv",
+  "fre_cia_aberta_auditor_2026.csv",
+  "fre_cia_aberta_capital_social_2026.csv",
+  "fre_cia_aberta_capital_social_classe_acao_2026.csv",
+  "fre_cia_aberta_capital_social_titulo_conversivel_2026.csv",
+  "fre_cia_aberta_distribuicao_capital_2026.csv",
+  "fre_cia_aberta_distribuicao_capital_classe_acao_2026.csv",
+  "fre_cia_aberta_empregado_PCD_2026.csv",
+  "fre_cia_aberta_empregado_local_declaracao_genero_2026.csv",
+  "fre_cia_aberta_empregado_local_declaracao_raca_2026.csv",
+  "fre_cia_aberta_empregado_local_faixa_etaria_2026.csv",
+  "fre_cia_aberta_empregado_posicao_declaracao_genero_2026.csv",
+  "fre_cia_aberta_empregado_posicao_declaracao_raca_2026.csv",
+  "fre_cia_aberta_empregado_posicao_faixa_etaria_2026.csv",
+  "fre_cia_aberta_empregado_posicao_local_2026.csv",
+  "fre_cia_aberta_membro_comite_2026.csv",
+  "fre_cia_aberta_mercado_estrangeiro_2026.csv",
+  "fre_cia_aberta_outro_valor_mobiliario_2026.csv",
+  "fre_cia_aberta_participacao_sociedade_2026.csv",
+  "fre_cia_aberta_posicao_acionaria_2026.csv",
+  "fre_cia_aberta_posicao_acionaria_classe_acao_2026.csv",
+  "fre_cia_aberta_relacao_familiar_2026.csv",
+  "fre_cia_aberta_relacao_subordinacao_2026.csv",
+  "fre_cia_aberta_remuneracao_acao_2026.csv",
+  "fre_cia_aberta_remuneracao_maxima_minima_media_2026.csv",
+  "fre_cia_aberta_remuneracao_total_orgao_2026.csv",
+  "fre_cia_aberta_remuneracao_variavel_2026.csv",
+  "fre_cia_aberta_responsavel_2026.csv",
+  "fre_cia_aberta_titular_valor_mobiliario_2026.csv",
+  "fre_cia_aberta_titulo_exterior_2026.csv",
+  "fre_cia_aberta_transacao_parte_relacionada_2026.csv"
+ ]
+}

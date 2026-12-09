@@ -1,6 +1,6 @@
 # Fechamento diário · contrato operacional · ficha F4-2a
 
-**Estado** · Aprovada pelo Marcos em 07/12/2026, com os ajustes da seção 8 (decisões em `docs/decisoes/decisoes-fase4.md`). Ela fechou os dois `[DECISÃO]` do F4-2: o primeiro sobre cadência e janela (seções 1 a 4), o segundo sobre a histerese por lente (seção 6). Nenhum parâmetro desta ficha está em produção antes do F4-2. As frequências de publicação marcadas «a conferir» são leitura do executor e não foram verificadas na fonte. O F4-6 as confere com respostas públicas gravadas antes do código do F4-2.
+**Estado** · Aprovada pelo Marcos em 07/12/2026, com os ajustes da seção 8 (decisões em `docs/decisoes/decisoes-fase4.md`). Ela fechou os dois `[DECISÃO]` do F4-2: o primeiro sobre cadência e janela (seções 1 a 4), o segundo sobre a histerese por lente (seção 6). Nenhum parâmetro desta ficha está em produção antes do F4-2. As frequências de publicação eram leitura do executor. O F4-6 conferiu nas fontes, em 09/12/2026, as da §2.1 (COTAHIST, Ibovespa, cadastro e arquivos da CVM, Informe de FII, Tesouro, Selic e CDI), sem mudar cadência nem tolerância; proventos B3, ANBIMA, Focus e IPCA/agenda do IBGE seguem a conferir.
 
 Referências: ADR-0002 D6 (um job por dia, sem daemon, agendado pelo Windows via `wsl.exe`), PLANO F4-2, contrato de histerese da apresentação 1.0 (`docs/metodologia/apresentacao.md`, §7), inventário de relógios do F4-H13 (`docs/decisoes/relogios-fechamento-f4.md`) e decisões do Marcos de 07/12/2026 (gate de dez pregões, backup em `/mnt/e/sentinela-backups/`, digest em `outputs/`, incidentes registrados sem correção automática).
 
@@ -19,23 +19,40 @@ A coleta e a análise são separadas de propósito: uma falha de coleta não imp
 
 O corte da análise é sempre o da regra de publicação: só entra o que foi publicado antes do dia de D (decisão 40), com as exceções já aprovadas (linha do COTAHIST pela data do pregão, decisão de 05/12/2026). A cadência abaixo diz só **quando o job tenta buscar**; ela não muda o corte.
 
-| Fonte | Carga no banco | Publicação (a conferir no F4-6) | Cadência proposta | Atraso tolerado antes de incidente |
+| Fonte | Carga no banco | Publicação (as fontes da §2.1 foram conferidas no F4-6 em 09/12/2026; as demais seguem a conferir) | Cadência proposta | Atraso tolerado antes de incidente |
 |---|---|---|---|---|
 | COTAHIST (B3): no mês de D, o arquivo diário `COTAHIST_D{ddmmaaaa}` de cada pregão até o esperado que falta no banco; mês já fechado, o arquivo mensal `COTAHIST_M{mmaaaa}` (BUG-4-69, decisão de 08/12/2026) | `b3_cotahist.carregar` | arquivo diário a cada pregão, à noite; o mensal só depois do fim do mês (em 08/12/2026, `COTAHIST_M122026` dava 404 e `COTAHIST_D07122026` existia) | diária, em dia seguinte a pregão | 1 pregão |
-| Ibovespa (B3) | `b3_indices.coletar` e `gravar_ibovespa` | diária | diária, em dia seguinte a pregão | 1 pregão |
+| Ibovespa (B3) | `b3_indices.coletar` e `gravar_ibovespa` | diária, antes da meia-noite do próprio pregão (§2.1) | diária, em dia seguinte a pregão | 1 pregão |
 | Proventos e eventos em ações (B3, por companhia) | `b3_proventos.coletar`, `gravar_eventos` e `gravar_proventos` | por anúncio | diária para a watchlist; semanal (segunda) para o universo | 7 dias no universo, 1 dia na watchlist |
 | Eventos de cota de FII (B3, complemento do fundo) | nenhuma hoje: `b3_fundos.coletar` só consulta a fonte corrente | por anúncio | Fase 5: diária para os FIIs do universo | 1 dia |
-| DFP, ITR, FCA e FRE (CVM, arquivos do ano corrente) | `carga_cvm` | arquivos do ano reescritos com frequência que o portal declara (a conferir) | diária, com reaproveitamento pelo hash | 3 dias |
+| DFP, ITR, FCA e FRE (CVM, arquivos do ano corrente) | `carga_cvm` | arquivos do ano reescritos sem frequência diária: em 09/12/2026, última alteração no domingo 06/12 (DFP, ITR, FCA e FRE) | diária, com reaproveitamento pelo hash | 3 dias |
 | Informe Mensal de FII (CVM) | `carga_cvm` (`FII_INFORME`) | idem | diária, com reaproveitamento pelo hash | 3 dias |
-| Cadastro de companhias (CVM) | `sentinela/data/referencia` (índice oficial) | diária (a conferir) | diária | 3 dias |
-| Taxas do Tesouro Direto (CSV histórico) | `macro.gravar_series` (`tesouro`) | diária, com data-base do pregão anterior | diária, em dia útil | 1 dia útil |
+| Cadastro de companhias (CVM) | `sentinela/data/referencia` (índice oficial) | diária, de madrugada (alterado em 09/12/2026 às 01h19) | diária | 3 dias |
+| Taxas do Tesouro Direto (CSV histórico) | `macro.gravar_series` (`tesouro`) | diária, às 07h21, com data-base do dia útil anterior (§2.1) | diária, em dia útil | 1 dia útil |
 | Feriados ANBIMA | `macro.gravar_series` (`anbima`) | anual | mensal, e no primeiro fechamento de cada ano | 1 mês |
 | Focus (BCB) | `macro.gravar_series` (`focus`) | semanal, às segundas | diária, com reaproveitamento pelo hash | 1 semana |
 | IPCA e agenda do IBGE | `macro.gravar_series` (`ipca`) | mensal, na data da agenda | diária na semana da divulgação; semanal no resto do mês | 1 dia depois da data da agenda |
-| Meta Selic (SGS 432) | `macro.gravar_series` (`selic`) | diária | diária, em dia útil | 1 dia útil |
-| CDI (SGS 12) | `macro.gravar_cdi` | diária, com o dia útil anterior (horário a conferir no F4-6) | diária, em dia útil | 2 dias úteis (decisão de 08/12/2026, tarde) |
+| Meta Selic (SGS 432) | `macro.gravar_series` (`selic`) | diária, no próprio dia (§2.1) | diária, em dia útil | 1 dia útil |
+| CDI (SGS 12) | `macro.gravar_cdi` | diária, com o dia útil anterior, na tarde do dia seguinte (§2.1) | diária, em dia útil | 2 dias úteis (decisão de 08/12/2026, tarde) |
 | IF.data (BCB) | nenhuma hoje: `ifdata` só consulta a fonte corrente | trimestral | Fase 5: semanal | 1 trimestre depois da data-base esperada |
 | Universo | `universo.gerar` | derivado das cargas acima | diária, depois das cargas | — |
+
+### 2.1 Publicação conferida (F4-6, 09/12/2026)
+
+Consulta às 14h16 (Brasília) de 09/12/2026, quarta-feira; o Ibovespa às 14h32. As respostas dessa consulta estão em `tests/fixtures/contratos/` (o Ibovespa não: a fixture dele é de 2024), e os cabeçalhos HTTP em `outputs/F4-6/`, fora do git. As observações do CDI em 08/12 e as coletas do banco citadas abaixo não têm resposta gravada: são o horário da consulta e a coluna `coleta` da tabela `benchmarks`.
+
+| Fonte | O que foi visto | Efeito no fechamento das 06h00 |
+|---|---|---|
+| COTAHIST diário | `COTAHIST_D08122026.ZIP` alterado em 08/12 às 20h25; `COTAHIST_D09122026.ZIP` ainda dava 404 | o pregão anterior já está publicado |
+| Ibovespa (B3) | às 14h32 de 09/12, o último fechamento era 08/12; a coleta do fechamento às 00h05 de 09/12 já tinha gravado o de 08/12, e a de 05h13 de 08/12, o de 07/12 | o pregão anterior já está publicado |
+| Cadastro de companhias (CVM) | alterado em 09/12 às 01h19 | a versão do dia já está publicada |
+| DFP, ITR, FCA e FRE de 2026 (CVM) | última alteração no domingo, 06/12, entre 07h03 e 07h50 | não são diários; a cadência diária só reaproveita o hash, e a tolerância de 3 dias vale sobre a coleta |
+| Informe Mensal de FII de 2026 (CVM) | última alteração no sábado, 05/12, às 15h44 | idem |
+| CSV do Tesouro Direto | alterado em 09/12 às 07h21, já com a data-base de 08/12 | às 06h00 ainda traz a data-base de dois dias úteis antes: atraso de 1 dia útil, dentro da tolerância de 1 |
+| CDI (SGS 12) | às 14h16 de 09/12, o último dado era 08/12; em 08/12, às 12h57 o último era 04/12 e às 16h já era 07/12 | às 06h00 o último CDI é sempre de dois dias úteis antes: atraso de 1 dia útil, dentro da tolerância de 2 (decisão de 08/12/2026, tarde). As observações indicam publicação depois das 12h57 e até as 14h16 do dia seguinte, sem ajuste proposto. Na coleta das 00h05 de 09/12, o último CDI gravado era 07/12 |
+| Meta Selic (SGS 432) | às 14h16 de 09/12, o último dado era o próprio 09/12 | o dia útil anterior já está publicado |
+
+Limites: uma consulta só, num dia, sem medir o instante exato de publicação. Tesouro e CDI aparecem na saúde como `atrasada` em todo fechamento das 06h00, com atraso de 1 dia útil dentro da tolerância: é o estado esperado, que só vira incidente acima dela. Os horários vêm do cabeçalho `Last-Modified` (convertido de GMT) ou da última data da série.
 
 Regras gerais:
 
@@ -48,7 +65,7 @@ Regras gerais:
 ## 3. Corte e janela de execução
 
 - **Instante de referência.** O `as_of` do fechamento é o instante de início do job, com fuso de São Paulo, capturado uma vez na borda e repassado a todas as etapas (F4-H13). O dia D é o dia local desse instante. Nenhuma etapa lê o relógio para decidir o corte.
-- **Janela.** De 06h00 a 10h00 em São Paulo, todos os dias civis (ampliada de 09h00 para 10h00 pela regra do Marcos de 08/12/2026, depois do fechamento manual medido em 2:58:33; registro em `docs/decisoes/decisoes-fase4.md`). Critério de duração (decisão de 08/12/2026, tarde): o fechamento termina antes das 10h00. Até 3h45 de duração total, segue como está; acima disso, num fechamento real, abre-se item para a análise em dois processos paralelos, com a memória medida. A medição de 2:58:33 não incluiu os downloads da CVM (DFP, ITR, FCA, FRE e Informe de FII), já feitos em D por uma execução anterior. Às 06h00, o COTAHIST e o Ibovespa do pregão anterior e o CSV do Tesouro com data-base do dia útil anterior já devem estar publicados (a conferir no F4-6). A janela termina antes da abertura do pregão, para que nenhum dado do próprio dia entre por engano.
+- **Janela.** De 06h00 a 10h00 em São Paulo, todos os dias civis (ampliada de 09h00 para 10h00 pela regra do Marcos de 08/12/2026, depois do fechamento manual medido em 2:58:33; registro em `docs/decisoes/decisoes-fase4.md`). Critério de duração (decisão de 08/12/2026, tarde): o fechamento termina antes das 10h00. Até 3h45 de duração total, segue como está; acima disso, num fechamento real, abre-se item para a análise em dois processos paralelos, com a memória medida. A medição de 2:58:33 não incluiu os downloads da CVM (DFP, ITR, FCA, FRE e Informe de FII), já feitos em D por uma execução anterior. Às 06h00, o COTAHIST e o Ibovespa do pregão anterior já estão publicados; o CSV do Tesouro e o CDI ainda trazem a data-base de dois dias úteis antes (conferido no F4-6, §2.1). A janela termina antes da abertura do pregão, para que nenhum dado do próprio dia entre por engano.
 - **Dias sem pregão.** O job roda igual: coleta o que vence, registra log e estado e analisa com os dados publicados antes de D. O digest diz «sem pregão desde o último fechamento». Esses dias não contam nem interrompem a sequência de dez pregões do gate (decisão de 07/12/2026).
 - **Efeito no gate** (decisão de 07/12/2026). A execução atrasada no mesmo dia conta normalmente. Um pregão da B3 sem nenhum fechamento (estado `nao_executado`) interrompe a sequência de dez pregões e reinicia a contagem. As execuções diárias antes do início oficial do piloto são ensaio e não contam no gate. A contagem só começa depois de concluídos o F4-5 e o F4-6, com a versão estabilizada (decisão de 09/12/2026).
 - **Execução atrasada.** Se o computador estava desligado às 06h00, o agendador (F4-3) deve rodar o job assim que possível no mesmo dia (`StartWhenAvailable`; não provado no ensaio de 09/12/2026, ver `docs/operacao.md`). O `as_of` é o instante real do início, e o estado registra «fora da janela».

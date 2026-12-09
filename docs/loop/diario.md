@@ -2676,3 +2676,34 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
     - seis mutantes de `analisar_e_gravar` (contagens de falha), anteriores ao item e já aceitos no F4-2.
 - **Gate** (`gate.py --item F4-4`): 6348 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual. A primeira tentativa falhou só no `--check` (linha em branco no fim do diário). Fora da linha do item: `sentinela/cli.py` (ligar o `relatorio`, pedido no próprio aceite), `sentinela/services/fechamento.py` (o P/VP na proveniência) e `tests/test_cli.py` (o estado «indisponível» que saiu).
 - **Revisão:** PODE COMMITAR (commit do item). As sete ressalvas médias foram para `pendencias.md`. A primeira delas: o `vp_fii` de uma reexecução de D com lente igual é descartado (`IGUAL`), porque a proveniência fica fora do hash; isso mantém a idempotência do F4-2 e o relatório mostra o P/VP da primeira execução.
+
+## F4-6 · test · Contratos essenciais dos provedores — 09/12/2026 — claude-code
+
+- **Respostas públicas gravadas** (coleta em 09/12/2026 às 14h16 de Brasília; brutos e cabeçalhos HTTP em `outputs/F4-6/`, fora do git), recortadas no formato das fixtures existentes, com fonte, data de coleta, `sha256_original` e `sha256_membros`:
+  - `cotahist_d08122026_petrobras.json`: cabeçalho, PETR3, PETR4 e trailer do COTAHIST diário de 08/12;
+  - `bcb_sgs432_2026_12.json` e `bcb_sgs12_2026_12.json`: as respostas inteiras de 01/10 a 09/12;
+  - `cvm_cad_cia_aberta_2026_12.json`: cabeçalho e as linhas da Petrobras e da Ambev;
+  - `fre_2026_petrobras.json`: o índice de entregas (14 linhas da Petrobras) e uma seção que a carga ignora.
+- **Contratos novos** em `tests/test_contratos_provedores.py`, pelos produtores reais e valores lidos à mão no arquivo:
+  - COTAHIST diário pela `ler_zip` e pela carga `carregar` (o leiaute do diário é o do mensal, BUG-4-69); registro truncado recusado com motivo; arquivo sem registro aceito sem linha (só a cobertura de preços do fechamento o denuncia, anotado na docstring); ZIP vazio;
+  - Ibovespa pela `b3_indices.ler` (fixture existente dos benchmarks), com ano vazio e três estruturas inválidas;
+  - SGS 432 e 12 pela `ler_sgs` e o CDI pela `gravar_cdi` do fechamento, com lista vazia e quatro respostas inválidas;
+  - cadastro pelo leitor da produção (`fontes._ler_csv`, latin-1) e pela `montagem` (CD_CVM, nome, setor e controle), e coluna ausente; o recorte guarda só as 17 primeiras colunas, sem endereço nem contatos do responsável;
+  - FRE 2026 pela `carga_cvm`, com o índice e a seção ignorada, e um ZIP sem índice.
+  - Tesouro, IPCA (IBGE), ANBIMA, Focus, DFP, ITR, FCA, Informe de FII e o COTAHIST mensal já tinham contrato e foram reusados.
+- **Constatação:** o ZIP do FRE de 2026 não traz mais a seção 3.1 (`informacao_financeira`); no banco ela vai de 2011 a 2021. Não afeta nada hoje: a regra do F4-D12 só a lê de 2010 a 2019. A fixture guarda a lista dos 36 membros do ZIP original, e o contrato confere que nenhum é a seção 3.1.
+- **Publicação conferida** (ficha do fechamento, nova §2.1; a tabela da §2 deixa de dizer «a conferir»):
+  - o COTAHIST do pregão anterior sai às 20h25 do próprio dia; o de D ainda dava 404 às 14h16;
+  - o cadastro da CVM é regravado de madrugada (01h19); DFP, ITR, FCA e FRE de 2026 foram alterados pela última vez no domingo 06/12, e o Informe de FII no sábado 05/12;
+  - o CSV do Tesouro é regravado às 07h21 com a data-base do dia útil anterior: às 06h00 traz dois dias úteis antes, atraso 1 dentro da tolerância 1;
+  - Ibovespa: às 14h32 de 09/12 o último fechamento era 08/12, e a coleta do fechamento às 00h05 de 09/12 já o tinha gravado (coluna `coleta` de `benchmarks`);
+  - CDI: às 14h16 de 09/12 o último dado era 08/12; com as observações de 08/12 (12h57 → 04/12; 16h → 07/12), a publicação cai depois das 12h57 e até as 14h16. Às 06h00 o atraso é de 1 dia útil, dentro da tolerância de 2; nenhum ajuste proposto;
+  - a meta Selic de 09/12 já estava publicada no próprio dia.
+  - Limite: uma consulta só, num dia; os horários vêm do `Last-Modified` ou da última data da série. Proventos B3, ANBIMA, Focus e IPCA/agenda do IBGE não foram consultados e seguem «a conferir» na ficha. Tesouro e CDI aparecem como `atrasada` em todo fechamento das 06h00, dentro da tolerância: estado esperado.
+- **Mutação** (`outputs/F4-6/`, isolada com `setsid`, `--max-children 2`, 5 min 16 s, 467 MB): `parsear_linha`, `data_de_geracao`, `b3_indices.ler`, `ler_sgs`, `_linhas_oficiais`, `cd_cvm_por_cnpj`, `atributos_por_cnpj` e `_carregar_fre`: **350/361 = 97,0%**. Os 11 sobreviventes são de código anterior ao item.
+  - **2ª rodada** (depois da revisão 1), as funções que os contratos novos também exercitam: `registro_bruto` e `carregar` do COTAHIST, `gravar_cdi` e `MacroProvider.serie_sgs`: **296/327 = 90,5%** (8 min 31 s, 790 MB). Os 31 sobreviventes ficam em `carregar` (17) e `gravar_cdi` (14), código anterior ao item.
+- **Gate** (`gate.py --item F4-6`): 6360 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual. A primeira tentativa falhou só no `--check` (linha em branco no fim do diário). Fora da linha do item: `docs/metodologia/fechamento.md`, porque a ficha mandava conferir a publicação no F4-6 e a decisão de 08/12 à tarde pedia o horário do CDI.
+- **Revisão 1: NÃO PODE COMMITAR.** Crítico: a ficha dava como conferidas todas as fontes da §2, e a §3 tinha perdido o Ibovespa sem registro. Correções:
+  - a ficha restringe a conferência às fontes da §2.1; o Ibovespa foi conferido (consulta às 14h32 e coleta do banco às 00h05) e volta à §3; as demais seguem «a conferir»;
+  - médios: cadastro pelo leitor real; ausência da seção 3.1 provada pela lista de membros do original; proveniência do CDI conferida (URL da janela, coleta e hash); `cargas_cotahist` asserido para o arquivo sem registro, com a limitação em `pendencias.md`; mutação estendida às funções exercitadas; bancos de teste em pasta própria e conexões fechadas;
+  - menores: sem contatos no recorte do cadastro; limite inferior do CDI «depois das 12h57»; a §2.1 diz quais observações não têm resposta gravada; `atrasada` esperado do Tesouro e do CDI registrado. O `arquivo_original` das fixtures do SGS («dataFinal=09/12/2026») ficou: é o fim da URL, como o teste paramétrico exige.
