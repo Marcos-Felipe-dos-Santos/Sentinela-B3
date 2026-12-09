@@ -512,3 +512,28 @@ Depois do F4-3c: novo fechamento manual limpo, com backup verificado antes em `/
 - O manifesto é o último arquivo gravado e marca o backup verificado.
 - A retenção só apaga pastas criadas pelo próprio backup diário, em `/mnt/e/sentinela-backups/diario/`, que têm manifesto. Os backups manuais das outras pastas não são tocados.
 - No fechamento seguinte, o backup que falhou vira Bloqueio. O backup ausente para um dia `concluido` (tarefa que não rodou) vira aviso.
+- Revisões 1 e 2 do F4-5, a confirmar no checkpoint:
+  - **Bloqueio sem tirar D de `concluido`:** o Bloqueio do backup anterior aparece no digest e dá saída 2, mas não tira o fechamento de D de `concluido`. Senão o backup de D não rodaria e o Bloqueio se repetiria sem saída. O dia com esse Bloqueio conta no gate pelo `no_prazo`; o F4-9 pode decidir que não conte.
+  - **Bloqueio repetido:** enquanto não houver dia `concluido` depois do backup que falhou, o Bloqueio se repete a cada fechamento.
+  - **Dispensado às 10h00:** o backup dispensado (`nao_executado`) num dia que depois ficou `concluido` vira aviso.
+  - **Backups simultâneos:** a trava `fcntl` em `outputs/backup/.trava` faz o segundo sair com 3, sem tocar em nada. Um backup já verificado nunca é sobrescrito.
+  - **Pasta local:** o snapshot e a restauração ficam na pasta local (`--local`, padrão `~/.cache/sentinela-backup`); uma pasta no `/tmp` faz o backup falhar (DD-46).
+
+## Decisões do Marcos de 09/12/2026 (manhã), depois do `[!]` do F4-5
+
+1. **F4-5, 4ª rodada (exceção registrada):** limitada aos achados da 3ª revisão:
+   - (a) a pasta proibida do snapshot vira constante, e os testes a apontam para uma pasta deles, porque o CI roda sem `TMPDIR` próprio;
+   - (b) teste do banco sem a tabela do fechamento;
+   - (c) estado de backup desconhecido vira Bloqueio;
+   - (d) a cópia nunca apaga destino preexistente quando a falha é na origem;
+   - (e) a restauração de teste nunca abre a cópia verificada em `/mnt/e` em modo de escrita;
+   - (f) a trava contra dois backups cobre a pasta de destino.
+
+   Achado novo fora disso: só bloqueador reabre. Depois, mostrar o comando `Register-ScheduledTask` da tarefa das 10h00 e parar para autorização.
+2. **Desenho confirmado:**
+   - o backup que falha gera Bloqueio no fechamento seguinte sem tirar o dia de `concluido` (falha visível; o dia conta no gate);
+   - o Bloqueio se repete até um dia `concluido` com backup verificado;
+   - o segundo backup simultâneo sai com código 3, sem tocar em nada;
+   - o snapshot fica em `~/.cache/sentinela-backup`.
+3. **`stash@{1}` (wip F4-3):** conferir contra o `4616cb9` e descartar se não houver diferença relevante.
+4. **Depois do registro da tarefa de backup:** seguir com F4-6, F4-4 e F4-7, que estão liberados.

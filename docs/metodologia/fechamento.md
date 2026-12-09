@@ -11,7 +11,7 @@ Um fechamento por dia civil D, em quatro etapas, nesta ordem:
 1. **Coleta.** Atualiza cada fonte que vence em D (seção 2) no banco único, pelas cargas idempotentes que já existem (as do `scripts/backfill_fase3.py` e do `macro.gravar_series`). Cada carga grava o instante real da coleta (relógio de aquisição, F4-H13).
 2. **Análise.** Chama `AnalysisService.analisar(ticker, as_of)` para o universo do índice em D mais a watchlist, pelo produtor histórico (o mesmo caminho do `--offline` do F4-1), com o comparador de pares corrente desligado (F4-H13).
 3. **Gravação.** Grava em `resultados_analise` um resultado por (ticker, lente, versão, D), sem sobrescrever o resultado de outro D nem recalcular resultado antigo.
-4. **Saídas.** Monta o relatório de saúde (seção 4), o digest (seção 5) e o estado do job. O backup (F4-5) roda depois do estado `concluido`.
+4. **Saídas.** Monta o relatório de saúde (seção 4), o digest (seção 5) e o estado do job. O backup (F4-5) é uma tarefa própria às 10h00 (decisão de 09/12/2026): só copia se o fechamento de D estiver `concluido`. O fechamento seguinte transforma um backup que falhou em Bloqueio, sem tirar o próprio dia de `concluido`, e um backup ausente, ou dispensado às 10h00 num dia que depois ficou `concluido`, em aviso (`docs/operacao.md`, «Backup diário»).
 
 A coleta e a análise são separadas de propósito: uma falha de coleta não impede a análise, que usa o que o banco tem publicado antes de D e mostra o motivo de cada insumo ausente.
 

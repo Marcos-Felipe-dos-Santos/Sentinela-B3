@@ -107,6 +107,78 @@ Para rodar o `.ps1` a partir do WSL, use
 `-Command -`, o PowerShell lê o comando de várias linhas pela entrada padrão sem
 executá-lo, e não registra nada.
 
+## Backup diário (F4-5)
+
+Decisão do Marcos de 09/12/2026: uma tarefa própria às 10h00, `\Sentinela\Backup diario`,
+roda `scripts/backup-wsl.sh`, que chama `python -m sentinela.cli backup`.
+
+- **Só com o fechamento de D `concluido`.** Senão, grava o aviso em `outputs/backup/<D>.json`
+  (`nao_executado`) e sai com 0, sem backup. Se o fechamento de D terminar depois das 10h00,
+  rode o backup à mão no mesmo dia (`scripts/backup-wsl.sh` ou `python -m sentinela.cli
+  backup`).
+- **Diário leve:**
+  - um snapshot consistente (API de backup do SQLite) no disco local (`--local`, padrão
+    `~/.cache/sentinela-backup`; uma pasta no `/tmp`, que é tmpfs, faz o backup falhar), com `PRAGMA quick_check` e contagens por tabela;
+  - a cópia vai para `/mnt/e/sentinela-backups/diario/<carimbo UTC>/`, com o SHA-256 lido
+    na cópia e conferido de novo no arquivo gravado. A releitura passa pelo `/mnt/e` do
+    WSL (drvfs) e pode vir do cache do Windows, não do disco físico: ela prova a cópia
+    gravada, não a mídia. A restauração de teste abre a cópia só para leitura e imutável,
+    sem escrever nada ao lado dela;
+  - o `manifesto.json` (tipo, dia, bytes, SHA-256, integridade, contagens, início e fim) é o
+    último arquivo gravado. Pasta sem manifesto não é backup verificado.
+- **Domingo:** restauração completa de teste da cópia gravada num banco novo, local, conferida
+  com o snapshot (integridade, esquema e contagens). O resultado vai para o manifesto. Um
+  domingo sem fechamento `concluido` fica sem restauração completa naquela semana. Para
+  forçar a restauração noutro dia: `python -m sentinela.cli backup --restauracao-completa`.
+- **Retenção:** ficam os 3 backups verificados mais recentes da pasta `diario/`. A retenção
+  só apaga pastas com manifesto do backup diário; os backups manuais nas outras pastas de
+  `/mnt/e/sentinela-backups/` não são tocados.
+- **Falha e retomada:**
+  - uma falha grava `falhou`, com o motivo, em `outputs/backup/<D>.json` e sai com 2;
+  - a pasta incompleta fica com o marcador `.em_andamento` e é apagada pela execução
+    seguinte;
+  - rodar de novo no mesmo dia retoma do zero; um dia já `concluido` não é repetido;
+  - no fechamento seguinte, o backup do último dia `concluido` que falhou (ou ficou
+    `iniciado`, ou com estado que o backup não grava) vira Bloqueio (primeira linha do
+    digest e saída 2), sem tirar o fechamento
+    de D de `concluido`: assim o backup de D roda e o Bloqueio não se repete. O backup
+    ausente, ou dispensado às 10h00 num dia que depois ficou `concluido`, vira aviso;
+  - **sem sobreposição:** duas travas, `outputs/backup/.trava` (o estado) e
+    `/mnt/e/sentinela-backups/diario/.trava` (o destino), liberadas também se o processo
+    morrer, impedem dois backups ao mesmo tempo, por exemplo a tarefa e uma execução manual,
+    mesmo rodada fora da raiz ou com outro `--saida`. O segundo sai com 3, sem gravar estado nem tocar nas cópias. Um destino que não pode ser criado ou
+    travado (disco E ausente, por exemplo) vira `falhou`, com Bloqueio no fechamento seguinte;
+  - enquanto não houver dia `concluido` depois do backup que falhou, o Bloqueio se repete
+    a cada fechamento: não há backup verificado desde então. Ele some com o primeiro backup
+    verificado de um dia `concluido`. O backup já verificado de um dia nunca é
+    sobrescrito, nem por uma reexecução que tire o dia de `concluido`.
+- **Disco local:** o snapshot ocupa o tamanho do banco na pasta local (cerca de 33 GB hoje);
+  aos domingos, a restauração de teste ocupa outro tanto ao mesmo tempo (cerca de 67 GB no
+  total, no disco do WSL). Os dois saem ao fim.
+- **Códigos do script:** 0 backup verificado ou dispensado; 2 falha do backup; 3 outro
+  backup em curso; 4 falha do próprio script antes do backup, sem log. Logs em `outputs/backup/logs/`.
+- **Medição (09/12/2026, banco real de 33,4 GB, com restauração completa, o pior caso):**
+  1:44:31 no total. A cópia no `/mnt/e` ficou pronta em cerca de 25 min; o resto foi a
+  releitura do SHA-256 e a restauração de teste. Pico de memória de 124 MB. A medição rodou
+  junto com a mutação do F4-5 (`outputs/F4-5/`).
+
+Registrar a tarefa (PowerShell do Windows, sem administrador):
+
+```powershell
+$acao = New-ScheduledTaskAction -Execute "C:\Windows\System32\wsl.exe" `
+  -Argument "-d Ubuntu -u marcos -- /home/marcos/projetos/Sentinela_B3/scripts/backup-wsl.sh"
+$gatilho = New-ScheduledTaskTrigger -Daily -At 10:00
+$config = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
+  -ExecutionTimeLimit (New-TimeSpan -Hours 4) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
+Register-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" `
+  -Action $acao -Trigger $gatilho -Settings $config -Principal $principal `
+  -Description "Sentinela B3: backup diario verificado (F4-5, docs/operacao.md)"
+```
+
+O limite de 4 h é mais de duas vezes o pior caso medido. Desativar, reativar, conferir e
+remover usam os mesmos comandos da tarefa do fechamento, com `-TaskName "Backup diario"`.
+
 ## Registro e provas (09/12/2026)
 
 - **Registro:** a tarefa foi registrada em 09/12/2026, com autorização do Marcos. O

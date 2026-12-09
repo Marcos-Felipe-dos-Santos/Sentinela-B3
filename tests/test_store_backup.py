@@ -358,3 +358,132 @@ def test_restauracao_de_teste_nao_fica_no_diretorio(tmp_path):
         "a.db",
         "backup.json",
     ]
+
+
+# --- Peças do backup diário (F4-5) -------------------------------------------------------
+
+
+def test_instantaneo_copia_consistente_sem_sobrescrever(tmp_path):
+    origem = tmp_path / "origem.db"
+    aberta = _banco(origem, wal=True)  # aberta: os dados ainda no -wal
+    destino = tmp_path / "sub" / "sub2" / "copia.db"
+    backup.instantaneo(origem, destino)
+    aberta.close()
+    assert backup.contagens(destino) == backup.contagens(origem)
+    assert backup.esquema(destino) == backup.esquema(origem)
+    assert backup.integridade(destino) == "ok"
+    with pytest.raises(FileExistsError, match="destino já existe"):
+        backup.instantaneo(origem, destino)
+    with pytest.raises(FileNotFoundError, match="origem não existe"):
+        backup.instantaneo(tmp_path / "ausente.db", tmp_path / "outra.db")
+    assert not (tmp_path / "ausente.db").exists()
+    assert not (tmp_path / "outra.db").exists()
+
+
+def test_instantaneo_que_falha_apaga_o_destino(tmp_path, monkeypatch):
+    origem = tmp_path / "origem.db"
+    _banco(origem).close()
+    destino = tmp_path / "copia.db"
+
+    class Conexao:
+        def __init__(self, real):
+            self.real = real
+
+        def backup(self, alvo):
+            raise sqlite3.OperationalError("disco cheio")
+
+        def close(self):
+            self.real.close()
+
+    conectar = sqlite3.connect
+    monkeypatch.setattr(
+        backup.sqlite3,
+        "connect",
+        lambda caminho, *a, **k: (
+            Conexao(conectar(caminho, *a, **k))
+            if str(caminho) == str(origem)
+            else conectar(caminho, *a, **k)
+        ),
+    )
+    with pytest.raises(sqlite3.OperationalError, match="disco cheio"):
+        backup.instantaneo(origem, destino)
+    assert not destino.exists()
+
+
+def test_copiar_arquivo_devolve_o_hash_e_nao_sobrescreve(tmp_path):
+    origem = tmp_path / "a.bin"
+    origem.write_bytes(b"x" * (5 << 20))  # mais de um bloco de 4 MiB
+    destino = tmp_path / "b.bin"
+    lido = backup.copiar_arquivo(origem, destino)
+    assert lido == hashlib.sha256(origem.read_bytes()).hexdigest()
+    assert backup.sha256(destino) == lido
+    assert destino.read_bytes() == origem.read_bytes()
+    destino.write_bytes(b"meu")
+    with pytest.raises(FileExistsError):
+        backup.copiar_arquivo(origem, destino)
+    assert destino.read_bytes() == b"meu"  # o destino existente fica como estava
+
+
+def test_copiar_arquivo_que_falha_apaga_o_destino(tmp_path):
+    destino = tmp_path / "b.bin"
+    with pytest.raises(FileNotFoundError):
+        backup.copiar_arquivo(tmp_path / "ausente.bin", destino)
+    assert not destino.exists()
+    pasta = tmp_path / "pasta"
+    pasta.mkdir()
+    with pytest.raises(IsADirectoryError):
+        backup.copiar_arquivo(pasta, destino)
+    assert not destino.exists()
+
+
+def test_integridade_aponta_banco_corrompido(tmp_path):
+    caminho = tmp_path / "x.db"
+    _banco(caminho).close()
+    dados = bytearray(caminho.read_bytes())
+    dados[4096:8192] = b"\xff" * 4096  # a segunda página
+    caminho.write_bytes(bytes(dados))
+    assert backup.integridade(caminho) == (
+        "DatabaseError: database disk image is malformed"
+    )
+
+
+def test_copiar_arquivo_nao_apaga_destino_preexistente_se_a_origem_falha(tmp_path):
+    """4ª rodada (d)."""
+    destino = tmp_path / "destino.db"
+    destino.write_bytes(b"de outro")
+    with pytest.raises(FileNotFoundError):
+        backup.copiar_arquivo(tmp_path / "nao-existe.db", destino)
+    assert destino.read_bytes() == b"de outro"
+
+
+def test_copiar_arquivo_apaga_o_destino_que_criou_se_a_leitura_falha(
+    tmp_path, monkeypatch
+):
+    origem = tmp_path / "origem.db"
+    origem.write_bytes(b"x" * 10)
+    destino = tmp_path / "destino.db"
+    monkeypatch.setattr(
+        backup.hashlib, "sha256", lambda: (_ for _ in ()).throw(OSError("e"))
+    )
+    with pytest.raises(OSError):
+        backup.copiar_arquivo(origem, destino)
+    assert not destino.exists()
+
+
+def test_instantaneo_somente_leitura_nao_escreve_ao_lado_da_origem(tmp_path):
+    """4ª rodada (e): pasta e arquivo sem escrita; abrir para escrita falharia."""
+    pasta = tmp_path / "copia"
+    pasta.mkdir()
+    origem = pasta / "b.db"
+    with closing(_banco(origem, wal=True)):
+        pass
+    antes = sorted(p.name for p in pasta.iterdir())
+    origem.chmod(0o444)
+    pasta.chmod(0o555)
+    try:
+        backup.instantaneo(origem, tmp_path / "restaurado.db", somente_leitura=True)
+    finally:
+        pasta.chmod(0o755)
+        origem.chmod(0o644)
+    assert sorted(p.name for p in pasta.iterdir()) == antes
+    assert backup.integridade(tmp_path / "restaurado.db") == "ok"

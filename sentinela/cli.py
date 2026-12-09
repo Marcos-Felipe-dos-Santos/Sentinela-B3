@@ -156,6 +156,21 @@ def _fechamento(args: argparse.Namespace) -> int:
     return execucao.saida
 
 
+def _backup(args: argparse.Namespace) -> int:
+    """Liga o backup diário (F4-5): só com o fechamento de hoje `concluido`."""
+    from sentinela.data.store import unico
+    from sentinela.services import backup_diario
+
+    banco = (args.banco or Path(unico.caminho_padrao())).resolve()
+    codigo, registro = backup_diario.executar(
+        banco, raiz=args.destino, estados=args.saida / "backup", local=args.local,
+        agora=datetime.now(FUSO_SP), relogio_fim=lambda: datetime.now(FUSO_SP),
+        restauracao_completa=True if args.restauracao_completa else None,
+    )  # fmt: skip
+    print(json.dumps(registro, ensure_ascii=False, default=str))
+    return codigo
+
+
 def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str]):
     """As cargas do backfill do ano de D, com o estado na pasta do fechamento de D.
 
@@ -228,10 +243,27 @@ def main(argv: list[str] | None = None) -> int:
     fecha.add_argument(
         "--indice", type=Path, default=Path("data/referencia/indice.json")
     )
+    copia = comandos.add_parser("backup", help="backup diário verificado (F4-5)")
+    copia.add_argument("--banco", type=Path, help="banco único (padrão: o do projeto)")
+    copia.add_argument(
+        "--destino", type=Path, default=Path("/mnt/e/sentinela-backups"),
+        help="raiz dos backups; o diário fica em <destino>/diario",
+    )  # fmt: skip
+    copia.add_argument("--saida", type=Path, default=Path("outputs"))
+    copia.add_argument(
+        "--local", type=Path, default=Path.home() / ".cache" / "sentinela-backup",
+        help="snapshot e restauração de teste, no disco do WSL (nunca o /tmp)",
+    )  # fmt: skip
+    copia.add_argument(
+        "--restauracao-completa", action="store_true",
+        help="faz a restauração completa de teste mesmo fora do domingo",
+    )  # fmt: skip
     comandos.add_parser("relatorio", help="integração prevista no F4-4")
     args = parser.parse_args(argumentos)
     if args.comando == "fechamento":
         return _fechamento(args)
+    if args.comando == "backup":
+        return _backup(args)
     if args.comando != "analisar":
         print(
             f"{args.comando} indisponível: integração ainda pendente", file=sys.stderr

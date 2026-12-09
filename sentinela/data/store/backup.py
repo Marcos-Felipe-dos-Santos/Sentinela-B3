@@ -137,6 +137,82 @@ def _backup(origem: Path, destino: Path) -> dict[str, int]:
     return antes
 
 
+def instantaneo(
+    origem: Path | str, destino: Path | str, *, somente_leitura: bool = False
+) -> None:
+    """Snapshot consistente pela API de backup do SQLite, sem contagens (backup diário, F4-5).
+
+    Mesmas guardas de `_backup`: origem tem de existir, destino não pode existir, e a falha no
+    meio apaga o destino criado aqui. `somente_leitura` abre a origem imutável, só para
+    leitura (`mode=ro&immutable=1`): nada é escrito ao lado dela (sem `-wal`/`-shm`). Serve
+    para uma cópia parada, nunca para o banco em uso.
+    """
+    origem, destino = Path(origem), Path(destino)
+    if not origem.is_file():
+        raise FileNotFoundError(f"origem não existe: {origem}")
+    if destino.exists():
+        raise FileExistsError(f"destino já existe: {destino}")
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with (
+            closing(
+                sqlite3.connect(
+                    f"{origem.resolve().as_uri()}?mode=ro&immutable=1", uri=True
+                )
+                if somente_leitura
+                else sqlite3.connect(origem)
+            ) as fonte,
+            closing(sqlite3.connect(destino)) as alvo,
+        ):
+            fonte.backup(alvo)
+    except BaseException:
+        destino.unlink(missing_ok=True)
+        raise
+
+
+def integridade(caminho: Path | str) -> str:
+    """Resultado do `PRAGMA quick_check` (`ok` quando íntegro).
+
+    Banco tão corrompido que o SQLite recusa a leitura devolve o erro como texto.
+    """
+    try:
+        with closing(sqlite3.connect(caminho)) as conn:
+            return "; ".join(linha[0] for linha in conn.execute("PRAGMA quick_check"))
+    except sqlite3.DatabaseError as erro:
+        return f"{type(erro).__name__}: {erro}"
+
+
+def esquema(caminho: Path | str) -> list[tuple]:
+    """Tabelas, índices, gatilhos e visões do banco (tabelas internas `sqlite_%` de fora)."""
+    return _esquema(caminho)
+
+
+def copiar_arquivo(origem: Path | str, destino: Path | str) -> str:
+    """Copia byte a byte, sem sobrescrever, e devolve o SHA-256 lido da origem na cópia.
+
+    Falha no meio apaga o destino criado aqui; um destino que já existia nunca é tocado,
+    nem quando a falha é na origem.
+    """
+    origem, destino = Path(origem), Path(destino)
+    with origem.open("rb") as entrada:
+        saida = destino.open("xb")  # FileExistsError antes de criar: nada a apagar
+        try:
+            with saida:
+                digest = hashlib.sha256()
+                for bloco in iter(lambda: entrada.read(1 << 22), b""):
+                    digest.update(bloco)
+                    saida.write(bloco)
+        except BaseException:
+            destino.unlink(missing_ok=True)
+            raise
+    return digest.hexdigest()
+
+
+def sha256(caminho: Path | str) -> str:
+    """SHA-256 do arquivo, lido de novo do disco."""
+    return _sha256(Path(caminho))
+
+
 def copiar(origem: Path | str, destino: Path | str) -> Copia | Ausente:
     """Cópia consistente de `origem` em `destino`, com hash e contagens antes e depois."""
     origem, destino = Path(origem), Path(destino)

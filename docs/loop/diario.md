@@ -2467,8 +2467,8 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - o backup ausente vira aviso;
   - só `concluido` não gera ocorrência; o `nao_executado` num dia `concluido` vira aviso (revisão 1, abaixo).
   - O import do `backup_diario` fica dentro da função, para evitar import circular.
-- **CLI:** comando `backup` (`--banco`, `--destino`, padrão `/mnt/e/sentinela-backups`, `--saida`, `--restauracao-completa`).
-- **Script:** `scripts/backup-wsl.sh`, no molde do `fechamento-wsl.sh` (log por execução em `outputs/backup/logs/`, códigos 0, 2 e 4).
+- **CLI:** comando `backup` (`--banco`, `--destino`, padrão `/mnt/e/sentinela-backups`, `--saida`, `--local`, padrão `~/.cache/sentinela-backup`, `--restauracao-completa`).
+- **Script:** `scripts/backup-wsl.sh`, no molde do `fechamento-wsl.sh` (log por execução em `outputs/backup/logs/`, códigos 0, 2, 3 e 4).
 - **Documentação:** «Backup diário» no `docs/operacao.md` e a §1 da ficha atualizada.
 - **Testes:**
   - `tests/test_backup_diario.py`, novo, cobre:
@@ -2546,3 +2546,63 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - **Trabalho guardado:** `stash@{0}` («wip F4-5 claude-code (3 revisões reprovadas)») e `outputs/F4-5.patch`. A tarefa `\Sentinela\Backup diario` não foi registrada.
   - **Efeito colateral já no ar:** a medição real deixou um backup verificado em `/mnt/e/sentinela-backups/diario/20261209T113951256880Z/` e o estado em `outputs/backup/2026-12-09.json`; nenhum código commitado lê esse estado.
   - O `stash@{1}` (wip F4-3) já foi aplicado e commitado no `4616cb9`; pode ser descartado pelo Marcos.
+
+## F4-5 · 4ª rodada (decisões do Marcos de 09/12/2026, manhã) — claude-code, 09/12/2026
+
+- **Decisões registradas** em `decisoes-fase4.md`:
+  - 4ª rodada limitada aos achados (a) a (f) da revisão 3;
+  - desenho confirmado;
+  - destino do `stash@{1}`;
+  - F4-6, F4-4 e F4-7 liberados depois do registro da tarefa.
+- **`stash@{1}` (wip F4-3) descartado:**
+  - a parte rastreada (`tests/test_fechamento.py`, 102 linhas) e a não rastreada (`docs/operacao.md`, `scripts/fechamento-wsl.sh`) estão no `4616cb9`;
+  - os sete testes do script estão lá pelo nome;
+  - as diferenças são só revisões posteriores do mesmo conteúdo: código 4 de infraestrutura, `touch` do log e o texto «não provado» da recuperação;
+  - descartado com `git stash drop`; o antigo `stash@{2}` (F3-2a-fix, da Fase 3) não foi tocado.
+- **`stash@{0}` aplicado.** O conflito no diário e na fila foi resolvido com as versões do HEAD, que já traziam o registro do `[!]`.
+- **Vermelho antes** (`outputs/F4-5/vermelho-revisao-3.txt`): 9 testes:
+  - (a) `test_pasta_proibida_padrao_e_o_tmp` e `test_pasta_local_na_pasta_proibida_e_recusada`;
+  - (c) `test_estado_de_backup_desconhecido_bloqueia`, com 3 casos;
+  - (e) `test_restauracao_abre_a_copia_so_para_leitura` e `test_instantaneo_somente_leitura_nao_escreve_ao_lado_da_origem`;
+  - (f) `test_trava_cobre_o_destino`;
+  - (d) `test_copiar_arquivo_nao_apaga_destino_preexistente_se_a_origem_falha`.
+
+  Dois testes novos já passavam, porque cobrem comportamento correto ainda sem teste: (b) `test_banco_sem_tabela_do_fechamento_avisa_sem_registro` e `test_copiar_arquivo_apaga_o_destino_que_criou_se_a_leitura_falha`.
+- **Correções:**
+  - (a) `backup_diario.PASTA_PROIBIDA` (padrão `PASTA_PROIBIDA_PADRAO = /tmp`); um fixture autouse do `tests/test_backup_diario.py` a aponta para `tmp_path/proibida`. No CI, o `tmp_path` no `/tmp` deixa de ser recusado; em produção a guarda segue no `/tmp`.
+  - (c) `fechamento.backup_anterior`: só `concluido` passa, `nao_executado` avisa, `falhou` e `iniciado` bloqueiam como antes, e qualquer outro estado vira Bloqueio «em estado desconhecido».
+  - (d) `backup.copiar_arquivo` abre a origem antes de criar o destino e só apaga o destino que ela mesma criou.
+  - (e) `backup.instantaneo(..., somente_leitura=True)` abre a origem com `mode=ro&immutable=1`; a restauração de teste usa esse modo sobre a cópia do `/mnt/e`. O teste prova com a pasta e o arquivo sem permissão de escrita.
+  - (f) segunda trava em `<destino>/diario/.trava`; as duas são tomadas antes de tudo, e qualquer uma ocupada sai com 3.
+  - Menores: o comentário do `TMPDIR` no script e os tópicos «CLI» e «Script» acima foram atualizados.
+
+- **Mutação** (6ª rodada, isolada, `--max-children 2`): 594/647. Sete sobreviventes eram reais: o `tipo` da ocorrência de estado desconhecido e o `parents=True` da pasta local. Os testes ganharam a asserção da ocorrência inteira e `test_pasta_local_aninhada_e_criada`, e a reexecução só desses sete os matou (`outputs/F4-5/mutacao-alvos.txt`): **601/647 = 92,9%**. Os 46 restantes são equivalentes: caixa do SQL, codificação e formato do JSON, prefixo da pasta temporária, tamanho do bloco de leitura, `missing_ok` num destino que sempre existe.
+- **Gate:** 6334 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual. A primeira tentativa falhou só no `--check` (linha em branco no fim do `decisoes-fase4.md`), corrigido. O cenário do CI (o `tmp_path` no `/tmp`) não foi reproduzido aqui, porque a regra proíbe rodar o pytest no `/tmp`: a prova é o fixture autouse, que tira a guarda real do caminho dos testes, e o teste que fixa o padrão em `/tmp`.
+- **Revisão da 4ª rodada (NÃO PODE COMMITAR):** bloqueador criado pela própria correção (f), dentro do escopo:
+  - **Problema:** o `mkdir` do destino, o `open` e o `flock` da trava do destino rodavam fora da proteção. Disco E ausente ou trava sem suporte saíam com traceback e código 1, sem estado gravado, e o fechamento seguinte só avisava.
+  - **Correção:**
+    - a trava local de `estados` é tomada primeiro;
+    - criar o destino e travá-lo convertem `OSError` em `falhou` com nível Bloqueio («destino indisponível: …»), sob a trava local;
+    - `BlockingIOError` continua dando 3.
+  - **Testes:** `test_destino_indisponivel_falha_com_estado` (`mkdir` e `flock`) falhou antes (`outputs/F4-5/vermelho-revisao-4.txt`).
+  - **Médios corrigidos de passagem, por serem baratos:**
+    - o fixture sem a guarda `hasattr`, que deixava de agir sem aviso se a constante fosse renomeada;
+    - o teste da CLI com `--local` no `tmp_path`, que antes escrevia no `~/.cache` real.
+  - **Prova real no drvfs:**
+    - `python -m sentinela.cli backup` às 11h32 tomou as duas travas e devolveu o backup `concluido` de 09/12 sem copiar (código 0, `outputs/F4-5/trava-drvfs.*`);
+    - um segundo processo foi bloqueado na trava de `/mnt/e/sentinela-backups/diario/.trava` (`outputs/F4-5/trava-drvfs-exclusao.txt`).
+  - **Médios para as pendências** (não reabrem):
+    - com saída 3, o `.trava` e a pasta `diario/` podem ser criados, então «sem tocar em nada» quer dizer sem estado nem cópia;
+    - um `/mnt/e` existente sem o disco montado gravaria a cópia no vhdx do WSL; falta conferir o ponto de montagem.
+
+- **Mutação depois da correção** (7ª rodada): 626/674. Os dois sobreviventes reais, o nome do tipo do erro no motivo «destino indisponível», morreram com a asserção exata (`outputs/F4-5/mutacao-alvos-2.txt`): **628/674 = 93,2%**; os demais são equivalentes, já listados.
+- **Gate depois da correção:** 6336 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual.
+- **Revisão seguinte (NÃO PODE COMMITAR):** nova regressão da correção, dentro do escopo:
+  - **Problema:** com o disco E ausente, uma nova execução gravava `falhou` por cima do backup `concluido` do dia. A guarda do dia verificado só rodava depois do destino.
+  - **Correção:** `_preliminar`, sob a trava local e antes de tocar no destino, devolve o dia já verificado, falha com o banco ilegível e grava `nao_executado` com o fechamento não concluído; só depois o destino é criado e travado.
+  - **Efeito:** resolve também o médio, em que o disco ausente num dia sem fechamento `concluido` virava Bloqueio em vez de aviso.
+  - **Testes:** `test_destino_indisponivel_nao_sobrescreve_backup_concluido` e `test_destino_indisponivel_sem_fechamento_concluido_so_avisa` falharam antes (`outputs/F4-5/vermelho-revisao-5.txt`).
+  - **Médio 2, registrado:** um `OSError` que não seja `BlockingIOError` na trava local (disco do WSL) sai com traceback e código 1, porque não há onde gravar o estado.
+
+- **Mutação** (8ª rodada): **640/686 = 93,3%**, sem sobrevivente em `executar` nem em `_preliminar`; os 46 restantes são os equivalentes já listados.
+- **Gate:** 6338 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual.

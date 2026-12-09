@@ -718,9 +718,8 @@ def test_comando_de_fechamento_no_banco_vazio(tmp_path, capsys):
     assert conteudo["estado"]["retroativo"] == 1
     # a janela é a da execução real (agora), não a do as_of das 07h00
     agora = datetime.now(FUSO)
-    assert conteudo["estado"]["janela"] in ("dentro", "fora")
-    if not (6 <= agora.hour < 9):
-        assert conteudo["estado"]["janela"] == "fora"
+    esperada = "dentro" if fechamento.dentro_da_janela(agora) else "fora"
+    assert conteudo["estado"]["janela"] == esperada  # a regra vigente (F4-3d)
     assert saida["contagens"]["sem_lentes"]["TSTE3"]  # o motivo do caminho offline
     assert "sem coleta" not in capsys.readouterr().err  # --sem-coleta já pedido
     with sqlite3.connect(tmp_path / "banco.db") as banco:
@@ -1832,7 +1831,8 @@ def test_proventos_do_universo_em_dois_dias_seguidos(conn, tmp_path, monkeypatch
     assert (saude["estado"], saude["esperada"], saude["atraso"]) == (
         fechamento.NAO_VENCEU, "2026-12-07", 0,
     )  # fmt: skip
-    assert (execucao.avisos, execucao.incidentes) == ([], [])
+    fontes_avisos = [a for a in execucao.avisos if a["tipo"] != "backup"]  # F4-5
+    assert (fontes_avisos, execucao.incidentes) == ([], [])
     assert execucao.contagens["fontes"] == {"proventos_universo": fechamento.NAO_VENCEU}
 
 
@@ -1845,7 +1845,8 @@ def test_anbima_em_dois_dias_seguidos(conn, tmp_path, monkeypatch):
     assert (saude["estado"], saude["esperada"], saude["atraso"]) == (
         fechamento.NAO_VENCEU, "2026-12-01", 0,
     )  # fmt: skip
-    assert (execucao.avisos, execucao.incidentes) == ([], [])
+    fontes_avisos = [a for a in execucao.avisos if a["tipo"] != "backup"]  # F4-5
+    assert (fontes_avisos, execucao.incidentes) == ([], [])
 
 
 def test_anbima_que_falhou_no_dia_1_tenta_nos_dias_seguintes(

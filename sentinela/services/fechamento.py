@@ -676,6 +676,10 @@ def executar(
                 {"nivel": BLOQUEIO, "tipo": "dias_sem_fechamento", "origem": dia.isoformat(),
                  "motivo": f"{seguidos} dias seguidos sem fechamento"}
             )  # fmt: skip
+        for ocorrencia in backup_anterior(conn, saida, dia):
+            ocorrencias.append(ocorrencia)
+            if ocorrencia["nivel"] == BLOQUEIO:
+                bloqueios.append(ocorrencia["motivo"])
         saude, de_fontes = coletar_e_medir(conn, fontes, dia, agora)
         ocorrencias += de_fontes
         selecionados = tickers() if callable(tickers) else tickers
@@ -694,7 +698,11 @@ def executar(
                 {"nivel": INCIDENTE, "tipo": "falha_de_execucao", "origem": "analise",
                  "motivo": f"{contagens['ativos']['falhas']} ativos com erro de execução"}
             )  # fmt: skip
-        falhas = [o for o in ocorrencias if o["nivel"] != AVISO]
+        # O Bloqueio do backup do dia anterior (F4-5) é visível (digest e saída), mas não
+        # tira D de `concluido`: senão o backup de D não roda e o Bloqueio se repete.
+        falhas = [
+            o for o in ocorrencias if o["nivel"] != AVISO and o["tipo"] != "backup"
+        ]
         estado = CONCLUIDO_COM_FALHAS if falhas else CONCLUIDO
     except sqlite3.Error as erro:
         _banco_ilegivel(conn, erro, bloqueios, ocorrencias)
@@ -795,6 +803,51 @@ def _desfazer(conn: sqlite3.Connection) -> None:
         conn.rollback()
     except sqlite3.Error:
         pass
+
+
+def backup_anterior(conn: sqlite3.Connection, saida: Path, dia: date) -> list[dict]:
+    """O backup diário (F4-5) do último dia `concluido` antes de D, lido de `<saida>/backup/`.
+
+    Falhou, ou ficou sem estado final, vira Bloqueio (ficha §4, decisão de 09/12/2026);
+    ausente (a tarefa das 10h00 não rodou) ou dispensado às 10h00 num dia que depois ficou
+    `concluido`, aviso. Só o backup concluído não gera ocorrência; estado desconhecido vira
+    Bloqueio (4ª rodada do F4-5). O Bloqueio não tira o
+    fechamento de D de `concluido` (revisão 1 do F4-5).
+    """
+    from sentinela.services import backup_diario
+
+    (ultimo,) = conn.execute(
+        "SELECT MAX(dia) FROM fechamentos WHERE dia < ? AND estado = ?",
+        (dia.isoformat(), CONCLUIDO),
+    ).fetchone()
+    if ultimo is None:
+        return []
+    estado = backup_diario.estado_do_dia(
+        Path(saida) / "backup", date.fromisoformat(ultimo)
+    )
+    if estado is None:
+        return [
+            {"nivel": AVISO, "tipo": "backup", "origem": ultimo,
+             "motivo": f"backup de {ultimo} não executado"}
+        ]  # fmt: skip
+    if estado.get("estado") == backup_diario.NAO_EXECUTADO:
+        return [
+            {"nivel": AVISO, "tipo": "backup", "origem": ultimo,
+             "motivo": f"backup de {ultimo} não executado: o fechamento não estava "
+                       "concluído na hora do backup"}
+        ]  # fmt: skip
+    if estado.get("estado") in (backup_diario.FALHOU, backup_diario.INICIADO):
+        motivo = estado.get("motivo") or "sem estado final"
+        return [
+            {"nivel": BLOQUEIO, "tipo": "backup", "origem": ultimo,
+             "motivo": f"backup de {ultimo} falhou: {motivo}"}
+        ]  # fmt: skip
+    if estado.get("estado") == backup_diario.CONCLUIDO:
+        return []
+    return [  # estado que o backup diário não grava: não se presume verificado
+        {"nivel": BLOQUEIO, "tipo": "backup", "origem": ultimo,
+         "motivo": f"backup de {ultimo} em estado desconhecido: {estado.get('estado')}"}
+    ]  # fmt: skip
 
 
 def _banco_ilegivel(
