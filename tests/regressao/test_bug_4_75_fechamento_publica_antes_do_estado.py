@@ -33,7 +33,7 @@ def test_falha_ao_publicar_exclui_o_dia_do_gate_e_do_backup(tmp_path, monkeypatc
         migracoes.aplicar(conn)
         resultado = _executar(conn, tmp_path)
         assert resultado.estado == fechamento.FALHOU
-        assert fechamento.sequencia_do_gate(conn, [D]) == 0
+        assert fechamento._sequencia_dos_pregoes(conn, [D]) == 0
         estado, contagens = conn.execute("SELECT estado, contagens_json FROM fechamentos").fetchone()
         assert estado == fechamento.FALHOU
         assert f"falhou ao gravar {etapa}" in contagens

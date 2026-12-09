@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -166,7 +167,9 @@ def _iso(instante: datetime) -> str:
     return instante.isoformat()
 
 
-def _travar(conn: sqlite3.Connection, dia: date, agora: datetime) -> bool:
+def _travar(
+    conn: sqlite3.Connection, dia: date, agora: datetime, versao_automatica: str | None = None
+) -> bool:
     """Marca D como `iniciado` sob a trava do banco; `False` se outro fechamento está ativo."""
     nivel = conn.isolation_level
     conn.isolation_level = None
@@ -189,11 +192,15 @@ def _travar(conn: sqlite3.Connection, dia: date, agora: datetime) -> bool:
                 )
                 conn.execute("COMMIT")
                 return False
+            contagens = (
+                {"automaticos": {versao_automatica: _iso(agora)}} if versao_automatica else {}
+            )
             conn.execute(
-                "INSERT INTO fechamentos (dia, estado, inicio) VALUES (?, ?, ?) "
+                "INSERT INTO fechamentos (dia, estado, inicio, contagens_json) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT (dia) DO UPDATE SET estado = excluded.estado, "
-                "inicio = excluded.inicio, fim = NULL",
-                (dia.isoformat(), INICIADO, _iso(agora)),
+                "inicio = excluded.inicio, fim = NULL, "
+                "contagens_json = json_patch(excluded.contagens_json, fechamentos.contagens_json)",
+                (dia.isoformat(), INICIADO, _iso(agora), json.dumps(contagens)),
             )
             conn.execute("COMMIT")
             return True
@@ -273,9 +280,29 @@ def houve_pregao(conn: sqlite3.Connection, dia: date) -> bool:
     return linha is not None
 
 
-def sequencia_do_gate(conn: sqlite3.Connection, pregoes: Sequence[date]) -> int:
-    """Conta a sequência pelos estados finais dos fechamentos."""
-    return _sequencia_dos_pregoes(conn, pregoes)
+REGISTRO_PILOTO = Path(__file__).resolve().parents[2] / "docs/loop/auditorias/piloto-bloco2.json"
+
+
+def sequencia_do_gate(
+    conn: sqlite3.Connection, pregoes: Sequence[date], *,
+    registro_piloto: Path = REGISTRO_PILOTO,
+) -> int:
+    """Conta o gate a partir da data e versão do primeiro fechamento automático registrado."""
+    try:
+        registro = json.loads(registro_piloto.read_text(encoding="utf-8"))
+        inicio = date.fromisoformat(registro["data"])
+        versao = registro["versao"]
+        if not re.fullmatch(r"[0-9a-f]{40}", versao):
+            return 0
+    except (OSError, ValueError, TypeError, KeyError):
+        return 0
+    (primeiro,) = conn.execute(
+        "SELECT MIN(dia) FROM fechamentos WHERE json_type(contagens_json, ?) = 'text'",
+        (f"$.automaticos.{versao}",),
+    ).fetchone()
+    if primeiro != inicio.isoformat():
+        return 0
+    return _sequencia_dos_pregoes(conn, [p for p in pregoes if p >= inicio])
 
 
 def _sequencia_dos_pregoes(conn: sqlite3.Connection, pregoes: Sequence[date]) -> int:
@@ -669,6 +696,7 @@ def executar(
     relogio_fim: Callable[[], datetime] | None = None,
     sem_coleta: bool = False,
     risco: Callable[[date], Mapping] | None = None,
+    automatico: bool = False,
 ) -> Execucao:
     """O fechamento de D = dia local de `as_of` (ficha §1 a §4).
 
@@ -683,7 +711,8 @@ def executar(
     digest; sem ele, o digest diz que o risco não foi avaliado.
     """
     dia = dia_local(as_of)
-    if not _travar(conn, dia, agora):
+    versao_automatica = versao_codigo if automatico and not retroativo and not sem_coleta else None
+    if not _travar(conn, dia, agora, versao_automatica):
         return Execucao(dia=dia, estado=INICIADO, saida=SAIDA_SOBREPOSICAO)
     ocorrencias: list[dict] = []
     bloqueios: list[str] = []
@@ -691,7 +720,12 @@ def executar(
     contagens: dict = {}
     divergencias: list[dict] = []
     estado = FALHOU
+    automaticos = None
     try:
+        (automaticos,) = conn.execute(
+            "SELECT json_extract(contagens_json, '$.automaticos') "
+            "FROM fechamentos WHERE dia = ?", (dia.isoformat(),),
+        ).fetchone()
         for perdido in _sem_estado_final(conn, dia, agora):
             bloqueios.append(f"job sem estado final em {perdido}")
             ocorrencias.append(
@@ -753,6 +787,8 @@ def executar(
             }
         )
     janela = "dentro" if dentro_da_janela(agora) else "fora"
+    if automaticos is not None:
+        contagens["automaticos"] = json.loads(automaticos)
     falhas_saida: list[str] = []
     if janela == "fora":
         ocorrencias.append(

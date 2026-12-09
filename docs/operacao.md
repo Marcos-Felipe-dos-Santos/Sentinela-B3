@@ -242,3 +242,21 @@ Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" -Conf
 Pelo WSL, o fechamento manual é o mesmo comando:
 `scripts/fechamento-wsl.sh; echo $?`, ou `python -m sentinela.cli fechamento` com a
 `venv/` ativa.
+
+## Início oficial do piloto do bloco 2
+
+O piloto começa no primeiro fechamento do Agendador depois do commit que encerra as
+correções e registra o aceite da reauditoria. O script do Agendador grava, no estado
+do dia, o instante de início por hash do código em `contagens_json.automaticos`.
+Uma reexecução preserva essa evidência, mesmo quando muda o estado final do dia.
+
+Após esse disparo, registre o dia local e o SHA completo executado nos campos
+`data` e `versao` de `docs/loop/auditorias/piloto-bloco2.json` e versione o registro.
+Pelo comando abaixo, executado em modo de leitura com o caminho do banco, confira
+a evidência e use a primeira data do SHA que encerrou a R2. Enquanto os dois
+campos estiverem pendentes ou o banco não comprovar a data para o hash, a sequência
+do gate é zero.
+
+```bash
+sqlite3 -readonly "$BANCO" 'SELECT f.dia, a.key AS versao, a.value AS inicio FROM fechamentos f, json_each(f.contagens_json, "$.automaticos") a ORDER BY f.dia, a.value;'
+```

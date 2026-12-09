@@ -2836,3 +2836,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** Corte das séries macro usa a publicação por fonte.
 - **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
+
+### F4-R2-C10 — fix: gate operational streaks on the official pilot record
+
+- **Executor:** codex
+- **O que foi feito:** Gate exclui ensaios e exige registro versionado do início do piloto.
+- **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.

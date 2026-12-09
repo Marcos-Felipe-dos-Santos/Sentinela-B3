@@ -473,6 +473,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-80 | O gate considera o estado final e a lacuna deixada por falha sem pregão | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_80_gate_estado_final.py` | F4-R2-G5 | corrigido |
 | BUG-4-83 | Fechamento carrega índices mensais do SIDRA e mede a competência publicada | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_83_fechamento_coleta_ipca.py` | F4-R2-G1 | corrigido |
 | BUG-4-85 | Corte das séries macro usa a publicação por fonte | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_85_macro_corte_publicacao.py` | F4-R2-G4 | corrigido |
+| BUG-4-84 | Gate exclui ensaios e exige registro versionado do início do piloto | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_84_gate_inicio_do_piloto.py` | F4-R2-C10 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

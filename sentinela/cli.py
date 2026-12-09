@@ -176,6 +176,7 @@ def _fechamento(args: argparse.Namespace) -> int:
             fontes=fontes, saida=args.saida, versao_codigo=_versao_codigo(),
             retroativo=retroativo, watchlist=vigiados, sem_coleta=args.sem_coleta,
             relogio_fim=lambda: datetime.now(FUSO_SP), risco=concentracao,
+            automatico=args.automatico and args.as_of is None,
         )  # fmt: skip
     print(
         json.dumps(
@@ -331,6 +332,7 @@ def main(argv: list[str] | None = None) -> int:
         "--watchlist", type=Path, help="um ticker por linha, arquivo local"
     )
     fecha.add_argument("--sem-coleta", action="store_true", help="só analisa o banco")
+    fecha.add_argument("--automatico", action="store_true", help=argparse.SUPPRESS)
     fecha.add_argument("--brutos", type=Path, default=Path("data/fontes/backfill"))
     fecha.add_argument(
         "--indice", type=Path, default=Path("data/referencia/indice.json")

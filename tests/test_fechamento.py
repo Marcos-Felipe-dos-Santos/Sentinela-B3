@@ -342,7 +342,7 @@ def test_dia_sem_pregao_tem_estado_e_digest_e_fica_fora_do_gate(conn, tmp_path):
     # sexta e segunda são pregões; sábado e domingo não contam nem interrompem
     _executar(conn, tmp_path, dia=date(2026, 12, 7))
     pregoes = [date(2026, 12, 4), date(2026, 12, 7)]
-    assert fechamento.sequencia_do_gate(conn, pregoes) == 1  # sexta sem fechamento
+    assert fechamento._sequencia_dos_pregoes(conn, pregoes) == 1  # sexta sem fechamento
 
 
 def test_houve_pregao_sem_fechamento_anterior(conn):
@@ -406,7 +406,7 @@ def test_dia_perdido_vira_nao_executado_e_incidente(conn, tmp_path):
         ("dia_perdido", "2026-12-07")
     ]
     assert execucao.bloqueios == []
-    assert fechamento.sequencia_do_gate(conn, [date(2026, 12, 7), D]) == 1
+    assert fechamento._sequencia_dos_pregoes(conn, [date(2026, 12, 7), D]) == 1
 
 
 def test_dois_dias_seguidos_sem_fechamento_bloqueiam(conn, tmp_path):
@@ -440,7 +440,7 @@ def test_sequencia_do_gate(conn, estados, esperado):
         "INSERT INTO fechamentos (dia, estado, no_prazo) VALUES (?, ?, ?)",
         [(d, e, int(e in fechamento.ESTADOS_DO_GATE)) for d, e in estados.items()],
     )
-    assert fechamento.sequencia_do_gate(
+    assert fechamento._sequencia_dos_pregoes(
         conn, [date(2026, 12, 7), date(2026, 12, 4)]
     ) == (esperado)
 
@@ -1650,17 +1650,17 @@ def test_retroativo_sobre_dia_perdido_nao_conta_no_gate(conn, tmp_path):
     pregoes = [date(2026, 12, 7), date(2026, 12, 8), date(2026, 12, 9)]
     _executar(conn, tmp_path, dia=date(2026, 12, 7))
     _executar(conn, tmp_path, dia=date(2026, 12, 9))  # 08/12 vira nao_executado
-    assert fechamento.sequencia_do_gate(conn, pregoes) == 1
+    assert fechamento._sequencia_dos_pregoes(conn, pregoes) == 1
     _executar(conn, tmp_path, dia=D, retroativo=True)  # o Marcos fecha 08/12 depois
     assert conn.execute("SELECT estado, retroativo, no_prazo FROM fechamentos WHERE dia = ?",
                         (str(D),)).fetchone() == (fechamento.CONCLUIDO, 1, 0)  # fmt: skip
-    assert fechamento.sequencia_do_gate(conn, pregoes) == 1
+    assert fechamento._sequencia_dos_pregoes(conn, pregoes) == 1
     # reexecução retroativa de um dia já fechado no prazo não tira o dia do gate
     _executar(conn, tmp_path, dia=date(2026, 12, 9), retroativo=True)
-    assert fechamento.sequencia_do_gate(conn, pregoes) == 1
+    assert fechamento._sequencia_dos_pregoes(conn, pregoes) == 1
     # execução atrasada no mesmo dia (fora da janela, não retroativa) conta
     _executar(conn, tmp_path, dia=date(2026, 12, 10), hora=15)
-    assert fechamento.sequencia_do_gate(conn, [*pregoes, date(2026, 12, 10)]) == 2
+    assert fechamento._sequencia_dos_pregoes(conn, [*pregoes, date(2026, 12, 10)]) == 2
 
 
 def test_dia_que_so_falhou_nao_entra_no_prazo(conn, tmp_path, monkeypatch):
@@ -1963,7 +1963,7 @@ def test_fechamento_sem_coleta_nao_conta_no_gate(conn, tmp_path):
         fechamento.CONCLUIDO, 0,
     )  # fmt: skip
     assert [a["tipo"] for a in execucao.avisos] == ["sem_coleta"]
-    assert fechamento.sequencia_do_gate(conn, [D]) == 0
+    assert fechamento._sequencia_dos_pregoes(conn, [D]) == 0
 
 
 def test_comando_sem_coleta_de_hoje_nao_conta_no_gate(tmp_path, capsys):
@@ -2082,7 +2082,7 @@ def test_script_wsl_roda_da_raiz_e_registra_o_codigo(tmp_path):
     codigo, log, (pasta, tmpdir, *argumentos) = _rodar_script(tmp_path)
     assert codigo == 0
     assert pasta == str(SCRIPT_WSL.parents[1])  # caminhos relativos do projeto (F4-1)
-    assert argumentos == ["-m", "sentinela.cli", "fechamento"]  # sem watchlist local
+    assert argumentos == ["-m", "sentinela.cli", "fechamento", "--automatico"]  # sem watchlist local
     assert tmpdir == str(
         tmp_path / "home" / ".cache" / "sentinela-fechamento"
     )  # nunca /tmp
@@ -2115,6 +2115,7 @@ def test_script_wsl_passa_a_watchlist_local(tmp_path):
         "-m",
         "sentinela.cli",
         "fechamento",
+        "--automatico",
         "--watchlist",
         str(arquivo),
     ]

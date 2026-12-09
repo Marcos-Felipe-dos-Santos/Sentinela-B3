@@ -32,7 +32,7 @@ INICIO=$(date '+%Y-%m-%dT%H:%M:%S%z')
 LOG="$LOGS/fechamento-$(date '+%Y%m%dT%H%M%S')-$$.log"
 touch "$LOG" || exit 4
 
-set -- fechamento
+set -- fechamento --automatico
 if [ -f "$WATCHLIST" ]; then
     set -- "$@" --watchlist "$WATCHLIST"
 fi
