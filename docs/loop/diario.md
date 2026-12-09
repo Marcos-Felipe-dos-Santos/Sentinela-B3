@@ -2818,3 +2818,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** O fechamento retroativo preserva o quadro de risco e suprime E6.
 - **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
+
+### F4-R2-G5 — fix: interrupt the gate on failed final close states
+
+- **Executor:** codex
+- **O que foi feito:** O gate considera o estado final e a lacuna deixada por falha sem pregão.
+- **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.

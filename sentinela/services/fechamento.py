@@ -274,22 +274,60 @@ def houve_pregao(conn: sqlite3.Connection, dia: date) -> bool:
 
 
 def sequencia_do_gate(conn: sqlite3.Connection, pregoes: Sequence[date]) -> int:
+    """Conta a sequência pelos estados finais dos fechamentos."""
+    return _sequencia_dos_pregoes(conn, pregoes)
+
+
+def _sequencia_dos_pregoes(conn: sqlite3.Connection, pregoes: Sequence[date]) -> int:
     """Pregões consecutivos, do mais recente para trás, com fechamento concluído (F4-9).
 
     Decisão de 07/12/2026: a execução atrasada no mesmo dia conta; um pregão sem nenhum
     fechamento (`nao_executado` ou sem linha) interrompe a sequência, e o retroativo feito
     depois não desfaz a interrupção. Conta o dia com `no_prazo` (um fechamento não
-    retroativo concluído em D). Dias sem pregão não entram em `pregoes`, então não contam
-    nem interrompem. D que só chegou a `falhou` ou `iniciado` também interrompe (padrão do
-    lado da abstenção, a confirmar no F4-9).
+    retroativo concluído em D), desde que o estado final ainda seja elegível. Um dia sem
+    pregão interrompe se a execução falhou e a coleta do pregão anterior ficou sem prova.
     """
-    no_prazo = dict(conn.execute("SELECT dia, no_prazo FROM fechamentos"))
+    aptos = {
+        dia for dia, estado, no_prazo in conn.execute(
+            "SELECT dia, estado, no_prazo FROM fechamentos"
+        ) if estado in ESTADOS_DO_GATE and no_prazo == 1
+    }
+    dias = sorted(set(pregoes), reverse=True)
+    if not dias:
+        return 0
+    seguinte = dias[0] + timedelta(days=1)
+    while not eh_pregao(seguinte):
+        seguinte += timedelta(days=1)
     sequencia = 0
-    for pregao in sorted(pregoes, reverse=True):
-        if no_prazo.get(pregao.isoformat()) != 1:
+    for pregao in dias:
+        if pregao != dia_util_anterior(seguinte):
+            break
+        if pregao.isoformat() not in aptos:
+            break
+        if _falha_sem_pregao(conn, pregao, seguinte):
             break
         sequencia += 1
+        seguinte = pregao
     return sequencia
+
+
+def _falha_sem_pregao(conn: sqlite3.Connection, anterior: date, seguinte: date) -> bool:
+    falhas = conn.execute(
+        "SELECT dia, COALESCE(fim, inicio) FROM fechamentos "
+        "WHERE dia > ? AND dia < ? AND estado IN (?, ?)",
+        (anterior.isoformat(), seguinte.isoformat(), FALHOU, INICIADO),
+    )
+    for dia, instante in falhas:
+        data = date.fromisoformat(dia)
+        if eh_pregao(data):
+            continue
+        cobertura = conn.execute(
+            "SELECT 1 FROM precos WHERE data = ? AND julianday(coleta) <= julianday(?) LIMIT 1",
+            (dia_util_anterior(data).isoformat(), instante),
+        ).fetchone()
+        if cobertura is None:
+            return True
+    return False
 
 
 # --- Coleta e saúde --------------------------------------------------------------------------
@@ -799,12 +837,12 @@ def executar(
         with conn:
             conn.execute(
                 "UPDATE fechamentos SET estado = ?, as_of = ?, fim = ?, janela = ?, "
-                "retroativo = ?, no_prazo = CASE WHEN ? THEN MAX(no_prazo, ?) ELSE 0 END, "
+                "retroativo = ?, no_prazo = MAX(no_prazo, ?), "
                 "versao_codigo = ?, contagens_json = ?, saude_json = ? WHERE dia = ?",
                 (
                     estado, _iso(as_of), _iso(relogio_fim() if relogio_fim else agora),
-                    janela, int(retroativo), int(estado in ESTADOS_DO_GATE),
-                    int(not retroativo and not sem_coleta),
+                    janela, int(retroativo),
+                    int(not retroativo and not sem_coleta and estado in ESTADOS_DO_GATE),
                     versao_codigo, json.dumps(contagens, ensure_ascii=False, sort_keys=True),
                     json.dumps(saude, ensure_ascii=False, sort_keys=True), dia.isoformat(),
                 ),

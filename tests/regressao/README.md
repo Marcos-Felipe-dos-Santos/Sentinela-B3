@@ -470,6 +470,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-79 | COTAHIST inválido ou sem cotação válida não prova cobertura | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_79_cotahist_sem_precos.py` | F4-R2-C5 | corrigido |
 | BUG-4-82 | Calendário oficial preserva pregões sem carga e o drawdown abstém com lacuna | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_82_risco_pregao_sem_carga.py` | F4-R2-C8 | corrigido |
 | BUG-4-81 | O fechamento retroativo preserva o quadro de risco e suprime E6 | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_81_risco_retroativo_preserva_quadro.py` | F4-R2-C9 | corrigido |
+| BUG-4-80 | O gate considera o estado final e a lacuna deixada por falha sem pregão | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_80_gate_estado_final.py` | F4-R2-G5 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 
