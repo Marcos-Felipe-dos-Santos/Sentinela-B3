@@ -2750,3 +2750,11 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - **3ª rodada de mutação** (depois da revisão 1): **1376/1450 = 94,9%** (4 min 43 s, 511 MB).
 - **Gate da rodada 2** (`gate.py --item F4-7`): 6431 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual.
 - **Revisão 2: PODE COMMITAR.** As cinco ressalvas médias foram para `pendencias.md`: o retroativo que regrava um quadro válido, as exceções não previstas do risco no fechamento, o vocabulário de posição vendida, o limite do E6 vindo do primeiro quadro e o bloqueio fora do `incidentes.jsonl`.
+
+### F4-R2-C2 — fix: abstain FII price-to-book when quote date is missing
+
+- **Executor:** codex
+- **Status:** sucesso
+- **O que foi feito:** com a cotação sem data, o P/VP de FII abstém por base indeterminada. O valor bruto da CVM permanece disponível.
+- **Testes:** BUG-4-71 com xfail estrito reproduziu P/VP 0,9 onde a ficha exige abstenção. Após a correção, os 11 testes focados passaram e a suíte registrou 6432 passed, 1 skipped e 1 xfailed. Ruff CI e golden conferidos.
+- **Mutação:** rodada isolada da função com `setsid` e 2 filhos. O relatório registrou 2 mutantes mortos entre 54 (3,7%), incluindo a inversão da guarda nova. A baixa detecção dos outros mutantes da função fica como ressalva da rodada.

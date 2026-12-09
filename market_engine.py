@@ -974,6 +974,8 @@ class MarketEngine:
         do mês do VP até D (`evento_de_cota`, a mesma guarda da lente). Sem resposta válida,
         a base fica indeterminada.
         """
+        if not dados.get("data_preco"):
+            return False
         b3 = dados.get("b3_fundo")
         resposta = b3.get("resposta") if isinstance(b3, dict) else None
         codigo = str(dados.get("ticker") or "")[:4]
