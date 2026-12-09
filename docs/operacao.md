@@ -176,8 +176,43 @@ Register-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" `
   -Description "Sentinela B3: backup diario verificado (F4-5, docs/operacao.md)"
 ```
 
-O limite de 4 h é mais de duas vezes o pior caso medido. Desativar, reativar, conferir e
-remover usam os mesmos comandos da tarefa do fechamento, com `-TaskName "Backup diario"`.
+O limite de 4 h é mais de duas vezes o pior caso medido.
+
+**Registrada em 09/12/2026** com a autorização do Marcos, pelo comando acima. A conferência
+com `Get-ScheduledTask` e `Get-ScheduledTaskInfo` deu:
+- estado `Ready`, gatilho diário às 10h00 e `StartWhenAvailable`;
+- `IgnoreNew`, limite `PT4H` e logon `Interactive`;
+- próxima execução em 10/12/2026 às 10h00, e `LastTaskResult` 267011 («ainda não rodou»).
+
+Conferir e rodar à mão:
+
+```powershell
+Get-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" | Select-Object -ExpandProperty Settings
+Get-ScheduledTaskInfo -TaskPath "\Sentinela\" -TaskName "Backup diario"    # LastRunTime, LastTaskResult, NextRunTime
+Start-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario"      # roda agora (até 1h44 aos domingos)
+```
+
+**Desativar** (a tarefa fica registrada, mas não dispara; para pausar o backup):
+
+```powershell
+Disable-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario"
+Enable-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario"     # reativar
+```
+
+Como no fechamento, uma tarefa desativada não recupera o horário perdido. O fechamento
+seguinte acusa o dia `concluido` sem backup com um aviso (backup ausente).
+
+**Remover** (apaga a tarefa; para voltar, registre de novo pelo comando acima):
+
+```powershell
+Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" -Confirm:$false
+```
+
+**PC ligado depois das 10h00:**
+- as duas tarefas disparam no logon (`StartWhenAvailable`), quase ao mesmo tempo;
+- o backup encontra o fechamento de D ainda `iniciado`, grava `nao_executado` com aviso e sai: o backup do dia fica pulado;
+- o fechamento seguinte mostra o aviso «não executado: o fechamento não estava concluído na hora do backup»;
+- para não perder o dia, rode o backup à mão depois que o fechamento terminar (`scripts/backup-wsl.sh`).
 
 ## Registro e provas (09/12/2026)
 

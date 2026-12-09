@@ -2606,3 +2606,21 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 
 - **Mutação** (8ª rodada): **640/686 = 93,3%**, sem sobrevivente em `executar` nem em `_preliminar`; os 46 restantes são os equivalentes já listados.
 - **Gate:** 6338 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual.
+
+## F4-5 · registro da tarefa de backup — claude-code, 09/12/2026
+
+- **Autorização do Marcos (09/12/2026):** registrar exatamente como mostrado (`\Sentinela\Backup diario`, diário às 10h00, `Interactive`, limite de 4 h), conferir, documentar como desativar e remover, descartar o `stash@{0}` depois de conferir, levar as ressalvas médias e o caso do PC ligado depois das 10h00 às pendências, e seguir com F4-6, F4-4 e F4-7.
+- **`stash@{0}` (wip F4-5) descartado:**
+  - conferido linha a linha contra o `c5a4d2c`;
+  - as únicas linhas do stash que não aparecem literalmente no commit são as versões que a 4ª rodada reescreveu de propósito: `instantaneo` sem `somente_leitura`, `copiar_arquivo` antigo, trava única, `/tmp` fixo, teste antigo do `/tmp`, tópicos «CLI» e «Script» do diário e frases da operação;
+  - nada se perdeu. O `stash@{0}` atual é o `wip F3-2a-fix` da Fase 3, não tocado.
+- **Registro:** `outputs/F4-5/registrar.ps1`, pelo `powershell.exe -File` a partir de `/mnt/c`.
+- **Conferência** (`outputs/F4-5/conferir.ps1`, saída em `outputs/F4-5/tarefa-registrada.txt`):
+  - `Get-ScheduledTask`:
+    - estado `Ready`, `wsl.exe` com `-d Ubuntu -u marcos -- …/scripts/backup-wsl.sh`;
+    - gatilho diário a partir de 09/12/2026 às 10h00;
+    - `StartWhenAvailable` verdadeiro, `IgnoreNew`, `PT4H`, `Interactive`.
+  - `Get-ScheduledTaskInfo`: próxima execução em 10/12/2026 às 10h00, `LastTaskResult` 267011 (ainda não rodou), nenhuma execução perdida.
+  - As duas tarefas em `\Sentinela\` estão `Ready`.
+- **`docs/operacao.md`:** registro e conferência, comandos de conferir, rodar à mão, desativar e reativar (`Disable-ScheduledTask`/`Enable-ScheduledTask`) e remover (`Unregister-ScheduledTask`) da tarefa de backup, e o caso do PC ligado depois das 10h00.
+- **Pendências:** as quatro ressalvas médias da revisão que aprovou o `c5a4d2c`, inclusive o `OSError` da trava local, que o diário dava como registrado, e o caso do PC ligado depois das 10h00.
