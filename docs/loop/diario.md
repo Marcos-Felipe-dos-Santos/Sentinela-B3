@@ -2675,3 +2675,4 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
     - `datetime.now(None)` numa máquina já no fuso -03;
     - seis mutantes de `analisar_e_gravar` (contagens de falha), anteriores ao item e já aceitos no F4-2.
 - **Gate** (`gate.py --item F4-4`): 6348 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual. A primeira tentativa falhou só no `--check` (linha em branco no fim do diário). Fora da linha do item: `sentinela/cli.py` (ligar o `relatorio`, pedido no próprio aceite), `sentinela/services/fechamento.py` (o P/VP na proveniência) e `tests/test_cli.py` (o estado «indisponível» que saiu).
+- **Revisão:** PODE COMMITAR (commit do item). As sete ressalvas médias foram para `pendencias.md`. A primeira delas: o `vp_fii` de uma reexecução de D com lente igual é descartado (`IGUAL`), porque a proveniência fica fora do hash; isso mantém a idempotência do F4-2 e o relatório mostra o P/VP da primeira execução.
