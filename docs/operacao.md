@@ -60,8 +60,9 @@ vai em `SENTINELA_WATCHLIST`. Sem o arquivo, o fechamento analisa só o universo
 ## Registrar a tarefa (PowerShell do Windows, sem administrador)
 
 ```powershell
+$repositorioWsl = "/caminho/absoluto/para/Sentinela_B3"
 $acao = New-ScheduledTaskAction -Execute "C:\Windows\System32\wsl.exe" `
-  -Argument "-d Ubuntu -u marcos -- /home/marcos/projetos/Sentinela_B3/scripts/fechamento-wsl.sh"
+  -Argument "-d Ubuntu -- `"$repositorioWsl/scripts/fechamento-wsl.sh`""
 $gatilho = New-ScheduledTaskTrigger -Daily -At 06:00
 $config = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
   -ExecutionTimeLimit (New-TimeSpan -Hours 6) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -165,8 +166,9 @@ roda `scripts/backup-wsl.sh`, que chama `python -m sentinela.cli backup`.
 Registrar a tarefa (PowerShell do Windows, sem administrador):
 
 ```powershell
+$repositorioWsl = "/caminho/absoluto/para/Sentinela_B3"
 $acao = New-ScheduledTaskAction -Execute "C:\Windows\System32\wsl.exe" `
-  -Argument "-d Ubuntu -u marcos -- /home/marcos/projetos/Sentinela_B3/scripts/backup-wsl.sh"
+  -Argument "-d Ubuntu -- `"$repositorioWsl/scripts/backup-wsl.sh`""
 $gatilho = New-ScheduledTaskTrigger -Daily -At 10:00
 $config = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
   -ExecutionTimeLimit (New-TimeSpan -Hours 4) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
