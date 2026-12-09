@@ -123,6 +123,19 @@ def data_de_geracao(zip_path: Path) -> str | None:
         return None
 
 
+def verificar_estrutura(zip_path: Path) -> None:
+    """O fechamento só usa COTAHIST com cabeçalho 00 datado e trailer 99."""
+    if data_de_geracao(zip_path) is None:
+        raise ValueError("COTAHIST sem cabeçalho 00 com data válida")
+    with zipfile.ZipFile(zip_path) as zf, zf.open(zf.namelist()[0]) as arquivo:
+        ultima = b""
+        for linha in arquivo:
+            if linha.strip():
+                ultima = linha
+        if not ultima.startswith(b"99"):
+            raise ValueError("COTAHIST sem trailer 99")
+
+
 def _tem_arquivo(destino: Path) -> bool:
     """O ZIP abre e traz ao menos um arquivo (F2B-40: o vazio não é a cópia definitiva)."""
     try:

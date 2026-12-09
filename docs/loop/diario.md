@@ -2800,3 +2800,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** Fechamento sem observação válida interrompe a confirmação da histerese.
 - **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
+
+### F4-R2-C5 — fix: reject invalid or empty COTAHIST close loads
+
+- **Executor:** codex
+- **O que foi feito:** COTAHIST inválido ou sem cotação válida não prova cobertura.
+- **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.

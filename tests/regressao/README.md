@@ -467,6 +467,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-77 | Retenção conta dias distintos com cópia presente e SHA-256 conferido | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_77_retencao_conta_copias_verificadas.py` | F4-R2-C6 | corrigido |
 | BUG-4-76 | A CLI recusa pasta de saída versionável dentro do repositório | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_76_cli_saida_versionavel.py` | F4-R2-CLI | corrigido |
 | BUG-4-78 | Fechamento sem observação válida interrompe a confirmação da histerese | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_78_histerese_sem_observacao.py` | F4-R2-C4 | corrigido |
+| BUG-4-79 | COTAHIST inválido ou sem cotação válida não prova cobertura | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_79_cotahist_sem_precos.py` | F4-R2-C5 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

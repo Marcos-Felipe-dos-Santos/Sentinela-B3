@@ -822,6 +822,7 @@ def _fontes_padrao(
         lambda c, p, fim, coleta: chamadas.append(("cdi", fim, coleta)) or {"n": 1},
     )  # fmt: skip
     monkeypatch.setattr(b3_cotahist, "carregar", carregar)
+    monkeypatch.setattr(b3_cotahist, "verificar_estrutura", lambda caminho: None)
     monkeypatch.setattr(
         universo, "gerar", lambda c, gerado_em: chamadas.append(gerado_em) or 7
     )

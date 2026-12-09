@@ -337,7 +337,7 @@ def coletar_e_medir(
                 estado = OK
                 registro["ultima_coleta_ok"] = _iso(coleta)
         cobertura = fonte.cobertura(conn)
-        if cobertura is None and registro["ultima_coleta_ok"]:
+        if cobertura is None and registro["ultima_coleta_ok"] and fonte.nome != "cotahist":
             cobertura = dia_local(datetime.fromisoformat(registro["ultima_coleta_ok"]))
         esperada = fonte.esperada(dia)
         atraso = fonte.atraso(esperada, cobertura)
@@ -1097,9 +1097,20 @@ def fontes_padrao(
             destino = backfill.brutos / "cotahist" / url.rsplit("/", 1)[1]
             try:
                 caminho = backfill.fontes.arquivo(url, destino)
-                resumos[chave] = b3_cotahist.carregar(
+                b3_cotahist.verificar_estrutura(caminho)
+                resumo = b3_cotahist.carregar(
                     conn, caminho, fonte=url, coleta=_iso(coleta)
                 )
+                carga = resumo
+                if resumo.get("ja_carregado"):
+                    (gravado,) = conn.execute(
+                        "SELECT resumo_json FROM cargas_cotahist WHERE hash_sha256 = ?",
+                        (resumo["hash_sha256"],),
+                    ).fetchone()
+                    carga = json.loads(gravado)
+                if not any(carga.get(campo) for campo in ("inseridas", "repetidas", "total_conflitos")):
+                    raise ValueError("arquivo sem cotações válidas")
+                resumos[chave] = resumo
             except Exception as erro:  # noqa: BLE001 - um arquivo que falha não impede o outro
                 falhas[chave] = f"{type(erro).__name__}: {erro}"
         if falhas:
