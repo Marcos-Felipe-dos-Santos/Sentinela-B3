@@ -746,7 +746,16 @@ def executar(
         bloqueios.extend(falhas_saida)
     avisos = [o for o in ocorrencias if o["nivel"] == AVISO]
     try:
-        eventos, estados = digest.transicoes(resultados.do_fechamento(conn, dia), dia)
+        fechamentos_validos = {
+            data: estado_anterior in ESTADOS_DO_GATE
+            for data, estado_anterior in conn.execute(
+                "SELECT dia, estado FROM fechamentos WHERE dia < ?", (dia.isoformat(),)
+            )
+        }
+        fechamentos_validos[dia.isoformat()] = estado in ESTADOS_DO_GATE
+        eventos, estados = digest.transicoes(
+            resultados.do_fechamento(conn, dia), dia, fechamentos=fechamentos_validos
+        )
         pregao = houve_pregao(conn, dia)
     except sqlite3.Error as erro:
         estado = FALHOU

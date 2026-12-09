@@ -50,6 +50,7 @@ class Observacao:
     versao: str
     motivo: str | None
     dy: float | None = None
+    interrompe_pendencia: bool = False
 
 
 def _evento(tipo: str, obs: Observacao, **extra: Any) -> dict:
@@ -72,6 +73,8 @@ def eventos_de_lente(
     pendente: tuple | None = None
     alerta: bool | None = None
     for obs in observacoes:
+        if obs.interrompe_pendencia:
+            pendente = None
         if estado.get("versao") != obs.versao:
             if estado:
                 eventos.append(
@@ -234,31 +237,42 @@ def secao_de_risco(quadro: Mapping, dia: date, pasta: Path) -> dict:
     }
 
 
-def _observacao(registro: resultados.Registro) -> Observacao:
+def _observacao(
+    registro: resultados.Registro, *, interrompe_pendencia: bool = False
+) -> Observacao:
     dy = (registro.resultado or {}).get("dy_bruto_12m")
     return Observacao(
         dia=registro.as_of,
         versao=registro.versao,
         motivo=registro.motivo_abstencao,
         dy=dy if isinstance(dy, (int, float)) else None,
+        interrompe_pendencia=interrompe_pendencia,
     )
 
 
 def transicoes(
-    registros: Iterable[resultados.Registro], dia: date
+    registros: Iterable[resultados.Registro], dia: date, *,
+    fechamentos: Mapping[str, bool] | None = None,
 ) -> tuple[list[dict], dict]:
     """Eventos de D e o estado atual por (ticker, lente), dos resultados dos fechamentos."""
     eventos_de_d: list[dict] = []
     estados: dict[str, dict] = {}
     texto = dia.isoformat()
+    posicao = {data: i for i, data in enumerate(sorted(fechamentos or {}))}
+    if fechamentos is not None:
+        registros = (r for r in registros if fechamentos.get(r.as_of, False))
 
     def chave(registro: resultados.Registro) -> tuple[str, str]:
         return registro.ticker, registro.metodo
 
     for (ticker, metodo), grupo in groupby(sorted(registros, key=chave), key=chave):
-        observacoes = [
-            _observacao(r) for r in sorted(grupo, key=lambda r: (r.as_of, r.id))
-        ]
+        observacoes = []
+        anterior = None
+        for registro in sorted(grupo, key=lambda r: (r.as_of, r.id)):
+            atual = posicao.get(registro.as_of)
+            lacuna = anterior is not None and atual is not None and atual > anterior + 1
+            observacoes.append(_observacao(registro, interrompe_pendencia=lacuna))
+            anterior = atual
         eventos, final = eventos_de_lente(observacoes, bazin=metodo == BAZIN)
         eventos_de_d += [
             {"ticker": ticker, "lente": metodo, **e}

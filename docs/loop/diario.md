@@ -2794,3 +2794,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** A CLI recusa pasta de saída versionável dentro do repositório.
 - **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
+
+### F4-R2-C4 — fix: reset lens hysteresis persistence at observation gaps
+
+- **Executor:** codex
+- **O que foi feito:** Fechamento sem observação válida interrompe a confirmação da histerese.
+- **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
