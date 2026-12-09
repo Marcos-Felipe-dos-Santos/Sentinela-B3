@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import json
 import math
 import sys
 from contextlib import contextmanager
@@ -25,6 +26,7 @@ from jinja2 import Environment
 import fii_engine as modulo_fii
 import valuation_engine as modulo_valuation
 from config import MACRO
+from sentinela.data import individuais
 from sentinela.domain import ticker as ticker_b3
 from sentinela.domain import units
 from sentinela.methods.base import Abstention, MethodResult
@@ -952,6 +954,184 @@ def construir_contexto(dados, eh_fii, hoje, motor_acoes, motor_fii) -> dict[str,
 
 def renderizar(contexto: dict[str, Any]) -> str:
     return _ENV.from_string(TEMPLATE).render(**contexto)
+
+
+# ── universo (F4-4) ───────────────────────────────────────────────────────────
+# Lê só o que os fechamentos gravaram (`resultados.historico_do_fechamento`): nenhum motor é
+# chamado e nenhum resultado antigo é recalculado.
+
+PVP_NAO_REGISTRADO = "P/VP do FII não registrado neste fechamento"
+PVP_PROVADO = "P/VP com VP provado (competência, idade e base)"
+ABERTURA_NAO_REGISTRADA = (
+    "evidência da abertura (par do BPA e data do saldo) não registrada pelo produtor "
+    "(docs/metodologia/backtest.md §13)"
+)
+
+TEMPLATE_UNIVERSO = """<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rastreabilidade do universo — até {{ ate }}</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 80rem; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.45; color: #1c1c1c; background: #fff; }
+table { border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; font-size: .92rem; }
+th, td { border: 1px solid #c8c8c8; padding: .25rem .45rem; text-align: left; vertical-align: top; }
+th { background: #f0f0f0; }
+.aviso { border: 2px solid #b36b00; background: #fff4e0; padding: .6rem .9rem; }
+.abstencao { background: #f6f6f6; } .recalculo { font-style: italic; }
+@media (prefers-color-scheme: dark) {
+  body { color: #e6e6e6; background: #151515; }
+  th { background: #2a2a2a; } th, td { border-color: #444; }
+  .aviso { background: #3a2a10; border-color: #d89a3a; } .abstencao { background: #222; }
+}
+</style>
+</head>
+<body>
+<h1>Rastreabilidade do universo — fechamentos até {{ ate }}</h1>
+<p>Gerado em {{ gerado_em }}, só com os registros imutáveis dos fechamentos diários: nada é recalculado.</p>
+<p class="aviso"><strong>Resultados em revisão metodológica — não use para decisão.</strong>
+Lentes separadas, sem nota, valor ou rótulo agregado. Não é consultoria financeira.</p>
+
+<h2>Resumo</h2>
+<table>
+<tr><th>Ativos</th><td>{{ resumo.ativos }}</td></tr>
+<tr><th>Registros</th><td>{{ resumo.registros }} ({{ resumo.calculadas }} calculados, {{ resumo.abstencoes }} abstenções, {{ resumo.recalculos }} recálculos)</td></tr>
+<tr><th>Dias de fechamento</th><td>{{ resumo.dias | join(", ") or "nenhum" }}</td></tr>
+<tr><th>Lentes</th><td>{{ resumo.lentes | join(", ") or "nenhuma" }}</td></tr>
+</table>
+{% if not ativos %}<p>Nenhum registro de fechamento até {{ ate }}.</p>{% endif %}
+{% for ativo in ativos %}
+<h2 id="{{ ativo.ticker }}">{{ ativo.ticker }}</h2>
+<table>
+<tr><th>Dia (as_of)</th><th>Lente</th><th>Versão</th><th>Tipo</th><th>Situação</th><th>Fonte do preço</th><th>Registro</th></tr>
+{% for l in ativo.linhas %}
+<tr class="{{ 'abstencao' if l.abstencao else '' }} {{ 'recalculo' if l.tipo == 'recalculo' else '' }}">
+<td>{{ l.dia }}{% if l.retroativo %} (retroativo){% endif %}</td><td>{{ l.lente }}</td><td>{{ l.versao }}</td><td>{{ l.tipo }}</td>
+<td>{% if l.abstencao %}abstenção: {{ l.abstencao }}{% else %}{{ l.valor }}{% if l.distancia %}; distância ao preço {{ l.distancia }}{% endif %}{% endif %}{% if l.abertura %}<br>abertura: {{ l.abertura }}{% endif %}</td>
+<td>{{ l.fonte }}</td><td><code>{{ l.hash }}</code> · {{ l.execucao }}</td>
+</tr>
+{% endfor %}
+</table>
+{% if ativo.pvp %}
+<table>
+<tr><th>Dia</th><th>P/VP do FII: competência do VP</th><th>VP por cota</th><th>Motivo</th></tr>
+{% for p in ativo.pvp %}<tr><td>{{ p.dia }}</td><td>{{ p.competencia }}</td><td>{{ p.valor_cota }}</td><td>{{ p.motivo }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+{% endfor %}
+</body>
+</html>
+"""
+
+
+def _fonte_registrada(proveniencia: dict[str, Any]) -> str:
+    fonte = proveniencia.get("fonte_preco") or "fonte não registrada"
+    data = proveniencia.get("data_preco")
+    if data:
+        return f"{fonte}, preço de {data}"
+    motivo = proveniencia.get("motivo_data_preco") or "data do preço não registrada"
+    return f"{fonte}; {motivo}"
+
+
+def _abertura_registrada(resultado: dict[str, Any] | None) -> str | None:
+    """O par do BPA e a data do saldo, quando o registro os prova (decisão 55, D16)."""
+    janela = (resultado or {}).get("janela") or {}
+    evidencia = janela.get("abertura") if isinstance(janela, dict) else None
+    if (
+        isinstance(evidencia, dict)
+        and evidencia.get("par")
+        and evidencia.get("data_saldo")
+    ):
+        return f"par {evidencia['par']}, saldo em {evidencia['data_saldo']}"
+    if individuais.PROVENIENCIA in json.dumps(janela, ensure_ascii=False):
+        return ABERTURA_NAO_REGISTRADA
+    return None
+
+
+def _pvp_registrado(dia: str, proveniencia: dict[str, Any]) -> dict[str, str] | None:
+    vp_fii = proveniencia.get("vp_fii")
+    if not isinstance(vp_fii, dict):
+        return None
+    return {
+        "dia": dia,
+        "competencia": vp_fii.get("competencia") or "ausente",
+        "valor_cota": _formatar(vp_fii.get("valor_cota")),
+        "motivo": vp_fii.get("abstencao_pvp") or PVP_PROVADO,
+    }
+
+
+def _linha_do_universo(registro) -> dict[str, Any]:
+    resultado = registro.resultado or {}
+    distancia = resultado.get("distancia_ao_preco_pct")
+    valor = resultado.get("valor")
+    unidade = resultado.get("unidade")
+    return {
+        "dia": registro.as_of,
+        "lente": registro.metodo,
+        "versao": registro.versao,
+        "tipo": registro.tipo,
+        "abstencao": registro.motivo_abstencao,
+        "valor": "valor ausente"
+        if valor is None
+        else f"{_formatar(valor)} {unidade}"
+        if unidade
+        else _formatar(valor),
+        "distancia": None if distancia is None else f"{_numero(distancia)}%",
+        "abertura": _abertura_registrada(registro.resultado),
+        "fonte": _fonte_registrada(registro.proveniencia),
+        "retroativo": bool(registro.proveniencia.get("retroativo")),
+        "hash": registro.hash_resultado[:12],
+        "execucao": registro.execucao_id,
+    }
+
+
+def construir_universo(registros, ate: date, gerado_em: str) -> dict[str, Any]:
+    """Contexto do relatório do universo a partir dos registros gravados, sem recalcular."""
+    ativos: dict[str, dict[str, Any]] = {}
+    for registro in registros:
+        ativo = ativos.setdefault(
+            registro.ticker, {"ticker": registro.ticker, "linhas": [], "pvp": {}}
+        )
+        ativo["linhas"].append(_linha_do_universo(registro))
+        dia = registro.as_of  # o dia D do fechamento
+        pvp = _pvp_registrado(dia, registro.proveniencia)
+        if pvp is not None:
+            ativo["pvp"][dia] = pvp
+        elif "fii" in registro.metodo.lower():  # lente de FII sem o P/VP registrado
+            ativo["pvp"].setdefault(
+                dia, {"dia": dia, "competencia": "ausente", "valor_cota": "ausente",
+                      "motivo": PVP_NAO_REGISTRADO},
+            )  # fmt: skip
+    lista = [
+        ativo | {"pvp": [ativo["pvp"][d] for d in sorted(ativo["pvp"])]}
+        for _, ativo in sorted(ativos.items())
+    ]
+    return {
+        "ate": ate.isoformat(),
+        "gerado_em": gerado_em,
+        "ativos": lista,
+        "resumo": {
+            "ativos": len(lista),
+            "registros": len(registros),
+            "calculadas": sum(r.motivo_abstencao is None for r in registros),
+            "abstencoes": sum(r.motivo_abstencao is not None for r in registros),
+            "recalculos": sum(r.tipo == "recalculo" for r in registros),
+            "dias": sorted({r.as_of for r in registros}),
+            "lentes": sorted({r.metodo for r in registros}),
+        },
+    }
+
+
+def renderizar_universo(contexto: dict[str, Any]) -> str:
+    return _ENV.from_string(TEMPLATE_UNIVERSO).render(**contexto)
+
+
+def gravar_universo(html: str, ate: date, pasta: Path = PASTA_SAIDA) -> Path:
+    destino = pasta / "rastreabilidade" / f"universo-{ate.isoformat()}.html"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(html, encoding="utf-8")
+    return destino
 
 
 # ── saída ─────────────────────────────────────────────────────────────────────

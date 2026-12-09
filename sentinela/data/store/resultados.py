@@ -266,3 +266,21 @@ def do_fechamento(conn: sqlite3.Connection, ate: date) -> list[Registro]:
         (ORIGINAL, PREFIXO_FECHAMENTO + "%", ate.isoformat()),
     ).fetchall()
     return [_registro(linha) for linha in linhas]
+
+
+def historico_do_fechamento(conn: sqlite3.Connection, ate: date) -> list[Registro]:
+    """Todos os registros dos fechamentos até D, originais e recálculos (F4-4).
+
+    Só leitura do que foi gravado, nada é recalculado: o relatório do universo mostra o
+    histórico imutável na ordem de ticker, lente, dia, versão e gravação.
+    """
+    if isinstance(ate, datetime) or not isinstance(ate, date):
+        raise TypeError("o histórico do fechamento vai até um dia D (date)")
+    linhas = conn.execute(
+        "SELECT id, ticker, as_of, metodo, versao, execucao_id, tipo, resultado_json, "
+        "motivo_abstencao, hash_resultado, proveniencia_json FROM resultados_analise "
+        "WHERE execucao_id LIKE ? AND as_of <= ? "
+        "ORDER BY ticker, metodo, as_of, versao, id",
+        (PREFIXO_FECHAMENTO + "%", ate.isoformat()),
+    ).fetchall()
+    return [_registro(linha) for linha in linhas]

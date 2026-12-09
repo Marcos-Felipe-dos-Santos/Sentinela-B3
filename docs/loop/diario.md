@@ -2624,3 +2624,54 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - As duas tarefas em `\Sentinela\` estão `Ready`.
 - **`docs/operacao.md`:** registro e conferência, comandos de conferir, rodar à mão, desativar e reativar (`Disable-ScheduledTask`/`Enable-ScheduledTask`) e remover (`Unregister-ScheduledTask`) da tarefa de backup, e o caso do PC ligado depois das 10h00.
 - **Pendências:** as quatro ressalvas médias da revisão que aprovou o `c5a4d2c`, inclusive o `OSError` da trava local, que o diário dava como registrado, e o caso do PC ligado depois das 10h00.
+
+## F4-4 · feat · Rastreabilidade v1 do universo — claude-code, 09/12/2026
+
+- **`resultados.historico_do_fechamento(conn, ate)`:**
+  - devolve todos os registros dos fechamentos até D, originais e recálculos, em ordem de ticker, lente, dia, versão e gravação;
+  - lê só linhas com `execucao_id` do fechamento: análises avulsas e backtest ficam de fora;
+  - `ate` precisa ser um `date`.
+- **`rastreabilidade`, relatório do universo:**
+  - `construir_universo`, `renderizar_universo` e `gravar_universo` (`outputs/rastreabilidade/universo-<D>.html`);
+  - funções puras sobre os registros: nenhum motor é chamado e nada é recalculado.
+  - **Por ativo e por registro:** dia (`as_of` = D, marcado quando retroativo), lente, versão, tipo (original ou recálculo), valor e distância ao preço ou o motivo da abstenção, fonte e data do preço (ou o motivo sem data), hash curto e `execucao_id`.
+  - **Resumo:** ativos, registros, calculados, abstenções, recálculos, dias e lentes.
+  - **Sem agregado:** nenhuma nota, valor ou rótulo agregado; aviso de revisão metodológica; autoescape do Jinja.
+- **Motivo próprio do P/VP:**
+  - o fechamento passa a gravar `raw["vp_fii"]` (competência, idade, VP por cota e `abstencao_pvp`, do F4-10) na proveniência de cada lente do ativo;
+  - a proveniência não entra no hash, então a idempotência e as divergências do F4-2 não mudam;
+  - o relatório mostra, por dia, a competência, o VP e o motivo (ou «P/VP com VP provado»);
+  - FII sem esse registro (os fechamentos de 08/12 e 09/12, anteriores a esta mudança) aparece como «P/VP do FII não registrado neste fechamento». O `fechamento.py` fica fora da linha do item: é a única forma de o relatório mostrar o P/VP sem recalcular.
+- **Par e data da abertura individual:**
+  - mostrados quando o resultado gravado traz `janela.abertura` com `par` e `data_saldo`;
+  - com perímetro individual sem essa evidência, a linha declara que o produtor não registra a evidência (`backtest.md` §13, junta D16);
+  - hoje nenhum registro do banco tem perímetro individual nem a evidência: expor o par e a data no produtor (`cvm_provider`) é trabalho do D16, fora deste item.
+- **CLI:**
+  - `relatorio` ligado, com `--banco`, `--ate` (padrão: hoje em São Paulo) e `--saida`;
+  - abre o banco só para leitura (`mode=ro`); sem banco, sai com 1;
+  - o ramo «indisponível: integração ainda pendente» ficou sem comando e saiu;
+  - os dois testes que fixavam esse estado (`tests/test_cli.py`) passaram a provar o caso sem banco, e o teste da ajuda passou a ter a descrição nova.
+- **Testes em `tests/test_rastreabilidade.py`:**
+  - o fechamento grava o P/VP na proveniência;
+  - o histórico traz originais e recálculos até D, só do fechamento;
+  - o contexto completo: linhas, fonte sem data, retroativo, recálculo, P/VP abstido, provado e não registrado;
+  - a abertura provada, sem prova e consolidada;
+  - o escape do HTML e o universo vazio;
+  - o comando `relatorio` com os motores proibidos e o arquivo do banco igual byte a byte depois da leitura.
+- **Execução real** (banco do projeto, leitura): `relatorio --ate 2026-12-09`:
+  - 758 ativos e 5173 registros (365 calculados, 4808 abstenções, 19 recálculos), dias 08/12 e 09/12, 6 lentes;
+  - 0,66 s, 146 MB de pico, HTML de 2,1 MB em `outputs/`.
+- **Mutação** (`outputs/F4-4/`, isolada, `--max-children 2`; as funções novas, `cli._relatorio`, `cli.main` e `fechamento.analisar_e_gravar`):
+  - **1ª rodada: 707/845 = 83,7%.** Sobreviventes reais:
+    - a troca entre calculados e abstenções, porque o cenário tinha 3 de cada; o cenário passou a ter 3 e 4;
+    - os textos padrão sem fonte, sem data ou sem competência, a unidade e a distância ausentes, a janela que não é objeto, a regravação do arquivo do mesmo dia, o `--ate` e o banco padrão da CLI e a mensagem do `TypeError`.
+
+    Duas condições redundantes de `construir_universo` saíram: o dia vinha de `proveniencia["fechamento"]`, e passou a ser o `as_of`, que já é D; havia ainda um `vp_fii is None` redundante.
+  - **2ª rodada: 729/836.** O mutante «`--ate` ignorado» sobrevivia só porque o teste usava `--ate` igual a hoje; ganhou uma execução com `--ate 2026-12-08` e morreu na reexecução isolada (`outputs/F4-4/mutacao-alvos.txt`).
+  - **Placar final: 730/836 = 87,3%.** Sem o `main` da CLI: 512/536 = 95,5%. Os 82 sobreviventes do `main` são textos de ajuda do argparse, na maior parte anteriores ao item.
+  - **Restantes equivalentes:**
+    - caixa do SQL;
+    - `ensure_ascii` e `encoding` sobre textos ASCII ou num sistema UTF-8;
+    - `datetime.now(None)` numa máquina já no fuso -03;
+    - seis mutantes de `analisar_e_gravar` (contagens de falha), anteriores ao item e já aceitos no F4-2.
+- **Gate** (`gate.py --item F4-4`): 6348 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual. A primeira tentativa falhou só no `--check` (linha em branco no fim do diário). Fora da linha do item: `sentinela/cli.py` (ligar o `relatorio`, pedido no próprio aceite), `sentinela/services/fechamento.py` (o P/VP na proveniência) e `tests/test_cli.py` (o estado «indisponível» que saiu).

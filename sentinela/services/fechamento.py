@@ -495,6 +495,10 @@ def analisar_e_gravar(
             "fonte_preco": bruto.get("fonte_preco"),
             "data_preco": bruto.get("data_preco"),
         }
+        if isinstance(
+            bruto.get("vp_fii"), dict
+        ):  # F4-4: o P/VP do FII com motivo próprio
+            proveniencia["vp_fii"] = bruto["vp_fii"]
         if not proveniencia["data_preco"]:
             # BUG-3-16, como no serviço: nunca `None` silencioso no registro imutável
             proveniencia["motivo_data_preco"] = (

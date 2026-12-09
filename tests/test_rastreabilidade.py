@@ -1,7 +1,13 @@
 """Relatório estático de rastreabilidade v0 (F1-12): dados de fixture, sem rede."""
 
-from datetime import date
+import json
+import sqlite3
+from contextlib import closing
+from datetime import date, datetime
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from apoio_bazin import enriquecer_bazin
@@ -10,8 +16,11 @@ from apoio_fii import enriquecer_fii
 from apoio_gordon import AS_OF_GORDON, DiaGordon, enriquecer_gordon
 
 from fii_engine import FIIEngine
+from sentinela import cli
+from sentinela.data.store import migracoes, resultados
 from sentinela.methods import registry
 from sentinela.reports import rastreabilidade
+from sentinela.services import fechamento
 from valuation_engine import ValuationEngine
 
 HOJE = date(2026, 10, 2)
@@ -446,10 +455,14 @@ def test_pvp_do_fii_mostra_competencia_idade_motivo_e_bruto(vp_fii, pvp, esperad
     dados = _fii(pvp=pvp, vp_fii=vp_fii, valores_por_fonte=brutos)
     if vp_fii["competencia"] is None:
         dados["valores_por_fonte"] = {}
-    (insumo,) = [i for i in _contexto(dados, eh_fii=True)["insumos"] if i["campo"] == "pvp"]
+    (insumo,) = [
+        i for i in _contexto(dados, eh_fii=True)["insumos"] if i["campo"] == "pvp"
+    ]
     for esperado in esperados:
         assert esperado in insumo["proveniencia"]
-    assert "VP da competência" in insumo["proveniencia"] or vp_fii["competencia"] is None
+    assert (
+        "VP da competência" in insumo["proveniencia"] or vp_fii["competencia"] is None
+    )
     assert "não pontua" not in insumo["proveniencia"]
     if vp_fii["competencia"] is None:
         assert "bruto" not in insumo["proveniencia"]
@@ -474,3 +487,247 @@ def test_pvp_do_fii_mostra_competencia_idade_motivo_e_bruto(vp_fii, pvp, esperad
 def test_texto_do_pvp_do_fii(dados, esperado):
     """F4-10: o texto exato; fonte sem P/VP ou registro que não é dicionário não entram."""
     assert rastreabilidade._texto_pvp_fii(dados) == esperado
+
+
+# ── universo (F4-4) ───────────────────────────────────────────────────────────
+
+FUSO = ZoneInfo("America/Sao_Paulo")
+D1, D2 = date(2026, 12, 8), date(2026, 12, 9)
+GRAHAM = {"versao": "2.1.0", "valor": 12.5, "unidade": "BRL",
+          "distancia_ao_preco_pct": -10.0, "abstencao": None}  # fmt: skip
+VP_ABSTIDO = {"competencia": "2026-09", "idade": 3, "valor_cota": 98.5,
+              "abstencao_pvp": "VP com mais de 2 meses: competência 2026-09"}  # fmt: skip
+VP_PROVADO = {"competencia": "2026-11", "idade": 1, "valor_cota": 101.0,
+              "abstencao_pvp": None}  # fmt: skip
+
+
+def _banco_universo(tmp_path):
+    caminho = tmp_path / "sentinela_store.db"
+    with closing(sqlite3.connect(caminho)) as conn:
+        migracoes.aplicar(conn)
+    return caminho
+
+
+def _fechar(conn, dia, analises, *, retroativo=False):
+    as_of = datetime(dia.year, dia.month, dia.day, 6, 5, tzinfo=FUSO)
+    return fechamento.analisar_e_gravar(
+        conn, sorted(analises), lambda t: analises[t], dia, as_of, retroativo
+    )
+
+
+def _analise(lentes, **dados):
+    raw = {"lentes": lentes, "fonte_preco": "B3 COTAHIST", "data_preco": "2026-12-07"}
+    return SimpleNamespace(raw=raw | dados, error=None)
+
+
+def _cenario(conn):
+    fii = {"Rendimento do FII": {"versao": "2.1.0", "abstencao": "Dados insuficientes"}}
+    _fechar(conn, D1, {
+        "AAAA3": _analise({"Graham": GRAHAM}),
+        "FIII11": _analise(fii, vp_fii=VP_ABSTIDO),
+        "SEMV11": _analise(fii),
+    })  # fmt: skip
+    _fechar(conn, D2, {
+        "AAAA3": _analise({"Graham": GRAHAM | {"valor": 13.0}}, data_preco=None),
+        "FIII11": _analise(fii, vp_fii=VP_PROVADO),
+        "SEMV11": _analise(fii),
+    }, retroativo=True)  # fmt: skip
+    _fechar(conn, D2, {"AAAA3": _analise({"Graham": GRAHAM | {"valor": 14.0}})})
+
+
+def test_fechamento_grava_o_pvp_do_fii_na_proveniencia(tmp_path):
+    with closing(sqlite3.connect(_banco_universo(tmp_path))) as conn:
+        _cenario(conn)
+        (registro,) = resultados.buscar(conn, "FIII11", as_of=D1)
+        assert registro.proveniencia["vp_fii"] == VP_ABSTIDO
+        (sem_vp,) = resultados.buscar(conn, "SEMV11", as_of=D1)
+        assert "vp_fii" not in sem_vp.proveniencia
+
+
+def test_historico_traz_originais_e_recalculos_ate_d_so_do_fechamento(tmp_path):
+    with closing(sqlite3.connect(_banco_universo(tmp_path))) as conn:
+        _cenario(conn)
+        resultados.gravar(
+            conn, ticker="AAAA3", as_of=D1, metodo="Graham", versao="2.1.0",
+            execucao_id="backtest-x", proveniencia={}, motivo_abstencao="fora",
+        )  # fmt: skip
+        ate_d1 = resultados.historico_do_fechamento(conn, D1)
+        todos = resultados.historico_do_fechamento(conn, D2)
+    assert [(r.ticker, r.as_of, r.tipo) for r in ate_d1] == [
+        ("AAAA3", "2026-12-08", "original"),
+        ("FIII11", "2026-12-08", "original"),
+        ("SEMV11", "2026-12-08", "original"),
+    ]
+    assert [(r.ticker, r.as_of, r.tipo, (r.resultado or {}).get("valor")) for r in todos] == [
+        ("AAAA3", "2026-12-08", "original", 12.5),
+        ("AAAA3", "2026-12-09", "original", 13.0),
+        ("AAAA3", "2026-12-09", "recalculo", 14.0),
+        ("FIII11", "2026-12-08", "original", None),
+        ("FIII11", "2026-12-09", "original", None),
+        ("SEMV11", "2026-12-08", "original", None),
+        ("SEMV11", "2026-12-09", "original", None),
+    ]  # fmt: skip
+    with pytest.raises(
+        TypeError, match=r"^o histórico do fechamento vai até um dia D \(date\)$"
+    ):
+        resultados.historico_do_fechamento(None, datetime(2026, 12, 9, tzinfo=FUSO))
+
+
+def test_universo_mostra_lente_versao_fonte_abstencao_e_pvp(tmp_path):
+    with closing(sqlite3.connect(_banco_universo(tmp_path))) as conn:
+        _cenario(conn)
+        registros = resultados.historico_do_fechamento(conn, D2)
+    contexto = rastreabilidade.construir_universo(registros, D2, "2026-12-09T11:00:00")
+    assert contexto["resumo"] == {
+        "ativos": 3, "registros": 7, "calculadas": 3, "abstencoes": 4, "recalculos": 1,
+        "dias": ["2026-12-08", "2026-12-09"],
+        "lentes": ["Graham", "Rendimento do FII"],
+    }  # fmt: skip
+    aaaa3, fiii11, semv11 = contexto["ativos"]
+    primeira, segunda, recalculo = aaaa3["linhas"]
+    assert primeira | {"execucao": None} == {
+        "dia": "2026-12-08", "lente": "Graham", "versao": "2.1.0", "tipo": "original",
+        "abstencao": None, "valor": "12,5000 BRL", "distancia": "-10,00%",
+        "abertura": None, "fonte": "B3 COTAHIST, preço de 2026-12-07",
+        "retroativo": False, "hash": primeira["hash"], "execucao": None,
+    }  # fmt: skip
+    assert primeira["execucao"].startswith("fechamento:2026-12-08:")
+    assert len(primeira["hash"]) == 12
+    assert segunda["retroativo"] is True
+    assert segunda["fonte"] == "B3 COTAHIST; data do preço não informada"
+    assert (recalculo["tipo"], recalculo["valor"]) == ("recalculo", "14,0000 BRL")
+    assert fiii11["linhas"][0]["abstencao"] == "Dados insuficientes"
+    assert fiii11["pvp"] == [
+        {"dia": "2026-12-08", "competencia": "2026-09", "valor_cota": "98,5000",
+         "motivo": "VP com mais de 2 meses: competência 2026-09"},
+        {"dia": "2026-12-09", "competencia": "2026-11", "valor_cota": "101,0000",
+         "motivo": rastreabilidade.PVP_PROVADO},
+    ]  # fmt: skip
+    assert semv11["pvp"] == [
+        {"dia": d, "competencia": "ausente", "valor_cota": "ausente",
+         "motivo": rastreabilidade.PVP_NAO_REGISTRADO}
+        for d in ("2026-12-08", "2026-12-09")
+    ]  # fmt: skip
+    assert aaaa3["pvp"] == []
+
+
+def _registro(**campos):
+    base = {"id": 1, "ticker": "BANC3", "as_of": "2026-12-08", "metodo": "Bancos",
+            "versao": "1.1.0", "execucao_id": "fechamento:x", "tipo": "original",
+            "resultado": None, "motivo_abstencao": "m", "hash_resultado": "a" * 64,
+            "proveniencia": {}}  # fmt: skip
+    return resultados.Registro(**(base | campos))
+
+
+def test_universo_mostra_a_abertura_individual_so_quando_registrada():
+    provada = {"janela": {"perimetro": "individual, sem controladas",
+                          "abertura": {"par": "1.02.02.01 Participações", "data_saldo": "2024-12-31"}}}  # fmt: skip
+    sem_prova = {
+        "janela": {"proveniencia": {"perimetro": "individual, sem controladas"}}
+    }
+    consolidado = {"janela": {"perimetro": "07526557000100/empresa/controladores"}}
+    linhas = [
+        rastreabilidade._linha_do_universo(
+            _registro(resultado=r, motivo_abstencao=None)
+        )
+        for r in (provada, sem_prova, consolidado)
+    ]
+    assert [linha["abertura"] for linha in linhas] == [
+        "par 1.02.02.01 Participações, saldo em 2024-12-31",
+        rastreabilidade.ABERTURA_NAO_REGISTRADA,
+        None,
+    ]
+    assert linhas[2]["valor"] == "valor ausente"
+
+
+def test_universo_escapa_o_texto_gravado():
+    registro = _registro(motivo_abstencao="<script>alert(1)</script>")
+    html = rastreabilidade.renderizar_universo(
+        rastreabilidade.construir_universo([registro], D1, "agora")
+    )
+    assert "<script>alert(1)</script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert "Não é consultoria financeira" in html
+
+
+def test_universo_vazio():
+    contexto = rastreabilidade.construir_universo([], D1, "agora")
+    assert contexto["ativos"] == []
+    assert "Nenhum registro de fechamento até 2026-12-08" in (
+        rastreabilidade.renderizar_universo(contexto)
+    )
+
+
+def test_comando_relatorio_le_sem_recalcular_nem_escrever_no_banco(tmp_path, capsys):
+    banco = _banco_universo(tmp_path)
+    with closing(sqlite3.connect(banco)) as conn:
+        _cenario(conn)
+    antes = banco.read_bytes()
+    proibido = AssertionError("o relatório do universo não chama motores")
+    with (
+        patch("valuation_engine.ValuationEngine", side_effect=proibido),
+        patch("fii_engine.FIIEngine", side_effect=proibido),
+        patch("market_engine.MarketEngine", side_effect=proibido),
+    ):
+        codigo = cli.main(["relatorio", "--banco", str(banco), "--ate", "2026-12-09",
+                           "--saida", str(tmp_path / "saida")])  # fmt: skip
+    assert codigo == 0
+    saida = json.loads(capsys.readouterr().out)
+    arquivo = tmp_path / "saida" / "rastreabilidade" / "universo-2026-12-09.html"
+    assert saida["arquivo"] == str(arquivo)
+    assert saida["resumo"]["registros"] == 7
+    html = arquivo.read_text(encoding="utf-8")
+    assert "FIII11" in html and "VP com mais de 2 meses" in html
+    assert "recalculo" in html and "(retroativo)" in html
+    assert banco.read_bytes() == antes
+    assert cli.main(["relatorio", "--banco", str(banco), "--ate", "2026-12-08",
+                     "--saida", str(tmp_path / "saida")]) == 0  # fmt: skip
+    assert json.loads(capsys.readouterr().out)["resumo"]["registros"] == 3
+
+
+def test_universo_casos_sem_fonte_unidade_distancia_ou_competencia():
+    sem_nada = _registro(
+        metodo="Rendimento do FII", motivo_abstencao=None, resultado={"valor": 9.5},
+        proveniencia={"vp_fii": {"competencia": None, "valor_cota": None,
+                                 "abstencao_pvp": "VP inválido"}},
+    )  # fmt: skip
+    linha = rastreabilidade._linha_do_universo(sem_nada)
+    assert (linha["valor"], linha["distancia"]) == ("9,5000", None)
+    assert linha["fonte"] == "fonte não registrada; data do preço não registrada"
+    assert rastreabilidade._abertura_registrada({"janela": "não é objeto"}) is None
+    (ativo,) = rastreabilidade.construir_universo([sem_nada], D1, "agora")["ativos"]
+    assert ativo["pvp"] == [
+        {
+            "dia": "2026-12-08",
+            "competencia": "ausente",
+            "valor_cota": "ausente",
+            "motivo": "VP inválido",
+        }
+    ]
+
+
+def test_gravar_universo_sobrescreve_o_relatorio_do_mesmo_dia(tmp_path):
+    for html in ("<p>um</p>", "<p>dois</p>"):
+        destino = rastreabilidade.gravar_universo(html, D1, tmp_path)
+    assert destino == tmp_path / "rastreabilidade" / "universo-2026-12-08.html"
+    assert destino.read_text(encoding="utf-8") == "<p>dois</p>"
+
+
+def test_comando_relatorio_padrao_hoje_e_banco_do_projeto(
+    tmp_path, monkeypatch, capsys
+):
+    from sentinela.data.store import unico
+
+    banco = _banco_universo(tmp_path)
+    with closing(sqlite3.connect(banco)) as conn:
+        _cenario(conn)
+    monkeypatch.setattr(unico, "caminho_padrao", lambda: str(banco))
+    assert cli.main(["relatorio", "--saida", str(tmp_path / "saida")]) == 0
+    hoje = datetime.now(FUSO).date()
+    saida = json.loads(capsys.readouterr().out)
+    assert saida["arquivo"] == str(
+        tmp_path / "saida" / "rastreabilidade" / f"universo-{hoje.isoformat()}.html"
+    )
+    assert saida["resumo"]["registros"] == 7  # D2 < hoje: tudo entra
+    html = Path(saida["arquivo"]).read_text(encoding="utf-8")
+    assert f"Gerado em {hoje.isoformat()}T" in html

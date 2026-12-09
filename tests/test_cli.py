@@ -69,10 +69,11 @@ def test_offline_sem_banco_util_devolve_motivo(tmp_path, capsys, criar):
     assert caminho.exists() == criar
 
 
-@pytest.mark.parametrize("cmd", ["relatorio"])
-def test_comando_ainda_sem_produtor_informa_pendencia(capsys, cmd):
-    assert _cli().main([cmd]) == 2
-    assert "indisponível" in capsys.readouterr().err
+def test_relatorio_sem_banco_informa_e_sai_com_um(tmp_path, capsys):
+    banco = tmp_path / "nao-existe.db"
+    assert _cli().main(["relatorio", "--banco", str(banco)]) == 1
+    assert capsys.readouterr().err == f"banco não encontrado: {banco.resolve()}\n"
+    assert not (tmp_path / "rastreabilidade").exists()
 
 
 def test_backfill_delega_argumentos_sem_modificar(tmp_path, monkeypatch):
@@ -271,11 +272,11 @@ def test_resultado_sem_sucesso_sai_com_codigo_um(servico_espiao, capsys):
 
 
 def test_argv_do_processo_e_lido_sem_o_nome_do_programa(monkeypatch, capsys):
-    monkeypatch.setattr("sys.argv", ["sentinela", "relatorio"])
-    assert _cli().main() == 2
-    assert capsys.readouterr().err == (
-        "relatorio indisponível: integração ainda pendente\n"
+    monkeypatch.setattr(
+        "sys.argv", ["sentinela", "relatorio", "--banco", "/nao-existe/b.db"]
     )
+    assert _cli().main() == 1
+    assert capsys.readouterr().err == "banco não encontrado: /nao-existe/b.db\n"
 
 
 def test_sem_comando_recusa(capsys):
@@ -297,7 +298,7 @@ def test_ajuda_lista_comandos_e_descricoes(capsys):
         "analisa um ativo no corte informado",
         "chama o produtor de dados históricos",
         "fechamento diário e digest",
-        "integração prevista no F4-4",
+        "rastreabilidade do universo pelos fechamentos gravados",
     ):
         assert texto in ajuda
     with pytest.raises(SystemExit):

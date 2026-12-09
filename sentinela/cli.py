@@ -171,6 +171,34 @@ def _backup(args: argparse.Namespace) -> int:
     return codigo
 
 
+def _relatorio(args: argparse.Namespace) -> int:
+    """Relatório do universo (F4-4): o histórico imutável dos fechamentos até D, só leitura."""
+    import sqlite3
+    from contextlib import closing
+    from datetime import date
+
+    from sentinela.data.store import resultados, unico
+    from sentinela.reports import rastreabilidade
+
+    agora = datetime.now(FUSO_SP)
+    ate = date.fromisoformat(args.ate) if args.ate else agora.date()
+    banco = (args.banco or Path(unico.caminho_padrao())).resolve()
+    if not banco.is_file():
+        print(f"banco não encontrado: {banco}", file=sys.stderr)
+        return 1
+    with closing(sqlite3.connect(f"{banco.as_uri()}?mode=ro", uri=True)) as conn:
+        registros = resultados.historico_do_fechamento(conn, ate)
+    contexto = rastreabilidade.construir_universo(
+        registros, ate, agora.isoformat(timespec="seconds")
+    )
+    destino = rastreabilidade.gravar_universo(
+        rastreabilidade.renderizar_universo(contexto), ate, args.saida
+    )
+    print(json.dumps({"arquivo": str(destino), "resumo": contexto["resumo"]},
+                     ensure_ascii=False))  # fmt: skip
+    return 0
+
+
 def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str]):
     """As cargas do backfill do ano de D, com o estado na pasta do fechamento de D.
 
@@ -258,17 +286,22 @@ def main(argv: list[str] | None = None) -> int:
         "--restauracao-completa", action="store_true",
         help="faz a restauração completa de teste mesmo fora do domingo",
     )  # fmt: skip
-    comandos.add_parser("relatorio", help="integração prevista no F4-4")
+    relatorio = comandos.add_parser(
+        "relatorio",
+        help="rastreabilidade do universo pelos fechamentos gravados (F4-4)",
+    )
+    relatorio.add_argument(
+        "--banco", type=Path, help="banco único (padrão: o do projeto)"
+    )
+    relatorio.add_argument("--ate", help="último dia D (AAAA-MM-DD; padrão: hoje)")
+    relatorio.add_argument("--saida", type=Path, default=Path("outputs"))
     args = parser.parse_args(argumentos)
     if args.comando == "fechamento":
         return _fechamento(args)
     if args.comando == "backup":
         return _backup(args)
-    if args.comando != "analisar":
-        print(
-            f"{args.comando} indisponível: integração ainda pendente", file=sys.stderr
-        )
-        return 2
+    if args.comando == "relatorio":
+        return _relatorio(args)
     if args.banco is not None and not args.offline:
         analisar.error("--banco exige --offline")
     return _analisar(args)
