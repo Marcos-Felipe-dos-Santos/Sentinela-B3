@@ -375,7 +375,7 @@ def coletar_e_medir(
                 estado = OK
                 registro["ultima_coleta_ok"] = _iso(coleta)
         cobertura = fonte.cobertura(conn)
-        if cobertura is None and registro["ultima_coleta_ok"] and fonte.nome != "cotahist":
+        if cobertura is None and registro["ultima_coleta_ok"] and fonte.nome not in {"cotahist", "ipca"}:
             cobertura = dia_local(datetime.fromisoformat(registro["ultima_coleta_ok"]))
         esperada = fonte.esperada(dia)
         atraso = fonte.atraso(esperada, cobertura)
@@ -1076,7 +1076,8 @@ def fontes_padrao(
         if "resumo" not in memo_macro:
             try:
                 memo_macro["resumo"] = macro.gravar_series(
-                    conn, provedor_macro, coleta=coleta, datas=[dia]
+                    conn, provedor_macro, coleta=coleta, datas=[dia],
+                    janela=(date(dia.year - 5, 1, 1), dia),
                 )
             except Exception as erro:  # noqa: BLE001 - uma chamada só, a falha vale para todas
                 memo_macro["resumo"] = erro
@@ -1179,6 +1180,21 @@ def fontes_padrao(
             datetime.fromisoformat(ultima)
         ) < primeiro_do_mes(d)
 
+    def _ipca_esperado(d: date) -> date:
+        (mes,) = conn.execute(
+            "SELECT MAX(data) FROM series_macro "
+            "WHERE serie = 'ipca_divulgacao' AND divulgacao < ?",
+            (d.isoformat(),),
+        ).fetchone()
+        return date.fromisoformat(mes) if mes is not None else d
+
+    def _cobertura_ipca(conexao: sqlite3.Connection) -> date | None:
+        (mes,) = conexao.execute(
+            "SELECT MAX(data) FROM series_macro WHERE serie = 'ipca_sidra' AND data <= ?",
+            (_ipca_esperado(dia).isoformat(),),
+        ).fetchone()
+        return date.fromisoformat(mes) if mes is not None else None
+
     def _proventos(companhias: Sequence[int]) -> Callable[[], dict]:
         def coletar() -> dict:
             falhas = {}
@@ -1228,7 +1244,7 @@ def fontes_padrao(
         Fonte("tesouro", familia("tesouro"), _dia_util, _sem_cobertura, dia_util_anterior, 1, uteis),
         Fonte("anbima", familia("anbima"), _anbima_vence, _sem_cobertura, primeiro_do_mes, 31),
         Fonte("focus", familia("focus"), _todo_dia, _sem_cobertura, _no_dia, 7),
-        Fonte("ipca", familia("ipca"), _todo_dia, _sem_cobertura, _no_dia, 7),
+        Fonte("ipca", familia("ipca"), _todo_dia, _cobertura_ipca, _ipca_esperado, 7),
         Fonte(
             "selic", familia("selic"), _dia_util,
             _maximo("SELECT MAX(data) FROM series_macro WHERE serie = 'sgs_432'"),

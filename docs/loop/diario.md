@@ -2824,3 +2824,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** O gate considera o estado final e a lacuna deixada por falha sem pregão.
 - **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
+
+### F4-R2-G1 — fix: collect and measure monthly IPCA in the daily close
+
+- **Executor:** codex
+- **O que foi feito:** Fechamento carrega índices mensais do SIDRA e mede a competência publicada.
+- **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.

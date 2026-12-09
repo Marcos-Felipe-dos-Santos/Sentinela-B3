@@ -803,8 +803,9 @@ def _fontes_padrao(
 
     chamadas = []
 
-    def gravar_series(conexao, provedor, *, coleta, datas):
+    def gravar_series(conexao, provedor, *, coleta, datas, janela):
         assert (conexao, provedor) == (conn, "p")
+        assert janela == (date(datas[0].year - 5, 1, 1), datas[0])
         chamadas.append(("macro", coleta, tuple(datas)))
         if isinstance(resumo, Exception):
             raise resumo
