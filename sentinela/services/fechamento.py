@@ -768,9 +768,15 @@ def executar(
         except Exception as erro:  # noqa: BLE001 - o digest registra a falha do risco
             quadro = {"motivo": f"risco da carteira indisponível: {erro}"}
         try:
-            secao_risco = digest.secao_de_risco(quadro, dia, saida / "risco")
+            secao_risco = digest.secao_de_risco(
+                quadro, dia, saida / "risco", retroativo=retroativo
+            )
         except (OSError, ValueError) as erro:
             bloqueios.append(f"saída ilegível: {erro}")
+        except Exception as erro:  # noqa: BLE001 - o digest deve sair mesmo com erro no risco
+            secao_risco = {
+                "motivo": f"risco da carteira indisponível: {type(erro).__name__}: {erro}"
+            }
     registro_do_dia = {
         "dia": dia.isoformat(), "estado": estado, "as_of": _iso(as_of), "janela": janela,
         "retroativo": int(retroativo), "versao_codigo": versao_codigo,

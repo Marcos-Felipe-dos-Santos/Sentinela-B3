@@ -189,14 +189,24 @@ def _quadros_ate(pasta: Path, dia: date) -> list[tuple[str, Mapping]]:
     return quadros
 
 
-def secao_de_risco(quadro: Mapping, dia: date, pasta: Path) -> dict:
+def secao_de_risco(
+    quadro: Mapping, dia: date, pasta: Path, *, retroativo: bool = False
+) -> dict:
     """Grava o quadro de concentração de D e devolve a seção de risco do digest (ficha §5).
 
     Só entram alertas de concentração demonstrados e o motivo de indisponibilidade. O E6 de cada
     (dimensão, categoria) sai do histórico dos quadros gravados até D: quadro abstido suspende o
     alerta; categoria ausente num quadro válido pesa zero; categoria «não demonstrada» não alerta.
-    Gravar de novo o mesmo D substitui o quadro do dia, sem duplicar evento.
+    A reexecução retroativa só mostra a abstenção da carteira em D.
     """
+    if retroativo:
+        return {
+            "motivo": risco_carteira.MOTIVO_RETROATIVO,
+            "data_preco": None,
+            "alertas": [],
+            "eventos": [],
+            "fora_do_escopo": [],
+        }
     pasta.mkdir(parents=True, exist_ok=True)
     texto = dia.isoformat()
     (pasta / f"{texto}.json").write_text(

@@ -2812,3 +2812,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** Calendário oficial preserva pregões sem carga e o drawdown abstém com lacuna.
 - **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
+
+### F4-R2-C9 — fix: preserve official risk history during retroactive runs
+
+- **Executor:** codex
+- **O que foi feito:** O fechamento retroativo preserva o quadro de risco e suprime E6.
+- **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
