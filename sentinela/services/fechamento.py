@@ -825,48 +825,42 @@ def _desfazer(conn: sqlite3.Connection) -> None:
 
 
 def backup_anterior(conn: sqlite3.Connection, saida: Path, dia: date) -> list[dict]:
-    """O backup diário (F4-5) do último dia `concluido` antes de D, lido de `<saida>/backup/`.
+    """Mantém o Bloqueio de backup até um backup verificado de data posterior.
 
-    Falhou, ou ficou sem estado final, vira Bloqueio (ficha §4, decisão de 09/12/2026);
-    ausente (a tarefa das 10h00 não rodou) ou dispensado às 10h00 num dia que depois ficou
-    `concluido`, aviso. Só o backup concluído não gera ocorrência; estado desconhecido vira
-    Bloqueio (4ª rodada do F4-5). O Bloqueio não tira o
-    fechamento de D de `concluido` (revisão 1 do F4-5).
+    Se não houver Bloqueio, avisa quando o último fechamento concluído ficou sem backup.
+    Um backup verificado continua válido se o fechamento de origem for reexecutado.
     """
     from sentinela.services import backup_diario
 
-    (ultimo,) = conn.execute(
-        "SELECT MAX(dia) FROM fechamentos WHERE dia < ? AND estado = ?",
-        (dia.isoformat(), CONCLUIDO),
-    ).fetchone()
-    if ultimo is None:
-        return []
-    estado = backup_diario.estado_do_dia(
-        Path(saida) / "backup", date.fromisoformat(ultimo)
+    dias = conn.execute(
+        "SELECT dia, estado FROM fechamentos WHERE dia < ? ORDER BY dia DESC",
+        (dia.isoformat(),),
     )
-    if estado is None:
-        return [
-            {"nivel": AVISO, "tipo": "backup", "origem": ultimo,
-             "motivo": f"backup de {ultimo} não executado"}
-        ]  # fmt: skip
-    if estado.get("estado") == backup_diario.NAO_EXECUTADO:
-        return [
-            {"nivel": AVISO, "tipo": "backup", "origem": ultimo,
-             "motivo": f"backup de {ultimo} não executado: o fechamento não estava "
-                       "concluído na hora do backup"}
-        ]  # fmt: skip
-    if estado.get("estado") in (backup_diario.FALHOU, backup_diario.INICIADO):
-        motivo = estado.get("motivo") or "sem estado final"
-        return [
-            {"nivel": BLOQUEIO, "tipo": "backup", "origem": ultimo,
-             "motivo": f"backup de {ultimo} falhou: {motivo}"}
-        ]  # fmt: skip
-    if estado.get("estado") == backup_diario.CONCLUIDO:
-        return []
-    return [  # estado que o backup diário não grava: não se presume verificado
-        {"nivel": BLOQUEIO, "tipo": "backup", "origem": ultimo,
-         "motivo": f"backup de {ultimo} em estado desconhecido: {estado.get('estado')}"}
-    ]  # fmt: skip
+    pasta = Path(saida) / "backup"
+    aviso = []
+    ultimo_concluido_visto = False
+    for origem, estado_fechamento in dias:
+        registro = backup_diario.estado_do_dia(pasta, date.fromisoformat(origem))
+        if registro is not None:
+            estado = registro.get("estado")
+            if estado == backup_diario.CONCLUIDO:
+                break
+            if estado != backup_diario.NAO_EXECUTADO:
+                if estado in (backup_diario.FALHOU, backup_diario.INICIADO):
+                    motivo = registro.get("motivo") or "sem estado final"
+                    mensagem = f"backup de {origem} falhou: {motivo}"
+                else:
+                    mensagem = f"backup de {origem} em estado desconhecido: {estado}"
+                return [{"nivel": BLOQUEIO, "tipo": "backup", "origem": origem,
+                         "motivo": mensagem}]  # fmt: skip
+        if estado_fechamento == CONCLUIDO and not ultimo_concluido_visto:
+            ultimo_concluido_visto = True
+            mensagem = f"backup de {origem} não executado"
+            if registro is not None:
+                mensagem += ": o fechamento não estava concluído na hora do backup"
+            aviso = [{"nivel": AVISO, "tipo": "backup", "origem": origem,
+                      "motivo": mensagem}]  # fmt: skip
+    return aviso
 
 
 def _banco_ilegivel(

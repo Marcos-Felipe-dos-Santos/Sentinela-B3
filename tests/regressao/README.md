@@ -463,6 +463,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-74 | Cabeçalho inválido na seção presente do Informe impede recuo de VP, P/VP e DY | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_74_informe_com_cabecalho_invalido.py` | F4-R2-C1 | corrigido |
 | BUG-4-72 | Backup para E exige montagem drvfs antes de criar o destino ou copiar | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_72_backup_sem_montagem_e.py` | F4-R2-C7 | corrigido |
 | BUG-4-75 | Fechamento só confirma estado após publicar incidentes, saúde e digest | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_75_fechamento_publica_antes_do_estado.py` | F4-R2-C3 | corrigido |
+| BUG-4-73 | Bloqueio de backup persiste até uma cópia verificada posterior | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_73_bloqueio_backup_persistente.py` | F4-R2-G3 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

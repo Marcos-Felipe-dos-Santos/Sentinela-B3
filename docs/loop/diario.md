@@ -2776,3 +2776,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** Fechamento só confirma estado após publicar incidentes, saúde e digest.
 - **Verificações:** Três pontos de falha reproduzidos, com estado final falhou e evidência após a correção. Exceções ordinárias no risco passam a gerar digest com abstenção. Suíte integrada com 6445 passed, 1 skipped e 1 xfailed. Mutação isolada da função executar, 149/498 mortos na rodada anterior ao ajuste do texto de risco. Golden igual.
+
+### F4-R2-G3 — fix: retain backup block until a later verified backup
+
+- **Executor:** codex
+- **O que foi feito:** Bloqueio de backup persiste até uma cópia verificada posterior.
+- **Verificações:** Os dois casos reproduziram aviso indevido no lugar de Bloqueio e passaram com a correção. Suíte integrada com 6445 passed, 1 skipped e 1 xfailed. Mutação isolada da consulta ao estado anterior, 32/72 mortos. Golden igual.
