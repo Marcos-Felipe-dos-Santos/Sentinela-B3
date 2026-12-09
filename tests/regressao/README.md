@@ -465,6 +465,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-75 | Fechamento só confirma estado após publicar incidentes, saúde e digest | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_75_fechamento_publica_antes_do_estado.py` | F4-R2-C3 | corrigido |
 | BUG-4-73 | Bloqueio de backup persiste até uma cópia verificada posterior | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_73_bloqueio_backup_persistente.py` | F4-R2-G3 | corrigido |
 | BUG-4-77 | Retenção conta dias distintos com cópia presente e SHA-256 conferido | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_77_retencao_conta_copias_verificadas.py` | F4-R2-C6 | corrigido |
+| BUG-4-76 | A CLI recusa pasta de saída versionável dentro do repositório | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_76_cli_saida_versionavel.py` | F4-R2-CLI | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

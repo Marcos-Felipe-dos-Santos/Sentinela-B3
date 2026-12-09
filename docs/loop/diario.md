@@ -2788,3 +2788,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** Retenção conta dias distintos com cópia presente e SHA-256 conferido.
 - **Verificações:** A regressão reproduziu exclusão excessiva. Após a correção, somente o backup do dia mais antigo foi removido. Testes de backup e golden conferidos. Mutação isolada no relatório outputs/r2-rodada-restante-mutmut.txt.
+
+### F4-R2-CLI — fix: reject tracked output directories in the operational CLI
+
+- **Executor:** codex
+- **O que foi feito:** A CLI recusa pasta de saída versionável dentro do repositório.
+- **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.

@@ -11,6 +11,28 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 FUSO_SP = ZoneInfo("America/Sao_Paulo")
+RAIZ_REPO = Path(__file__).resolve().parents[1]
+
+
+def _saida_protegida(texto: str) -> Path:
+    import subprocess
+
+    caminho = Path(texto)
+    destino = caminho.resolve()
+    if not (RAIZ_REPO / ".git").exists() or not destino.is_relative_to(RAIZ_REPO):
+        return caminho
+    relativo = destino.relative_to(RAIZ_REPO)
+    try:
+        ignorado = subprocess.run(
+            ["git", "check-ignore", "--quiet", "--", relativo.as_posix() + "/"],
+            cwd=RAIZ_REPO,
+            check=False,
+        ).returncode == 0
+    except OSError:
+        ignorado = False
+    if not ignorado:
+        raise argparse.ArgumentTypeError("a pasta de saída dentro do repositório deve ser ignorada pelo Git")
+    return caminho
 
 
 def _instante(texto: str) -> datetime:
@@ -304,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     fecha = comandos.add_parser("fechamento", help="fechamento diário e digest")
     fecha.add_argument("--as-of", type=_instante, help="retroativo, pedido pelo Marcos")
     fecha.add_argument("--banco", type=Path, help="banco único (padrão: o do projeto)")
-    fecha.add_argument("--saida", type=Path, default=Path("outputs"))
+    fecha.add_argument("--saida", type=_saida_protegida, default="outputs")
     fecha.add_argument(
         "--watchlist", type=Path, help="um ticker por linha, arquivo local"
     )
@@ -319,7 +341,7 @@ def main(argv: list[str] | None = None) -> int:
         "--destino", type=Path, default=Path("/mnt/e/sentinela-backups"),
         help="raiz dos backups; o diário fica em <destino>/diario",
     )  # fmt: skip
-    copia.add_argument("--saida", type=Path, default=Path("outputs"))
+    copia.add_argument("--saida", type=_saida_protegida, default="outputs")
     copia.add_argument(
         "--local", type=Path, default=Path.home() / ".cache" / "sentinela-backup",
         help="snapshot e restauração de teste, no disco do WSL (nunca o /tmp)",
@@ -336,13 +358,13 @@ def main(argv: list[str] | None = None) -> int:
         "--banco", type=Path, help="banco único (padrão: o do projeto)"
     )
     relatorio.add_argument("--ate", help="último dia D (AAAA-MM-DD; padrão: hoje)")
-    relatorio.add_argument("--saida", type=Path, default=Path("outputs"))
+    relatorio.add_argument("--saida", type=_saida_protegida, default="outputs")
     quadro = comandos.add_parser(
         "risco", help="risco descritivo da carteira em D, só local em outputs/ (F4-7)"
     )
     quadro.add_argument("--banco", type=Path, help="banco único (padrão: o do projeto)")
     quadro.add_argument("--ate", help="dia D (AAAA-MM-DD; padrão: hoje)")
-    quadro.add_argument("--saida", type=Path, default=Path("outputs"))
+    quadro.add_argument("--saida", type=_saida_protegida, default="outputs")
     args = parser.parse_args(argumentos)
     if args.comando == "risco":
         return _risco(args)
