@@ -2418,3 +2418,23 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - o teste da execução fora da janela passou a conferir o texto do aviso.
 - **Mutação** (`outputs/F4-3d/`, isolada, `--max-children 2`, `x_dentro_da_janela*`): 5/6 = 83%. O sobrevivente troca `astimezone(FUSO)` por `astimezone(None)`: com a máquina em -03, é equivalente (o mesmo caso do F4-3a). `JANELA` é constante de módulo, fora do alcance do mutmut, mas os testes de 09h30, 09h59 e 10h00 a cobrem.
 - **Gate** (`gate.py --item F4-3d`): 6279 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual (6ad8308191a7c971…). O aviso «fora da linha do item» vem do README e da regressão, que a linha do item cita como «regressão BUG-4-70».
+
+## F4-5 · `[!]` · Backup após o fechamento não cabe no tempo da tarefa — claude-code, 09/12/2026
+
+- **Conflito:**
+  - a ficha (§1 e §4) manda o backup rodar depois do estado `concluido`, com a falha do backup como bloqueio;
+  - o aceite pede snapshot, manifesto, checksum, restauração de teste e retenção de três backups;
+  - o backup verificado atual (`python -m sentinela.data.store.backup`) levou cerca de **4h15** no banco real de 32 GB em 08/12 (das 16h07 às 20h23, `outputs/F4-3-limpo/`);
+  - o fechamento leva cerca de 3 h (3:01:06 em 09/12);
+  - juntos, passam do limite de 6 h da tarefa registrada (`ExecutionTimeLimit` PT6H): a tarefa seria encerrada durante o backup.
+- **Onde vai o tempo** (leitura do código, sem medição por etapa):
+  - contagem `COUNT(*)` de todas as tabelas na origem, na cópia, de novo na cópia e no banco restaurado (cerca de cinco varreduras completas; `demonstracoes` tem 67,7 milhões de linhas);
+  - a cópia gravada no `/mnt/e`, disco do Windows lento a partir do WSL;
+  - o SHA-256 relido do `/mnt/e`;
+  - a restauração completa no `TMPDIR` local (mais 32 GB no disco do WSL).
+- **Opções para o Marcos:**
+  - (a) backup na mesma tarefa, com o limite da tarefa ampliado (por exemplo, 10 h);
+  - (b) tarefa própria de backup depois da janela (por exemplo, às 10h00), só se o dia estiver `concluido`, com a falha visível no fechamento seguinte;
+  - (c) backup diário mais leve: snapshot, checksum e `quick_check`, com a restauração completa de teste noutra cadência (por exemplo, semanal).
+  - **Recomendação do executor:** (b), mais as otimizações técnicas que não mudam a prova (contar uma vez por banco e gravar o snapshot no disco local antes de copiar). O fechamento fica independente do backup, e cada um tem o próprio limite de tempo.
+- **Independentes:** `fila.py independentes F4-5` devolve lista vazia. A linha do F4-5 cita um caminho fora do repositório (`/mnt/e/...`), que o script não sabe comparar, e por precaução ele não libera nenhum item. Pela política (Item bloqueado), o loop para aqui. O F4-6 e o F4-4 esperam a decisão sobre o F4-5 ou a liberação explícita do Marcos.
