@@ -559,7 +559,12 @@ def test_avaliar_sem_carteira(conn):
 
 
 def _mercado(conn, n, tickers):
-    dias = [date(2024, 1, 1) + timedelta(days=i) for i in range(n)]
+    dias = []
+    dia = date(2024, 1, 1)
+    while len(dias) < n:
+        if fechamento.eh_pregao(dia):
+            dias.append(dia)
+        dia += timedelta(days=1)
     gerador = random.Random(3)
     nivel = 100.0
     for dia in dias:
@@ -791,10 +796,11 @@ def test_comando_risco_sem_banco(tmp_path, capsys):
 def test_comando_risco_grava_so_em_outputs_e_nao_escreve_no_banco(
     tmp_path, monkeypatch, capsys
 ):
+    hoje = datetime.now(FUSO).date()
     banco = tmp_path / "banco.db"
     with closing(sqlite3.connect(banco)) as conexao:
         migracoes.aplicar(conexao)
-        _cotacao(conexao, "AAAA3", date(2026, 12, 7), 10.0)
+        _cotacao(conexao, "AAAA3", fechamento.dia_util_anterior(hoje), 10.0)
         _carteira(conexao, ("AAAA3", 2))
         conexao.commit()
     antes = banco.read_bytes()
@@ -808,7 +814,6 @@ def test_comando_risco_grava_so_em_outputs_e_nao_escreve_no_banco(
         lambda conexao, dia: lambda *a: {"retorno": None, "abstencao": "x"},
     )  # fmt: skip
     saida = tmp_path / "saida"
-    hoje = datetime.now(FUSO).date()
     assert cli.main(["risco", "--banco", str(banco), "--ate", hoje.isoformat(),
                      "--saida", str(saida)]) == 0  # fmt: skip
     impresso = json.loads(capsys.readouterr().out)

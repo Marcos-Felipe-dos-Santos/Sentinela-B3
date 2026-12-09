@@ -2806,3 +2806,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** COTAHIST inválido ou sem cotação válida não prova cobertura.
 - **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
+
+### F4-R2-C8 — fix: preserve missing official sessions in risk series
+
+- **Executor:** codex
+- **O que foi feito:** Calendário oficial preserva pregões sem carga e o drawdown abstém com lacuna.
+- **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.

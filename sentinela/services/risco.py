@@ -414,13 +414,22 @@ MOTIVO_SEM_CARTEIRA = "carteira sem posição registrada no banco"
 
 
 def pregoes_do_banco(conn, dia: date, n: int = JANELA_PREGOES) -> list[date]:
-    """Os `n` últimos pregões encerrados antes de D (dias com cotação à vista no banco)."""
-    linhas = conn.execute(
-        "SELECT DISTINCT data FROM precos WHERE tipo_mercado = '010' AND data < ? "
-        "ORDER BY data DESC LIMIT ?",
-        (dia.isoformat(), n),
-    ).fetchall()
-    return sorted(date.fromisoformat(d) for (d,) in linhas)
+    """Calendário dos últimos pregões encerrados antes de D, desde o início da carga."""
+    from sentinela.services.fechamento import dia_util_anterior
+
+    (primeira,) = conn.execute(
+        "SELECT MIN(data) FROM precos WHERE tipo_mercado = '010' AND data < ?",
+        (dia.isoformat(),),
+    ).fetchone()
+    if primeira is None:
+        return []
+    inicio = date.fromisoformat(primeira)
+    pregoes = []
+    atual = dia_util_anterior(dia)
+    while atual >= inicio and len(pregoes) < n:
+        pregoes.append(atual)
+        atual = dia_util_anterior(atual)
+    return pregoes[::-1]
 
 
 def carteira_do_banco(conn) -> list[tuple[str, float]]:
@@ -500,7 +509,8 @@ def retornos_do_ibovespa(
 
 
 def retornos_totais(
-    calcular, ticker: str, cnpj: str | None, pregoes: Sequence[date]
+    calcular, ticker: str, cnpj: str | None, pregoes: Sequence[date], *,
+    com_carga: set[date] | None = None,
 ) -> tuple[list[tuple[date, float | None]], dict[str, int]]:
     """Retorno total nominal entre pregões adjacentes pela regra do backtest (F3-8).
 
@@ -509,6 +519,10 @@ def retornos_totais(
     """
     serie, motivos = [], defaultdict(int)
     for anterior, atual in pairwise(pregoes):
+        if com_carga is not None and (anterior not in com_carga or atual not in com_carga):
+            serie.append((atual, None))
+            motivos["pregão oficial sem carga COTAHIST"] += 1
+            continue
         resultado = calcular(ticker, cnpj, anterior, atual)
         valor = resultado.get("retorno")
         if _valido(valor):
@@ -620,6 +634,13 @@ def avaliar(
         return relatorio
     pesos = quadro["pesos"]["ativo"]
     identidades = {p.ticker: p for p in posicoes}
+    com_carga = {
+        date.fromisoformat(data)
+        for (data,) in conn.execute(
+            "SELECT DISTINCT data FROM precos WHERE tipo_mercado = '010' "
+            "AND data >= ? AND data < ?", (pregoes[0].isoformat(), dia.isoformat()),
+        )
+    }
     ibov = retornos_do_ibovespa(conn, pregoes)
     fechamentos = ultimos_da_semana(pregoes)
     ibov_semanal = semanal(ibov, fechamentos)
@@ -654,7 +675,7 @@ def avaliar(
             series[ticker] = [(d, None) for d in pregoes[1:]]
             continue
         serie, motivos = retornos_totais(
-            calcular_retorno, ticker, posicao.cnpj, pregoes
+            calcular_retorno, ticker, posicao.cnpj, pregoes, com_carga=com_carga
         )
         series[ticker] = serie
         relatorio["ativos"][ticker] = {
