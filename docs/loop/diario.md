@@ -2440,3 +2440,109 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Independentes:** `fila.py independentes F4-5` devolve lista vazia. A linha do F4-5 cita um caminho fora do repositório (`/mnt/e/...`), que o script não sabe comparar, e por precaução ele não libera nenhum item. Pela política (Item bloqueado), o loop para aqui. O F4-6 e o F4-4 esperam a decisão sobre o F4-5 ou a liberação explícita do Marcos.
 
 - **Decisões do Marcos de 09/12/2026 sobre o `[!]`** (em `decisoes-fase4.md`): opção (2) com (3), com tarefa própria às 10h00, backup diário leve, restauração completa aos domingos, retenção de 3 e falha como Bloqueio. O F4-5 foi reaberto com esse desenho, e o F4-6, o F4-4 e o F4-7 foram liberados. As escolhas técnicas do executor estão registradas na mesma seção das decisões.
+
+## F4-5 · feat · Backup verificável após fechamento — claude-code, 09/12/2026
+
+- **Desenho do Marcos de 09/12/2026:** tarefa própria às 10h00, backup diário leve, restauração completa aos domingos, retenção de 3 e falha como Bloqueio. As escolhas técnicas estão em `decisoes-fase4.md`.
+- **`sentinela/data/store/backup.py`:** peças novas:
+  - `instantaneo`: snapshot pela API de backup, sem contagens, com as guardas de origem e destino;
+  - `integridade`: `PRAGMA quick_check`, com o erro do SQLite como texto num banco ilegível;
+  - `esquema`;
+  - `copiar_arquivo`: cópia sem sobrescrever, que devolve o SHA-256 lido e apaga o destino na falha;
+  - `sha256`.
+  - O backup manual (`main`) não mudou.
+- **`sentinela/services/backup_diario.py`, novo,** `executar(banco, raiz, estados, agora)`:
+  - com o fechamento de D diferente de `concluido`, grava `nao_executado` com aviso, sem backup;
+  - o dia já `concluido` não se repete;
+  - grava `iniciado` antes de começar;
+  - apaga as pastas incompletas anteriores (marcador `.em_andamento`);
+  - faz o snapshot na pasta local (`--local`, padrão `~/.cache/sentinela-backup`, nunca o `/tmp`; revisão 2, abaixo), com `quick_check`, esquema e contagens;
+  - copia para `<raiz>/diario/<carimbo>/`, com o SHA-256 lido e relido;
+  - aos domingos (ou com `restauracao_completa`), restaura a cópia num banco novo local e confere integridade, esquema e contagens;
+  - grava o manifesto por último e aplica a retenção de 3, só em pastas com manifesto do backup diário;
+  - na falha, grava `falhou` com o motivo e sai com 2.
+  - O estado de D fica em `<saida>/backup/<D>.json`; um arquivo ilegível conta como falha.
+- **`fechamento.backup_anterior`:** no fechamento de D, olha o backup do último dia `concluido` antes de D:
+  - `falhou` ou `iniciado` viram Bloqueio, com a saída 2;
+  - o backup ausente vira aviso;
+  - só `concluido` não gera ocorrência; o `nao_executado` num dia `concluido` vira aviso (revisão 1, abaixo).
+  - O import do `backup_diario` fica dentro da função, para evitar import circular.
+- **CLI:** comando `backup` (`--banco`, `--destino`, padrão `/mnt/e/sentinela-backups`, `--saida`, `--restauracao-completa`).
+- **Script:** `scripts/backup-wsl.sh`, no molde do `fechamento-wsl.sh` (log por execução em `outputs/backup/logs/`, códigos 0, 2 e 4).
+- **Documentação:** «Backup diário» no `docs/operacao.md` e a §1 da ficha atualizada.
+- **Testes:**
+  - `tests/test_backup_diario.py`, novo, cobre:
+    - o aviso sem fechamento;
+    - o backup verificado, com manifesto, checksum, contagens e o snapshot local apagado;
+    - o domingo e a restauração forçada;
+    - restauração divergente, integridade, checksum divergente e retomada no mesmo dia;
+    - a idempotência e o estado `iniciado` antes da cópia;
+    - a retenção, que poupa backups manuais e pastas alheias, e a limpeza de incompletas;
+    - o estado ilegível;
+    - o `backup_anterior` no fechamento e o fechamento que sai com Bloqueio;
+    - a CLI e o script.
+  - `tests/test_store_backup.py` cobre as peças novas, inclusive o destino apagado na falha e o banco corrompido.
+  - Em `tests/test_fechamento.py`:
+    - dois testes de cadência passaram a ignorar o aviso de backup, que é novo;
+    - o `test_comando_de_fechamento_no_banco_vazio` ainda fixava 09h00 como fim da janela. Ele falhou às 09h03, na mutação, porque o F4-3d deixou passar: o gate rodou às 08h. Agora usa `dentro_da_janela`.
+- **Mutação** (`outputs/F4-5/`, isolada, `--max-children 2`; `backup_diario.*`, as peças novas do `backup.py` e `fechamento.x_backup_anterior*`):
+  - **1ª rodada:** 429/488 = 87,9%. Ela mostrou três lacunas: o estado `falhou` gravado não era conferido, nem as chaves `dia`, `inicio`, `fim` e `pasta`, nem o manifesto que é JSON mas não é objeto. As asserções foram acrescentadas.
+  - **2ª rodada:** falhou na coleta pelo teste da janela fixa.
+  - **3ª rodada:** **448/488 = 91,8%**. Os 40 sobreviventes são equivalentes: caixa do SQL, `encoding` UTF-8, indentação e escape do JSON, prefixo da pasta temporária, tamanho do bloco de leitura, `missing_ok` com destino sempre criado.
+- **Desvio:** entre a 2ª e a 3ª rodada, o executor apagou com `rm -f` o `mutants/mutmut-stats.json`, arquivo não rastreado gerado pela rodada que falhou, contra a regra de nunca apagar não rastreados. O arquivo é recriado pelo mutmut a cada rodada; o procedimento correto é renomeá-lo, como nas outras rodadas.
+- **Medição real** (`outputs/F4-5/`, `python -m sentinela.cli backup --restauracao-completa` no banco real, D = 09/12 com o fechamento `concluido`, `/usr/bin/time -v`):
+  - código 0, **1:44:31** de duração, pico de memória de 124 MB;
+  - cópia de 33.439.117.312 bytes em `/mnt/e/sentinela-backups/diario/20261209T113951256880Z/`, com manifesto;
+  - restauração completa igual (integridade `ok`, esquema e contagens iguais);
+  - a cópia ficou pronta em cerca de 25 min; o resto foi a releitura do SHA-256 e a restauração.
+  - Rodou junto com a mutação. O estado de 09/12 ficou em `outputs/backup/2026-12-09.json`.
+- **Limite da tarefa:** 4 h (`docs/operacao.md`), mais de duas vezes o pior caso. O comando `Register-ScheduledTask` foi mostrado ao Marcos; o registro espera a autorização dele.
+- **Gate** (`gate.py --item F4-5`): 6314 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual (6ad8308191a7c971…). O aviso «fora da linha do item» vem de `tests/test_fechamento.py`: o filtro do aviso de backup nos dois testes de cadência e o teste da janela fixa.
+- **Revisão 1 (NÃO PODE COMMITAR), corrigida:**
+  - **Bloqueio que se repetia para sempre:**
+    - um backup que falhava virava Bloqueio no fechamento seguinte, o Bloqueio deixava D `concluido_com_falhas`, o backup de D não rodava e o fechamento de D+1 voltava ao mesmo backup que falhou;
+    - agora o Bloqueio do backup é visível (digest e saída 2), mas não tira D de `concluido`;
+    - o teste `test_backup_falho_bloqueia_sem_tirar_o_fechamento_de_concluido` falhou antes (`outputs/F4-5/vermelho-revisao-1.txt`).
+  - **Dia `concluido` sem backup e sem aviso:**
+    - o backup dispensado às 10h00 (`nao_executado`) num dia que depois ficou `concluido` não gerava ocorrência; agora gera aviso;
+    - o teste falhou antes; a parametrização antiga que aceitava `nao_executado` codificava o problema e saiu.
+  - **Pontos médios:**
+    - trava `fcntl` em `outputs/backup/.trava` contra a tarefa e uma execução manual ao mesmo tempo: o segundo backup sai com 3 sem tocar em nada, com teste;
+    - o `docs/operacao.md` declara o disco local (cerca de 33 GB, e 67 GB aos domingos) e o limite da releitura do SHA-256 pelo drvfs (pode vir do cache do Windows);
+    - o teste da CLI com restauração não depende mais da virada do dia;
+    - o comentário do teste da janela foi corrigido.
+  - A correção do teste da janela, resíduo do F4-3d, fica neste commit, declarada acima. Separá-la exigiria stage parcial de `tests/test_fechamento.py`, que o ambiente não oferece (sem `git add -p`).
+
+- **Mutação depois da revisão 1** (4ª rodada, mesma seleção mais `_executar_travado`): **504/544 = 92,6%**. Os 40 sobreviventes são os equivalentes já listados.
+- **Gate depois da revisão 1:** 6316 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual.
+- **Revisão 2 (NÃO PODE COMMITAR), corrigida:**
+  - **Snapshot no `/tmp`, crítico:**
+    - o diretório temporário seguia o `TMPDIR`, que só o script definia; rodado à mão pela CLI, o snapshot de 33 GB iria para o `/tmp` (tmpfs, DD-46);
+    - agora `executar` recebe `local`, a CLI tem `--local` com padrão `~/.cache/sentinela-backup`, e uma pasta local dentro do `/tmp` faz o backup falhar sem copiar nada;
+    - testes: a recusa do `/tmp`, o snapshot na pasta local e o padrão da CLI.
+  - **Diário contraditório, crítico:** o tópico do `backup_anterior` foi corrigido.
+  - **Pontos médios:**
+    - as escolhas «Bloqueio do backup não tira D de `concluido`», «`nao_executado` em dia `concluido` vira aviso» e «saída 3» foram para o `decisoes-fase4.md`, para confirmação no checkpoint;
+    - o Bloqueio que se repete até haver um dia `concluido` ficou documentado e testado (`test_bloqueio_se_repete_ate_haver_dia_concluido`);
+    - o aviso sem backup agora roda sob a trava e depois da guarda do dia já concluído: um backup verificado nunca é sobrescrito (teste);
+    - banco ilegível vira estado `falhou` com «banco ilegível», sem traceback (teste); a tabela ausente continua dando «sem registro».
+  - **Pontos menores:**
+    - a pasta vazia com nome de carimbo (queda antes do marcador) é limpa, e a pasta alheia fica (teste);
+    - o script repassa o código 3 (teste);
+    - a ficha §1 cita o dispensado às 10h00;
+    - o `fcntl` prende o módulo ao Linux, como o resto da operação (WSL e CI ubuntu): fica registrado.
+
+- **Mutação depois da revisão 2** (5ª rodada): **590/604 = 97,7%**; sobreviventes equivalentes.
+- **Gate depois da revisão 2:** a primeira tentativa falhou em `test_pasta_local_no_tmp_e_recusada`: um mutante da 5ª rodada criou a pasta vazia `/tmp/sentinela-teste-nao-criar`, e o teste dependia de ela não existir. O teste passou a usar nome único e a falhar se algo for copiado; a pasta vazia, criada pelo próprio mutante, saiu com `rmdir`. Segunda tentativa: 6323 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual.
+- **Revisão 3 (NÃO PODE COMMITAR) → `[!]`** (terceira reprovação; o loop para):
+  - **Crítico:** a guarda que recusa o `/tmp` acerta o `tmp_path` dos próprios testes no CI (`ubuntu-latest`, sem `--basetemp` nem `TMPDIR`; o `conftest` só muda o `basetemp` no Windows). Os testes que esperam backup `concluido` recebem `falhou`. O gate local passou porque o executor roda com `--basetemp` em `~/.cache`. Correção proposta pela revisão: a raiz proibida vira constante do módulo, apontada por fixture para uma subpasta do `tmp_path`.
+  - **Médios:**
+    - o ramo «tabela ausente» de `_estado_do_fechamento` não tem teste, e os mutantes dele sobrevivem: «sobreviventes equivalentes» está errado para eles;
+    - em `backup_anterior`, um estado JSON válido e desconhecido (`{}`, `{"estado": "xyz"}`) não gera ocorrência; a lógica deveria ser: só `concluido` passa, `nao_executado` avisa, o resto bloqueia;
+    - `copiar_arquivo` apaga um destino preexistente quando a falha é na origem;
+    - a restauração de teste abre a cópia verificada do `/mnt/e` em leitura e escrita (pode criar `-wal`/`-shm` ao lado);
+    - a trava fica em `<saida>/backup/` e não cobre o destino: execuções com `--saida` diferentes, ou rodadas fora da raiz, não se excluem.
+  - **Menores:** comentário do `TMPDIR` no script e tópicos do script e da CLI no diário desatualizados.
+  - **Trabalho guardado:** `stash@{0}` («wip F4-5 claude-code (3 revisões reprovadas)») e `outputs/F4-5.patch`. A tarefa `\Sentinela\Backup diario` não foi registrada.
+  - **Efeito colateral já no ar:** a medição real deixou um backup verificado em `/mnt/e/sentinela-backups/diario/20261209T113951256880Z/` e o estado em `outputs/backup/2026-12-09.json`; nenhum código commitado lê esse estado.
+  - O `stash@{1}` (wip F4-3) já foi aplicado e commitado no `4616cb9`; pode ser descartado pelo Marcos.
