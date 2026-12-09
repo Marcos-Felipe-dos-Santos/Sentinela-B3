@@ -537,3 +537,20 @@ Depois do F4-3c: novo fechamento manual limpo, com backup verificado antes em `/
    - o snapshot fica em `~/.cache/sentinela-backup`.
 3. **`stash@{1}` (wip F4-3):** conferir contra o `4616cb9` e descartar se não houver diferença relevante.
 4. **Depois do registro da tarefa de backup:** seguir com F4-6, F4-4 e F4-7, que estão liberados.
+
+## Decisões do Marcos de 09/12/2026 — R2 do bloco 2
+
+1. O piloto começa no primeiro fechamento automático após o commit que fechar
+   as correções e a reauditoria da R2. A data desse fechamento e o hash da versão
+   executada ficam em registro versionado. O gate conta somente a partir desse
+   registro.
+2. As séries de risco de FII seguem abstendo até a Fase 5.
+3. O contexto histórico da Selic aceita a série do banco apenas para datas
+   estritamente anteriores a D.
+4. O corte macro segue a publicação de cada série. No Tesouro, a data-base X
+   é elegível se a publicação, às 07h21 do dia útil seguinte, for anterior a D.
+   Para CDI e demais séries SGS, valem as regras medidas no F4-6. A hora de
+   coleta não determina a elegibilidade.
+5. Se uma tentativa de rede falhar e a fonte servir o cache, o estado da fonte
+   é falha. A cobertura usa a data real do dado.
+6. A tolerância do índice de referência é de 8 dias.
