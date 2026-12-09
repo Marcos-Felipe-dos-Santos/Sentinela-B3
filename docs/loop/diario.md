@@ -2770,3 +2770,9 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** Backup para E exige montagem drvfs antes de criar o destino ou copiar.
 - **Verificações:** Antes, a simulação de E desmontado retornava 0. Depois, grava falha, não copia e o fechamento seguinte mostra Bloqueio. Mutação isolada da verificação de montagem, 11/40 mortos. Golden igual.
+
+### F4-R2-C3 — fix: publish daily close artifacts before confirming completion
+
+- **Executor:** codex
+- **O que foi feito:** Fechamento só confirma estado após publicar incidentes, saúde e digest.
+- **Verificações:** Três pontos de falha reproduzidos, com estado final falhou e evidência após a correção. Exceções ordinárias no risco passam a gerar digest com abstenção. Suíte integrada com 6445 passed, 1 skipped e 1 xfailed. Mutação isolada da função executar, 149/498 mortos na rodada anterior ao ajuste do texto de risco. Golden igual.

@@ -1759,7 +1759,7 @@ def test_saida_ilegivel_vira_bloqueio_com_estado_no_banco(conn, tmp_path):
     assert execucao.bloqueios[0].startswith("saída ilegível: ")
     assert len(execucao.bloqueios) == 2  # incidentes e saúde; depois o digest
     assert conn.execute("SELECT estado FROM fechamentos").fetchone() == (
-        fechamento.CONCLUIDO,
+        fechamento.FALHOU,
     )
 
 

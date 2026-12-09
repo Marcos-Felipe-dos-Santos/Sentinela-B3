@@ -254,17 +254,6 @@ def _dias_seguidos_sem_fechamento(conn: sqlite3.Connection, dia: date) -> int:
         atual -= timedelta(days=1)
 
 
-def _estado(conn: sqlite3.Connection, dia: date) -> dict:
-    """A linha do estado de D, sem as contagens e a saúde (que o digest traz à parte)."""
-    cursor = conn.execute(
-        "SELECT dia, estado, as_of, janela, retroativo, versao_codigo FROM fechamentos "
-        "WHERE dia = ?",
-        (dia.isoformat(),),
-    )
-    nomes = [c[0] for c in cursor.description]
-    return dict(zip(nomes, cursor.fetchone(), strict=True))
-
-
 def houve_pregao(conn: sqlite3.Connection, dia: date) -> bool:
     """Algum pregão no COTAHIST do banco desde o dia do último fechamento até antes de D.
 
@@ -725,25 +714,9 @@ def executar(
                 "motivo": motivo,
             }
         )
-    fora = not dentro_da_janela(agora)
-    try:
-        with conn:
-            conn.execute(
-                "UPDATE fechamentos SET estado = ?, as_of = ?, fim = ?, janela = ?, "
-                "retroativo = ?, no_prazo = MAX(no_prazo, ?), versao_codigo = ?, "
-                "contagens_json = ?, saude_json = ? WHERE dia = ?",
-                (
-                    estado, _iso(as_of), _iso(relogio_fim() if relogio_fim else agora),
-                    "fora" if fora else "dentro", int(retroativo),
-                    int(not retroativo and not sem_coleta and estado in ESTADOS_DO_GATE),
-                    versao_codigo, json.dumps(contagens, ensure_ascii=False, sort_keys=True),
-                    json.dumps(saude, ensure_ascii=False, sort_keys=True), dia.isoformat(),
-                ),
-            )  # fmt: skip
-    except sqlite3.Error as erro:
-        estado = FALHOU
-        _banco_ilegivel(conn, erro, bloqueios, ocorrencias)
-    if fora:
+    janela = "dentro" if dentro_da_janela(agora) else "fora"
+    falhas_saida: list[str] = []
+    if janela == "fora":
         ocorrencias.append(
             {"nivel": AVISO, "tipo": "janela", "origem": "fechamento",
              "motivo": "execução fora da janela de 06h00 a 10h00"}
@@ -766,42 +739,71 @@ def executar(
             saida / "fechamento" / dia.isoformat() / "saude.json",
             json.dumps(saude, ensure_ascii=False, sort_keys=True, indent=1) + "\n",
         )
-    except (
-        OSError
-    ) as erro:  # o estado de D já está no banco; a falha vira bloqueio visível
+    except (OSError, ValueError, TypeError) as erro:
+        estado = FALHOU
         abertos = [o for o in ocorrencias if o["nivel"] != AVISO]
-        bloqueios.append(f"saída ilegível: {erro}")
+        falhas_saida.append(f"saída ilegível: {erro}")
+        bloqueios.extend(falhas_saida)
     avisos = [o for o in ocorrencias if o["nivel"] == AVISO]
     try:
         eventos, estados = digest.transicoes(resultados.do_fechamento(conn, dia), dia)
-        registro_do_dia = _estado(conn, dia)
         pregao = houve_pregao(conn, dia)
     except sqlite3.Error as erro:
         estado = FALHOU
         _banco_ilegivel(conn, erro, bloqueios, [])
         eventos, estados, pregao = [], {}, True
-        registro_do_dia = {"dia": dia.isoformat(), "estado": FALHOU, "as_of": _iso(as_of),
-                           "janela": "fora" if fora else "dentro", "retroativo": int(retroativo),
-                           "versao_codigo": versao_codigo}  # fmt: skip
     secao_risco = None
     if risco is not None:
         try:
             quadro = risco(dia)
-        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError) as erro:
+        except Exception as erro:  # noqa: BLE001 - o digest registra a falha do risco
             quadro = {"motivo": f"risco da carteira indisponível: {erro}"}
         try:
             secao_risco = digest.secao_de_risco(quadro, dia, saida / "risco")
         except (OSError, ValueError) as erro:
             bloqueios.append(f"saída ilegível: {erro}")
-    conteudo = digest.montar(
-        dia=dia, estado=registro_do_dia, bloqueios=bloqueios, incidentes=abertos,
-        avisos=avisos, saude=saude, eventos=eventos, estados=estados,
-        watchlist=watchlist, contagens=contagens, pregao=pregao, risco=secao_risco,
-    )  # fmt: skip
+    registro_do_dia = {
+        "dia": dia.isoformat(), "estado": estado, "as_of": _iso(as_of), "janela": janela,
+        "retroativo": int(retroativo), "versao_codigo": versao_codigo,
+    }  # fmt: skip
     try:
+        conteudo = digest.montar(
+            dia=dia, estado=registro_do_dia, bloqueios=bloqueios, incidentes=abertos,
+            avisos=avisos, saude=saude, eventos=eventos, estados=estados,
+            watchlist=watchlist, contagens=contagens, pregao=pregao, risco=secao_risco,
+        )  # fmt: skip
         digest.gravar(conteudo, saida / "digest")
-    except OSError as erro:
-        bloqueios.append(f"saída ilegível: {erro}")
+    except (OSError, ValueError, TypeError) as erro:
+        estado = FALHOU
+        mensagem = f"saída ilegível: {erro}"
+        falhas_saida.append(mensagem)
+        bloqueios.append(mensagem)
+    if falhas_saida:
+        contagens["falhas_saida"] = falhas_saida
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE fechamentos SET estado = ?, as_of = ?, fim = ?, janela = ?, "
+                "retroativo = ?, no_prazo = CASE WHEN ? THEN MAX(no_prazo, ?) ELSE 0 END, "
+                "versao_codigo = ?, contagens_json = ?, saude_json = ? WHERE dia = ?",
+                (
+                    estado, _iso(as_of), _iso(relogio_fim() if relogio_fim else agora),
+                    janela, int(retroativo), int(estado in ESTADOS_DO_GATE),
+                    int(not retroativo and not sem_coleta),
+                    versao_codigo, json.dumps(contagens, ensure_ascii=False, sort_keys=True),
+                    json.dumps(saude, ensure_ascii=False, sort_keys=True), dia.isoformat(),
+                ),
+            )  # fmt: skip
+    except sqlite3.Error as erro:
+        estado = FALHOU
+        _banco_ilegivel(conn, erro, bloqueios, ocorrencias)
+        try:
+            abertos = registrar_incidentes(
+                saida / "fechamento" / "incidentes.jsonl", dia, ocorrencias
+            )
+        except OSError as erro_saida:
+            abertos = [o for o in ocorrencias if o["nivel"] != AVISO]
+            bloqueios.append(f"saída ilegível: {erro_saida}")
     return Execucao(
         dia=dia,
         estado=estado,
