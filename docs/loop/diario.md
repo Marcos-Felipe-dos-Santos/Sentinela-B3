@@ -2848,3 +2848,22 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Executor:** codex
 - **O que foi feito:** Saúde do fechamento usa datas dos dados e sinaliza falha nas consultas estritas.
 - **Verificações:** Regressão reproduzida com xfail estrito antes da correção e verificada depois com marca retirada. Golden igual. Mutação isolada desta rodada em outputs/r2-rodada-restante-mutmut.txt.
+
+### R2 do bloco 2 — verificações integradas
+
+- **Executor:** codex
+- As correções G1–G5 e C1–C10, a guarda de saída e as ressalvas documentais foram
+  tratadas em commits locais. O relatório Codex 13 está em
+  `outputs/auditorias/auditoria-fase-4-codex-13-relatorio.md`. O arquivo Gemini
+  indicado não estava disponível. Os achados G1–G5 vieram do pedido do Marcos.
+- Suíte integrada: 6465 passed, 1 skipped, 1 xfailed. Golden sem alteração.
+  Ruff CI e dados/métodos verdes. A comparação do Ruff completo com `d16e603`
+  manteve 154 apontamentos preexistentes e zero novos.
+- Mutação isolada com dois filhos. Exemplos na última bateria: CLI 31/38;
+  seleção e retenção do backup 49/60; histerese 215/223; calendário e retornos
+  de risco 56/64; gate 82/99 na soma das três rotinas. Há sobreviventes em
+  funções grandes de fechamento e coleta e mutantes de `obter_indice` sem
+  seleção automática de testes. Os resultados brutos estão em
+  `outputs/r2-rodada-restante-mutmut.txt` e nos arquivos de cada rodada.
+- A reauditoria do diff a partir de `d16e603` e o primeiro fechamento automático
+  após o commit de aceite precedem o preenchimento do registro do piloto.

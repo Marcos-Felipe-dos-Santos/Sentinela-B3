@@ -3,7 +3,6 @@
 import sqlite3
 from contextlib import closing
 
-
 from sentinela.data.providers import b3_cotahist
 from sentinela.data.store import migracoes
 from sentinela.services import fechamento

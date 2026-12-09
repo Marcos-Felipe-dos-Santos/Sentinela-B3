@@ -499,3 +499,18 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
 - 2026-12-09 · F4-7 · fechamento.executar captura só sqlite3.Error, OSError, ValueError, KeyError e TypeError em risco(dia); outra exceção (ex.: AttributeError do índice ou do cadastro) sobe depois do estado de D gravado e o digest do dia não sai. O bloqueio «saída ilegível» do risco entra depois do registrar_incidentes, fora do incidentes.jsonl (mesmo padrão do digest.gravar).
 - 2026-12-09 · F4-7 · Vocabulário: MOTIVO_VENDIDA («posição vendida») vai ao digest e a docstring de Posicao diz «posição comprada»; descrevem o sinal da quantidade, mas roçam a regra de vocabulário. «posição a descoberto (quantidade negativa)» evitaria o atrito.
 - 2026-12-09 · F4-7 · secao_de_risco usa o limite do primeiro quadro válido do histórico para o E6; se os limites mudarem entre versões, os dias seguintes são avaliados pelo limite antigo.
+
+### R2 do bloco 2 · ressalvas mantidas
+
+- **Rastreabilidade de P/VP (F4-4).** Preservar o P/VP do original e de cada recálculo
+  quando diferirem, com decisão explícita sobre o que caracteriza divergência.
+  Mantida a pendência da revisão de F4-4.
+- **Contratos de fontes (F4-6).** Conferir a autenticidade dos arquivos brutos
+  arquivados pelos hashes originais e repetir as medições de publicação em mais
+  pregões. Para o CDI, o F4-6 delimitou um intervalo de publicação e não mediu
+  o minuto exato.
+- **Risco (F4-7).** Verificar a última semana ainda em curso, a regra de suspensão
+  do E6 por ausência real de negociação e o versionamento do limiar de concentração.
+  Seguem pendentes os testes com o produtor real de retorno para eventos e proventos.
+- **Operação (F4-3 e F4-5).** Falta ensaio do disparo de fechamento com máquina
+  desligada ou sem sessão e do encadeamento entre o fechamento atrasado e o backup.

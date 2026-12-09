@@ -4,7 +4,6 @@ import sqlite3
 from contextlib import closing
 from datetime import date, datetime
 
-
 from sentinela.data.providers import macro
 from sentinela.data.store import migracoes
 from sentinela.services import fechamento

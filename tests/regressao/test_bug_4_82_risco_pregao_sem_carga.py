@@ -4,7 +4,6 @@ import sqlite3
 from contextlib import closing
 from datetime import date
 
-
 from sentinela.data.store import migracoes
 from sentinela.services import risco
 from tests.test_risco import _cotacao, _Indice, _registro
