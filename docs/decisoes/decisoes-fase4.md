@@ -487,3 +487,10 @@ Se o fechamento manual terminar limpo e dentro de 3 h: reabrir o F4-3, aplicar o
 Depois do F4-3c: novo fechamento manual limpo, com backup verificado antes em `/mnt/e`. Se terminar `concluido`, reabrir o F4-3, aplicar o `stash@{0}`, mostrar ao Marcos o comando `Register-ScheduledTask` exato das 06h00 e parar para ele autorizar.
 
 **Errata (executor, F4-3c):** a seção «Aplicação da decisão 2» atribuiu o `concluido_com_falhas` de 08/12 ao CDI. Isso estava errado. O CDI teve atraso 1 com tolerância 1, que é aviso pela §4 da ficha. As únicas ocorrências que tiraram o fechamento de `concluido` foram as 19 divergências. A decisão 1 acima vale como regra própria.
+
+## Decisões do Marcos de 09/12/2026 sobre o registro da tarefa
+
+1. **Registro autorizado** exatamente como mostrado: `\Sentinela\Fechamento diario`, diário às 06h00, logon `Interactive`. Conferir com `Get-ScheduledTask` e `Get-ScheduledTaskInfo` e fazer a prova de atraso e de falha do aceite; depois gate, revisão e commit do F4-3.
+2. **`docs/operacao.md`** documenta como desativar (`Disable-ScheduledTask`) e remover (`Unregister-ScheduledTask`) a tarefa.
+3. **Ensaio:** as execuções diárias antes do início oficial do piloto são ensaio e não contam no gate. A contagem só começa depois de concluídos o F4-5 e o F4-6, com a versão estabilizada.
+4. **Ordem:** F4-5, F4-6 e F4-4, parando antes do limite de uso, com passagem.

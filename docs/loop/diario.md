@@ -2355,3 +2355,47 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 
 - **Gate** (`gate.py --item F4-3c`): 6267 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual (6ad8308191a7c971…).
 - **Fila corrigida** (commit `docs:` à parte): o motivo do bloqueio do F4-3 passa a citar as 19 divergências, não o CDI, conforme a errata.
+
+## F4-3 · retomada depois do fechamento limpo — claude-code, 09/12/2026
+
+- **Backup antes:** `/mnt/e/sentinela-backups/2026-12-08-f4-3-limpo/20261208T190745741430Z/`, com `iguais` e `restauracao_iguais` verdadeiros, conferido pelo script antes de disparar.
+- **Fechamento manual de D = 09/12** (`outputs/F4-3-limpo/`, CLI, commit `d7f9ad3`, das 00h05 às 03h06):
+  - estado **`concluido`**, código 0, nenhum incidente;
+  - **3:01:06** de duração total, abaixo do limite de 3h45 da decisão de 08/12 (tarde);
+  - pico de memória residente de 5,8 GB, um núcleo a 98%;
+  - 760 ativos analisados, nenhuma falha.
+  - Desta vez a medição **inclui** os downloads da CVM do ano (DFP, ITR, FCA, FRE e Informe de FII, carregados em D).
+  - Avisos, dentro do tolerado: o CDI e a referência com 1 dia de atraso.
+  - Foi rodado depois da meia-noite para que D = 09/12 não reexecutasse 08/12 com dados publicados à tarde.
+  - O log da aplicação não foi lido.
+- **F4-3 reaberto** (`[!]` → `[ ]`):
+  - `stash@{0}` aplicado; o conflito no fim de `tests/test_fechamento.py` foi resolvido mantendo os blocos do F4-3a e do script WSL;
+  - 142 testes do fechamento passam;
+  - `docs/operacao.md` cita a medição e a janela das 06h00 às 10h00.
+  - O stash não foi descartado.
+- **Parada:** o comando `Register-ScheduledTask` foi mostrado ao Marcos; a tarefa só é registrada com a autorização dele.
+- **Registro autorizado pelo Marcos (09/12/2026)** e feito com `outputs/F4-3/registrar.ps1`, o comando mostrado.
+  - Na primeira tentativa (`-Command -` pela entrada padrão), o PowerShell não registrou nada. A segunda (`-File`) registrou.
+  - O `Get-ScheduledTask` e o `Get-ScheduledTaskInfo` conferem tudo (`outputs/F4-3/tarefa-registrada.txt`). A tarefa está `Ready`, com a próxima execução em 10/12 às 06h00.
+- **Provas do aceite** (`outputs/F4-3/ensaio/`, tarefa `\Sentinela\Ensaio F4-3` com as mesmas configurações e intérpretes falsos, removida depois):
+  - **falha:** o Agendador mostra `LastTaskResult` = 2, e o log registra `codigo_saida=2`;
+  - **sem sobreposição:** com a tarefa em `Running`, um segundo `Start-ScheduledTask` não iniciou outra instância. A prova é o log único; o `LastRunTime` reflete o disparo ignorado;
+  - **horário perdido com a tarefa desativada:** `NumberOfMissedRuns` = 1, mas sem recuperação ao reativar;
+  - **atraso no lado do fechamento:** os estados de 08/12 e 09/12 têm `janela = fora`.
+  - **Não provado:** a recuperação com PC desligado ou sem sessão (`StartWhenAvailable`). Fica declarado em `docs/operacao.md` e é conferido na primeira perda real.
+- **`docs/operacao.md`:** desativar, reativar e remover a tarefa, as provas e a regra do ensaio. Pela decisão de 09/12, as execuções antes do início oficial do piloto não contam no gate (também na §3 da ficha).
+  - **Pendente:** essa regra ainda não está no código de `sequencia_do_gate`. Ficou registrada no aceite do F4-9 (gate), na fila.
+- **Mutação:** não se aplica, porque o item não tem código Python (script de shell, documentação e testes). Os testes do script rodam o script de verdade com intérpretes falsos.
+- **Gate** (`gate.py --item F4-3`): 6275 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual (6ad8308191a7c971…). O aviso «fora da linha do item» vem de `decisoes-fase4.md` e da §3 da ficha, que registram a decisão de 09/12 sobre o ensaio.
+- **Revisão 1 (PODE COMMITAR, quatro pontos médios corrigidos):**
+  - o script saía com 2, o código de bloqueio, nas falhas de infraestrutura. Agora sai com 4. O teste novo (`test_script_wsl_falha_de_infraestrutura_tem_codigo_proprio`) falhou antes da correção (`outputs/F4-3/vermelho-codigo-4.txt`: `assert 2 == 4`);
+  - o `docs/operacao.md` marca como não provados a recuperação por `StartWhenAvailable` e o fim do Python no WSL quando o Windows encerra a tarefa em 6 h;
+  - a prova de sobreposição se apoia no log único;
+  - a regra do ensaio entrou no aceite do F4-9.
+- **Gate depois da revisão 1:** 6276 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual.
+- **Revisão 2 (PODE COMMITAR, pontos médios corrigidos):**
+  - um log sem permissão de escrita saía com 2. Agora `touch "$LOG" || exit 4` (no dash, `: > "$LOG"` encerra o shell com 2 antes do `||`), com o teste `test_script_wsl_log_sem_escrita_tem_codigo_proprio` (vermelho em `outputs/F4-3/vermelho-log-sem-escrita.txt`: `assert 2 == 4`);
+  - a tabela «Peças» e a §3 da ficha («Execução atrasada») ganharam a ressalva de não provado;
+  - a linha do F4-3 na fila diz que o bloqueio foi resolvido.
+  - **Achado fora do escopo, BUG-4-70:** `fechamento.JANELA` ainda termina às 09h00, e a ficha diz 10h00 desde o `2e73907`. O bug vai para a regressão e ganha item próprio (F4-3d), depois deste commit.
+- **Gate depois da revisão 2:** 6277 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual.

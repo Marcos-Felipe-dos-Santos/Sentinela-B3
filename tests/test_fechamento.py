@@ -2025,3 +2025,141 @@ def test_comando_sem_analise_nao_abre_o_bloco(tmp_path, monkeypatch, capsys):
     assert (
         entradas == []
     )  # banco vazio e sem watchlist: nenhum ativo, nenhuma remontagem
+
+
+# --- F4-3: script do Agendador do Windows (scripts/fechamento-wsl.sh) ----------------------
+
+SCRIPT_WSL = Path(__file__).resolve().parents[1] / "scripts" / "fechamento-wsl.sh"
+
+
+def _rodar_script(tmp_path, codigo=0, *, watchlist=False, python=None, tmpdir=None):
+    """Roda o script com um intérprete falso que registra pasta, argumentos e TMPDIR."""
+    import os
+    import subprocess
+
+    registro = tmp_path / "registro.txt"
+    if python is None:
+        python = tmp_path / "python-falso"
+        python.write_text(
+            "#!/bin/sh\n"
+            'printf "%s\\n" "$PWD" "$TMPDIR" "$@" > "$REGISTRO"\n'
+            "echo 'saída do fechamento'\n"
+            "echo 'erro do fechamento' >&2\n"
+            f"exit {codigo}\n",
+            encoding="utf-8",
+        )
+        python.chmod(0o755)
+    home = tmp_path / "home"
+    if watchlist:
+        (home / ".config" / "sentinela").mkdir(parents=True)
+        (home / ".config" / "sentinela" / "watchlist.txt").write_text("TSTE3\n")
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "REGISTRO": str(registro),
+        "SENTINELA_PYTHON": str(python),
+        "SENTINELA_LOGS": str(tmp_path / "logs"),
+    }
+    if tmpdir is not None:
+        env["TMPDIR"] = tmpdir
+    antes = set((tmp_path / "logs").glob("fechamento-*.log"))
+    feito = subprocess.run(
+        ["/bin/sh", str(SCRIPT_WSL)], cwd=tmp_path, env=env, capture_output=True,
+        text=True, timeout=30, check=False,
+    )  # fmt: skip
+    (log,) = set((tmp_path / "logs").glob("fechamento-*.log")) - antes
+    linhas = registro.read_text().splitlines() if registro.exists() else []
+    return feito.returncode, log.read_text(), linhas
+
+
+def test_script_wsl_roda_da_raiz_e_registra_o_codigo(tmp_path):
+    codigo, log, (pasta, tmpdir, *argumentos) = _rodar_script(tmp_path)
+    assert codigo == 0
+    assert pasta == str(SCRIPT_WSL.parents[1])  # caminhos relativos do projeto (F4-1)
+    assert argumentos == ["-m", "sentinela.cli", "fechamento"]  # sem watchlist local
+    assert tmpdir == str(
+        tmp_path / "home" / ".cache" / "sentinela-fechamento"
+    )  # nunca /tmp
+    assert (tmp_path / "home" / ".cache" / "sentinela-fechamento").is_dir()
+    linhas = log.splitlines()
+    assert linhas[0].startswith("inicio=") and linhas[-2].startswith("fim=")
+    assert linhas[-1] == "codigo_saida=0"
+    assert "saída do fechamento" in log and "erro do fechamento" in log
+
+
+@pytest.mark.parametrize(
+    "codigo", [fechamento.SAIDA_BLOQUEIO, fechamento.SAIDA_SOBREPOSICAO, 1]
+)
+def test_script_wsl_devolve_a_falha_ao_agendador(tmp_path, codigo):
+    saida, log, _ = _rodar_script(tmp_path, codigo)
+    assert saida == codigo
+    assert log.splitlines()[-1] == f"codigo_saida={codigo}"
+
+
+def test_script_wsl_sem_interpretador_falha_com_log(tmp_path):
+    saida, log, linhas = _rodar_script(tmp_path, python=tmp_path / "nao-existe")
+    assert saida != 0 and linhas == []
+    assert log.splitlines()[-1] == f"codigo_saida={saida}"
+
+
+def test_script_wsl_passa_a_watchlist_local(tmp_path):
+    _, _, (_, _, *argumentos) = _rodar_script(tmp_path, watchlist=True)
+    arquivo = tmp_path / "home" / ".config" / "sentinela" / "watchlist.txt"
+    assert argumentos == [
+        "-m",
+        "sentinela.cli",
+        "fechamento",
+        "--watchlist",
+        str(arquivo),
+    ]
+
+
+def test_script_wsl_respeita_o_tmpdir_dado(tmp_path):
+    _, _, (_, tmpdir, *_) = _rodar_script(tmp_path, tmpdir=str(tmp_path / "temp"))
+    assert tmpdir == str(tmp_path / "temp")
+
+
+def test_script_wsl_um_log_por_execucao(tmp_path):
+    _rodar_script(tmp_path)
+    _rodar_script(tmp_path, 2)
+    logs = sorted((tmp_path / "logs").glob("fechamento-*.log"))
+    assert len(logs) == 2
+    assert {log.read_text().splitlines()[-1] for log in logs} == {
+        "codigo_saida=0", "codigo_saida=2"
+    }  # fmt: skip
+
+
+def test_script_wsl_falha_de_infraestrutura_tem_codigo_proprio(tmp_path):
+    """Sem pasta de log, o script sai com 4, nunca com o 2 do bloqueio (revisão do F4-3)."""
+    import os
+    import subprocess
+
+    ocupado = tmp_path / "arquivo"
+    ocupado.write_text("não é pasta")
+    feito = subprocess.run(
+        ["/bin/sh", str(SCRIPT_WSL)], cwd=tmp_path, check=False, timeout=30,
+        env={"PATH": os.environ["PATH"], "HOME": str(tmp_path),
+             "SENTINELA_PYTHON": "/bin/true", "SENTINELA_LOGS": str(ocupado / "logs")},
+        capture_output=True, text=True,
+    )  # fmt: skip
+    assert feito.returncode == 4
+
+
+def test_script_wsl_log_sem_escrita_tem_codigo_proprio(tmp_path):
+    """Pasta de log sem escrita: sai com 4, não com o 2 do bloqueio (revisão 2 do F4-3)."""
+    import os
+    import subprocess
+
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    logs.chmod(0o555)
+    try:
+        feito = subprocess.run(
+            ["/bin/sh", str(SCRIPT_WSL)], cwd=tmp_path, check=False, timeout=30,
+            env={"PATH": os.environ["PATH"], "HOME": str(tmp_path),
+                 "SENTINELA_PYTHON": "/bin/true", "SENTINELA_LOGS": str(logs)},
+            capture_output=True, text=True,
+        )  # fmt: skip
+    finally:
+        logs.chmod(0o755)
+    assert feito.returncode == 4
