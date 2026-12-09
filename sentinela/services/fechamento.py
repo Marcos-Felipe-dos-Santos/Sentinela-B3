@@ -31,7 +31,7 @@ from sentinela.data.store import resultados
 from sentinela.reports import digest
 
 FUSO = ZoneInfo("America/Sao_Paulo")
-JANELA = (time(6, 0), time(9, 0))  # ficha §3, aprovada
+JANELA = (time(6, 0), time(10, 0))  # ficha §3 (decisão de 08/12/2026: até 10h00)
 TRAVA_MAXIMA = timedelta(
     hours=6
 )  # `iniciado` mais velho que isto não trava: é job sem estado final
@@ -109,7 +109,7 @@ def dia_local(instante: datetime) -> date:
 
 
 def dentro_da_janela(instante: datetime) -> bool:
-    """De 06h00 (inclusive) a 09h00 (exclusive), no horário de São Paulo (ficha §3)."""
+    """De 06h00 (inclusive) a 10h00 (exclusive), no horário de São Paulo (ficha §3)."""
     hora = instante.astimezone(FUSO).time()
     return JANELA[0] <= hora < JANELA[1]
 
@@ -731,7 +731,7 @@ def executar(
     if fora:
         ocorrencias.append(
             {"nivel": AVISO, "tipo": "janela", "origem": "fechamento",
-             "motivo": "execução fora da janela de 06h00 a 09h00"}
+             "motivo": "execução fora da janela de 06h00 a 10h00"}
         )  # fmt: skip
     if sem_coleta:
         ocorrencias.append(

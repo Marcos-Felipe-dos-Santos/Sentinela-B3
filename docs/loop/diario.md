@@ -2405,3 +2405,16 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - Achado na revisão 2 do F4-3. A janela do código (`fechamento.JANELA = (time(6, 0), time(9, 0))`, `dentro_da_janela` e o texto do aviso) ainda termina às 09h00. A ficha diz 10h00 desde o `2e73907`, que mudou só a documentação.
 - A regressão `tests/regressao/test_bug_4_70_janela_do_codigo_termina_as_09h00.py` fica xfail estrito. Com `--runxfail`, ela falha (`outputs/F4-3/vermelho-bug-4-70.txt`: `dentro_da_janela(09h30)` dá `False`).
 - O registro está no README da regressão, e o item F4-3d entrou na fila.
+
+## F4-3d · fix · Janela do código das 06h00 às 10h00 (BUG-4-70) — claude-code, 09/12/2026
+
+- **D27:** o vermelho foi commitado no `52661e4` (`outputs/F4-3/vermelho-bug-4-70.txt`). A marca saiu, o teste passa e o README está como corrigido.
+- **Correção (`sentinela/services/fechamento.py`):**
+  - `JANELA = (time(6, 0), time(10, 0))`;
+  - a docstring de `dentro_da_janela`;
+  - o texto do aviso, agora «execução fora da janela de 06h00 a 10h00».
+- **Testes:**
+  - o paramétrico da janela codificava as 09h00 e foi renomeado para `test_janela_de_06h00_a_10h00`. Ele cobre 05h59 e 10h00 fora e 06h00, 09h30 e 09h59 dentro, como sugeriu a revisão do registro;
+  - o teste da execução fora da janela passou a conferir o texto do aviso.
+- **Mutação** (`outputs/F4-3d/`, isolada, `--max-children 2`, `x_dentro_da_janela*`): 5/6 = 83%. O sobrevivente troca `astimezone(FUSO)` por `astimezone(None)`: com a máquina em -03, é equivalente (o mesmo caso do F4-3a). `JANELA` é constante de módulo, fora do alcance do mutmut, mas os testes de 09h30, 09h59 e 10h00 a cobrem.
+- **Gate** (`gate.py --item F4-3d`): 6279 passed, 1 skipped, 1 xfailed; Ruff verde; golden igual (6ad8308191a7c971…). O aviso «fora da linha do item» vem do README e da regressão, que a linha do item cita como «regressão BUG-4-70».

@@ -303,9 +303,10 @@ def test_dia_util_anterior():
 
 @pytest.mark.parametrize(
     ("hora", "minuto", "dentro"),
-    [(5, 59, False), (6, 0, True), (8, 59, True), (9, 0, False), (14, 0, False)],
-)
-def test_janela_de_06h00_a_09h00(hora, minuto, dentro):
+    [(5, 59, False), (6, 0, True), (9, 30, True), (9, 59, True), (10, 0, False),
+     (14, 0, False)],
+)  # fmt: skip
+def test_janela_de_06h00_a_10h00(hora, minuto, dentro):
     instante = datetime(2026, 12, 8, hora, minuto, tzinfo=FUSO)
     assert fechamento.dentro_da_janela(instante) is dentro
     assert fechamento.dentro_da_janela(instante.astimezone(UTC)) is dentro
@@ -315,7 +316,9 @@ def test_execucao_fora_da_janela_registra_o_as_of_real(conn, tmp_path):
     execucao = _executar(conn, tmp_path, hora=13)
     (as_of, janela) = conn.execute("SELECT as_of, janela FROM fechamentos").fetchone()
     assert (as_of, janela) == (_as_of(hora=13).isoformat(), "fora")
-    assert [a["tipo"] for a in execucao.avisos] == ["janela"]
+    assert [(a["tipo"], a["motivo"]) for a in execucao.avisos] == [
+        ("janela", "execução fora da janela de 06h00 a 10h00")
+    ]
     assert execucao.estado == fechamento.CONCLUIDO  # o aviso não é falha
 
 

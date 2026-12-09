@@ -9,13 +9,10 @@ continuaram com 09h00 como fim. Uma execução iniciada entre 09h00 e 10h00 sai 
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-import pytest
-
 from sentinela.services import fechamento
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-4-70: corrigido pelo F4-3d")
 def test_bug_4_70_execucao_as_09h30_esta_dentro_da_janela():
     assert fechamento.dentro_da_janela(datetime(2026, 12, 9, 9, 30, tzinfo=FUSO))
