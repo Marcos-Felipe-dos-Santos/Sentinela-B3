@@ -114,8 +114,16 @@ def test_atualizacao_forcada_do_indice_ignora_ttl_sem_reserva(tmp_path, monkeypa
 
     from sentinela.data.referencia import fontes
     from tests.test_referencia_fontes import (
-        AGORA, CAD_CSV, FCA_CSV, INFORME_CSV, _baixado_em, _cotacao, _http, _Resposta,
-        _salvo, _zip_com,
+        AGORA,
+        CAD_CSV,
+        FCA_CSV,
+        INFORME_CSV,
+        _baixado_em,
+        _cotacao,
+        _http,
+        _Resposta,
+        _salvo,
+        _zip_com,
     )
 
     indice = _salvo(tmp_path)

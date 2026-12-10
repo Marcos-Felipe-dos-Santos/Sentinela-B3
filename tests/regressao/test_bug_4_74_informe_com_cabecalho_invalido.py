@@ -5,11 +5,12 @@ import zipfile
 import pytest
 
 from cvm_fii_provider import CVMFIIProvider
-
 from tests.regressao.test_bug_3_49_informe_fii_sem_recuo import (
     CNPJ,
     D,
     _fontes,
+)
+from tests.regressao.test_bug_3_49_informe_fii_sem_recuo import (
     test_secao_vigente_ilegivel_nao_recua_ao_ano_anterior as verificar_secao,
 )
 
