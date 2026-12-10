@@ -88,11 +88,18 @@ def _analisar(args: argparse.Namespace) -> int:
 def _versao_codigo() -> str | None:
     import subprocess
 
+    raiz = Path(__file__).resolve().parents[1]
     try:
         saida = subprocess.run(
             ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True,
-            cwd=Path(__file__).resolve().parents[1],
+            cwd=raiz,
         )  # fmt: skip
+        estado = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=normal"],
+            capture_output=True, text=True, check=True, cwd=raiz,
+        )
+        if estado.stdout:
+            return None
     except (OSError, subprocess.CalledProcessError):
         return None
     return saida.stdout.strip() or None

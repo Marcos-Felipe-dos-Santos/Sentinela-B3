@@ -17,10 +17,11 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -169,7 +170,7 @@ def _iso(instante: datetime) -> str:
 
 
 def _travar(
-    conn: sqlite3.Connection, dia: date, agora: datetime, versao_automatica: str | None = None
+    conn: sqlite3.Connection, dia: date, agora: datetime
 ) -> bool:
     """Marca D como `iniciado` sob a trava do banco; `False` se outro fechamento está ativo."""
     nivel = conn.isolation_level
@@ -193,15 +194,11 @@ def _travar(
                 )
                 conn.execute("COMMIT")
                 return False
-            contagens = (
-                {"automaticos": {versao_automatica: _iso(agora)}} if versao_automatica else {}
-            )
             conn.execute(
-                "INSERT INTO fechamentos (dia, estado, inicio, contagens_json) VALUES (?, ?, ?, ?) "
+                "INSERT INTO fechamentos (dia, estado, inicio) VALUES (?, ?, ?) "
                 "ON CONFLICT (dia) DO UPDATE SET estado = excluded.estado, "
-                "inicio = excluded.inicio, fim = NULL, "
-                "contagens_json = json_patch(excluded.contagens_json, fechamentos.contagens_json)",
-                (dia.isoformat(), INICIADO, _iso(agora), json.dumps(contagens)),
+                "inicio = excluded.inicio, fim = NULL",
+                (dia.isoformat(), INICIADO, _iso(agora)),
             )
             conn.execute("COMMIT")
             return True
@@ -284,24 +281,43 @@ def houve_pregao(conn: sqlite3.Connection, dia: date) -> bool:
 REGISTRO_PILOTO = Path(__file__).resolve().parents[2] / "docs/loop/auditorias/piloto-bloco2.json"
 
 
+def _git_piloto(*argumentos: str) -> str:
+    return subprocess.run(
+        ["git", *argumentos], cwd=REGISTRO_PILOTO.parents[3],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+
+
 def sequencia_do_gate(
     conn: sqlite3.Connection, pregoes: Sequence[date], *,
     registro_piloto: Path = REGISTRO_PILOTO,
 ) -> int:
-    """Conta o gate a partir da data e versão do primeiro fechamento automático registrado."""
+    """Conta pregões a partir da primeira conclusão automática após o aceite."""
     try:
         registro = json.loads(registro_piloto.read_text(encoding="utf-8"))
         inicio = date.fromisoformat(registro["data"])
-        versao = registro["versao"]
-        if not re.fullmatch(r"[0-9a-f]{40}", versao):
+        versao, aceite = registro["versao"], registro["aceite"]
+        if not all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (versao, aceite)):
             return 0
-    except (OSError, ValueError, TypeError, KeyError):
+        aceito_em = datetime.fromtimestamp(int(_git_piloto("show", "-s", "--format=%ct", aceite)), UTC)
+        primeiro = None
+        for dia, sha, valor in conn.execute(
+            "SELECT f.dia, a.key, a.value FROM fechamentos f, "
+            "json_each(f.contagens_json, '$.conclusoes_automaticas') a WHERE a.type = 'text'"
+        ):
+            conclusao = datetime.fromisoformat(valor)
+            if conclusao <= aceito_em or not re.fullmatch(r"[0-9a-f]{40}", sha):
+                continue
+            try:
+                _git_piloto("merge-base", "--is-ancestor", aceite, sha)
+            except subprocess.CalledProcessError:
+                continue
+            candidato = (conclusao, dia, sha)
+            if primeiro is None or candidato < primeiro:
+                primeiro = candidato
+    except (OSError, ValueError, TypeError, KeyError, OverflowError, subprocess.CalledProcessError):
         return 0
-    (primeiro,) = conn.execute(
-        "SELECT MIN(dia) FROM fechamentos WHERE json_type(contagens_json, ?) = 'text'",
-        (f"$.automaticos.{versao}",),
-    ).fetchone()
-    if primeiro != inicio.isoformat():
+    if primeiro is None or primeiro[1:] != (inicio.isoformat(), versao):
         return 0
     return _sequencia_dos_pregoes(conn, [p for p in pregoes if p >= inicio])
 
@@ -733,7 +749,7 @@ def executar(
     """
     dia = dia_local(as_of)
     versao_automatica = versao_codigo if automatico and not retroativo and not sem_coleta else None
-    if not _travar(conn, dia, agora, versao_automatica):
+    if not _travar(conn, dia, agora):
         return Execucao(dia=dia, estado=INICIADO, saida=SAIDA_SOBREPOSICAO)
     ocorrencias: list[dict] = []
     bloqueios: list[str] = []
@@ -744,7 +760,7 @@ def executar(
     automaticos = None
     try:
         (automaticos,) = conn.execute(
-            "SELECT json_extract(contagens_json, '$.automaticos') "
+            "SELECT json_extract(contagens_json, '$.conclusoes_automaticas') "
             "FROM fechamentos WHERE dia = ?", (dia.isoformat(),),
         ).fetchone()
         for perdido in _sem_estado_final(conn, dia, agora):
@@ -809,7 +825,7 @@ def executar(
         )
     janela = "dentro" if dentro_da_janela(agora) else "fora"
     if automaticos is not None:
-        contagens["automaticos"] = json.loads(automaticos)
+        contagens["conclusoes_automaticas"] = json.loads(automaticos)
     falhas_saida: list[str] = []
     if janela == "fora":
         ocorrencias.append(
@@ -898,6 +914,9 @@ def executar(
         bloqueios.append(mensagem)
     if falhas_saida:
         contagens["falhas_saida"] = falhas_saida
+    fim = relogio_fim() if relogio_fim else agora
+    if versao_automatica and estado == CONCLUIDO:
+        contagens.setdefault("conclusoes_automaticas", {}).setdefault(versao_automatica, _iso(fim))
     try:
         with conn:
             conn.execute(
@@ -905,7 +924,7 @@ def executar(
                 "retroativo = ?, no_prazo = MAX(no_prazo, ?), "
                 "versao_codigo = ?, contagens_json = ?, saude_json = ? WHERE dia = ?",
                 (
-                    estado, _iso(as_of), _iso(relogio_fim() if relogio_fim else agora),
+                    estado, _iso(as_of), _iso(fim),
                     janela, int(retroativo),
                     int(not retroativo and not sem_coleta and estado in ESTADOS_DO_GATE),
                     versao_codigo, json.dumps(contagens, ensure_ascii=False, sort_keys=True),

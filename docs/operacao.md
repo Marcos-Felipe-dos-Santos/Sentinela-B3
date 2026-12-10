@@ -245,18 +245,20 @@ Pelo WSL, o fechamento manual é o mesmo comando:
 
 ## Início oficial do piloto do bloco 2
 
-O piloto começa no primeiro fechamento do Agendador depois do commit que encerra as
-correções e registra o aceite da reauditoria. O script do Agendador grava, no estado
-do dia, o instante de início por hash do código em `contagens_json.automaticos`.
-Uma reexecução preserva essa evidência, mesmo quando muda o estado final do dia.
+O piloto começa na primeira conclusão automática depois do commit de aceite
+da reauditoria. O fechamento registra o instante de conclusão por SHA em
+`contagens_json.conclusoes_automaticas` apenas quando termina com estado
+`concluido` e a versão é identificável em uma árvore Git limpa. As reexecuções
+preservam essa evidência. Um dia civil sem pregão pode marcar o início, mas só
+pregões entram na contagem.
 
-Após esse disparo, registre o dia local e o SHA completo executado nos campos
-`data` e `versao` de `docs/loop/auditorias/piloto-bloco2.json` e versione o registro.
-Pelo comando abaixo, executado em modo de leitura com o caminho do banco, confira
-a evidência e use a primeira data do SHA que encerrou a R2. Enquanto os dois
-campos estiverem pendentes ou o banco não comprovar a data para o hash, a sequência
-do gate é zero.
+Depois dessa conclusão, registre o dia local, o SHA completo executado e o SHA
+do commit de aceite nos campos `data`, `versao` e `aceite` de
+`docs/loop/auditorias/piloto-bloco2.json` e versione o registro. O gate exige
+que o aceite pertença ao histórico da versão executada e que a conclusão seja
+posterior ao instante do commit de aceite. Sem esses campos ou sem a prova
+da primeira conclusão, o gate permanece zerado.
 
 ```bash
-sqlite3 -readonly "$BANCO" 'SELECT f.dia, a.key AS versao, a.value AS inicio FROM fechamentos f, json_each(f.contagens_json, "$.automaticos") a ORDER BY f.dia, a.value;'
+sqlite3 -readonly "$BANCO" 'SELECT f.dia, a.key AS versao, a.value AS fim FROM fechamentos f, json_each(f.contagens_json, "$.conclusoes_automaticas") a ORDER BY f.dia, a.value;'
 ```

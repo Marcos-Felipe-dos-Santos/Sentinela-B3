@@ -1278,14 +1278,18 @@ def test_versao_do_codigo_chama_o_git_na_raiz(monkeypatch):
 
     def run(argumentos, **kw):
         chamadas.append((argumentos, kw))
-        return SimpleNamespace(stdout="abc123\n")
+        return SimpleNamespace(stdout="abc123\n" if argumentos[1] == "rev-parse" else "")
 
     monkeypatch.setattr(subprocess, "run", run)
     assert cli._versao_codigo() == "abc123"
-    assert chamadas == [(["git", "rev-parse", "HEAD"], {
+    opcoes = {
         "capture_output": True, "text": True, "check": True,
         "cwd": Path(cli.__file__).resolve().parents[1],
-    })]  # fmt: skip
+    }  # fmt: skip
+    assert chamadas == [
+        (["git", "rev-parse", "HEAD"], opcoes),
+        (["git", "status", "--porcelain", "--untracked-files=normal"], opcoes),
+    ]
     monkeypatch.setattr(
         subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError())
     )
