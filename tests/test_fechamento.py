@@ -1612,7 +1612,7 @@ def test_fechamento_com_as_fontes_padrao(conn, tmp_path, monkeypatch):
     esperadas = {nome: r["esperada"] for nome, r in execucao.saude.items()}
     assert esperadas["cotahist"] == esperadas["tesouro"] == "2026-12-07"
     assert esperadas["proventos_watchlist"] == esperadas["referencia"] == str(D)
-    assert execucao.saude["proventos_universo"]["estado"] == fechamento.NAO_VENCEU
+    assert execucao.saude["proventos_universo"]["estado"] == fechamento.ATRASADA
     assert execucao.saude["proventos_watchlist"]["estado"] == fechamento.OK
 
 

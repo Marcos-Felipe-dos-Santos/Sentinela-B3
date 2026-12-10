@@ -1302,7 +1302,7 @@ def fontes_padrao(
         Fonte("proventos_watchlist", _proventos(watchlist_cvm), lambda _: bool(watchlist_cvm),
               _cobertura_proventos(watchlist_cvm), _no_dia, 1),
         Fonte("proventos_universo", _proventos(universo_cvm), _segunda,
-              _cobertura_proventos(universo_cvm), ultima_segunda, 7),
+              _cobertura_proventos(universo_cvm), ultima_segunda, 7, medir_pela_coleta=True),
     ]  # fmt: skip
     entregas = {
         "DFP": _maximo("SELECT MAX(dt_receb) FROM entregas WHERE documento = ? AND dt_receb <= ?",
