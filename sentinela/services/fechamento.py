@@ -86,6 +86,7 @@ class Fonte:
         )
     )
     lacuna: Callable[[sqlite3.Connection, date], str | None] | None = None
+    medir_pela_coleta: bool = False
 
 
 @dataclass
@@ -379,16 +380,28 @@ def coletar_e_medir(
     """Coleta o que vence em D e mede a saúde de cada fonte (ficha §2 e §4).
 
     Estado `falha` quando a coleta de D levantou; senão `ok` ou `atrasada` pelo atraso da
-    cobertura contra a publicação esperada. Atraso além do tolerado abre incidente; dentro
+    cobertura contra a publicação esperada ou da última consulta bem-sucedida para as
+    fontes que medem a coleta. Uma etapa pulada pelo checkpoint não renova essa data.
+    Atraso além do tolerado abre incidente; dentro
     dele, ou falha dentro dele, é aviso. Fonte que ainda não venceu e nunca foi coletada
     (sem cobertura) não abre nada: ainda não há o que esperar dela. `coleta` é o relógio
     de aquisição da borda, gravado como última coleta ok.
     """
     anteriores = _ultimas_coletas_ok(conn, dia)
+    (saude_do_dia,) = conn.execute(
+        "SELECT COALESCE((SELECT saude_json FROM fechamentos WHERE dia = ?), '{}')",
+        (dia.isoformat(),),
+    ).fetchone()
+    saude_do_dia = json.loads(saude_do_dia)
     saude: dict[str, dict] = {}
     ocorrencias: list[dict] = []
     for fonte in fontes:
-        registro: dict[str, Any] = {"ultima_coleta_ok": anteriores.get(fonte.nome)}
+        ultima = anteriores.get(fonte.nome)
+        if fonte.medir_pela_coleta:
+            mesma_data = saude_do_dia.get(fonte.nome, {}).get("ultima_coleta_ok")
+            if mesma_data and datetime.fromisoformat(mesma_data) <= coleta:
+                ultima = mesma_data
+        registro: dict[str, Any] = {"ultima_coleta_ok": ultima}
         estado = NAO_VENCEU
         if fonte.vence(dia):
             try:
@@ -399,16 +412,21 @@ def coletar_e_medir(
                 estado = FALHA
                 registro["motivo"] = f"{type(erro).__name__}: {erro}"
             else:
-                estado = OK
-                registro["ultima_coleta_ok"] = _iso(coleta)
+                if not fonte.medir_pela_coleta or "etapa_ja_feita_em_d" not in registro["resumo"]:
+                    estado = OK
+                    registro["ultima_coleta_ok"] = _iso(coleta)
         cobertura = fonte.cobertura(conn)
-        if estado == OK and cobertura is None:
+        if estado == OK and cobertura is None and not fonte.medir_pela_coleta:
             estado = FALHA
             registro["motivo"] = "coleta sem data de cobertura comprovada"
             registro["ultima_coleta_ok"] = anteriores.get(fonte.nome)
         esperada = fonte.esperada(dia)
-        atraso = fonte.atraso(esperada, cobertura)
-        if estado != FALHA and atraso is not None and atraso > 0:
+        referencia = cobertura
+        if fonte.medir_pela_coleta:
+            instante = registro["ultima_coleta_ok"]
+            referencia = dia_local(datetime.fromisoformat(instante)) if instante else None
+        atraso = fonte.atraso(esperada, referencia)
+        if estado != FALHA and (atraso or (fonte.medir_pela_coleta and referencia is None)):
             estado = ATRASADA
         registro |= {
             "estado": estado,
@@ -433,7 +451,8 @@ def coletar_e_medir(
             continue
         if atraso is None or atraso > fonte.tolerancia:
             motivo = (
-                "sem cobertura no banco"
+                ("sem coleta bem-sucedida registrada" if fonte.medir_pela_coleta
+                 else "sem cobertura no banco")
                 if atraso is None
                 else f"atraso de {atraso} além do tolerado ({fonte.tolerancia})"
             )
@@ -1300,7 +1319,7 @@ def fontes_padrao(
             backfill, f"{tipo}:{ano}", lambda t=tipo: backfill._zip(t, ano)
         )
         fontes.append(
-            Fonte(tipo.lower(), coletar, _todo_dia, cobertura, _no_dia, 3)
+            Fonte(tipo.lower(), coletar, _todo_dia, cobertura, _no_dia, 3, medir_pela_coleta=True)
         )
     fontes += [
         Fonte("referencia", _referencia, _todo_dia, _cobertura_referencia, _no_dia, 8),
