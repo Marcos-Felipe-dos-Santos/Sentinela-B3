@@ -826,6 +826,29 @@ def executar(
             {"nivel": AVISO, "tipo": "retroativo", "origem": "fechamento",
              "motivo": "fechamento retroativo sem coleta: só o banco até D"}
         )  # fmt: skip
+    secao_risco = None
+    if risco is not None:
+        try:
+            quadro = risco(dia)
+        except Exception as erro:  # noqa: BLE001 - o digest registra a falha do risco
+            quadro = {"motivo": f"risco da carteira indisponível: {erro}"}
+        try:
+            secao_risco = digest.secao_de_risco(
+                quadro, dia, saida / "risco", retroativo=retroativo
+            )
+        except (OSError, ValueError) as erro:
+            estado = FALHOU
+            mensagem = f"saída ilegível: {erro}"
+            falhas_saida.append(mensagem)
+            bloqueios.append(mensagem)
+            ocorrencias.append({
+                "nivel": BLOQUEIO, "tipo": "saida_ilegivel",
+                "origem": "risco", "motivo": mensagem,
+            })
+        except Exception as erro:  # noqa: BLE001 - o digest deve sair mesmo com erro no risco
+            secao_risco = {
+                "motivo": f"risco da carteira indisponível: {type(erro).__name__}: {erro}"
+            }
     try:
         abertos = registrar_incidentes(
             saida / "fechamento" / "incidentes.jsonl", dia, ocorrencias
@@ -837,8 +860,9 @@ def executar(
     except (OSError, ValueError, TypeError) as erro:
         estado = FALHOU
         abertos = [o for o in ocorrencias if o["nivel"] != AVISO]
-        falhas_saida.append(f"saída ilegível: {erro}")
-        bloqueios.extend(falhas_saida)
+        mensagem = f"saída ilegível: {erro}"
+        falhas_saida.append(mensagem)
+        bloqueios.append(mensagem)
     avisos = [o for o in ocorrencias if o["nivel"] == AVISO]
     try:
         fechamentos_validos = {
@@ -856,22 +880,6 @@ def executar(
         estado = FALHOU
         _banco_ilegivel(conn, erro, bloqueios, [])
         eventos, estados, pregao = [], {}, True
-    secao_risco = None
-    if risco is not None:
-        try:
-            quadro = risco(dia)
-        except Exception as erro:  # noqa: BLE001 - o digest registra a falha do risco
-            quadro = {"motivo": f"risco da carteira indisponível: {erro}"}
-        try:
-            secao_risco = digest.secao_de_risco(
-                quadro, dia, saida / "risco", retroativo=retroativo
-            )
-        except (OSError, ValueError) as erro:
-            bloqueios.append(f"saída ilegível: {erro}")
-        except Exception as erro:  # noqa: BLE001 - o digest deve sair mesmo com erro no risco
-            secao_risco = {
-                "motivo": f"risco da carteira indisponível: {type(erro).__name__}: {erro}"
-            }
     registro_do_dia = {
         "dia": dia.isoformat(), "estado": estado, "as_of": _iso(as_of), "janela": janela,
         "retroativo": int(retroativo), "versao_codigo": versao_codigo,
