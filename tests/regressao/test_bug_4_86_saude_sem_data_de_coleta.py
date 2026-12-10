@@ -4,6 +4,8 @@ import sqlite3
 from contextlib import closing
 from datetime import date
 
+import pytest
+
 from sentinela.data.store import migracoes
 from sentinela.services import fechamento
 from tests.test_fechamento import _as_of, _fonte, _fontes_padrao
@@ -104,3 +106,56 @@ def test_indice_falho_preserva_a_data_salva_e_tolerancia_oito(monkeypatch):
     assert referencia["tolerancia"] == referencia["atraso"] == 8
     assert referencia["ultima_data_coberta"] == "2026-11-30"
     assert [o["nivel"] for o in ocorrencias] == ["aviso"]
+
+
+@pytest.mark.parametrize("rede_falha", [False, True])
+def test_atualizacao_forcada_do_indice_ignora_ttl_sem_reserva(tmp_path, monkeypatch, rede_falha):
+    import requests
+
+    from sentinela.data.referencia import fontes
+    from tests.test_referencia_fontes import (
+        AGORA, CAD_CSV, FCA_CSV, INFORME_CSV, _baixado_em, _cotacao, _http, _Resposta,
+        _salvo, _zip_com,
+    )
+
+    indice = _salvo(tmp_path)
+    _baixado_em(indice, AGORA)
+    anterior = indice.read_bytes()
+    cadastro = tmp_path / "fontes" / "cad_cia_aberta.csv"
+    cadastro.parent.mkdir()
+    cadastro.write_text("cache antigo", encoding="utf-8")
+    _baixado_em(cadastro, AGORA)
+    consultas = []
+
+    def obter(url, timeout):
+        consultas.append(url)
+        if url == fontes.URL_CADASTRO:
+            if rede_falha:
+                raise requests.ConnectionError("rede simulada indisponível")
+            return _Resposta("\n".join(";".join(linha) for linha in CAD_CSV).encode("latin-1"))
+        if "2025" in url:
+            return _Resposta(erro=_http(404))
+        if "fca" in url:
+            return _Resposta(_zip_com("fca_cia_aberta_valor_mobiliario_2026.csv", FCA_CSV))
+        return _Resposta(_zip_com("inf_mensal_fii_geral_2026.csv", INFORME_CSV))
+
+    def mes(ano, mes, agora, pasta, *, permitir_cache_antigo):
+        assert permitir_cache_antigo is False
+        caminho = pasta / f"{ano}-{mes}.zip"
+        caminho.parent.mkdir(exist_ok=True)
+        caminho.write_bytes(_zip_com("dados.csv", [["a"]]))
+        return caminho
+
+    monkeypatch.setattr(fontes.requests, "get", obter)
+    monkeypatch.setattr(fontes.b3_cotahist, "baixar_mes", mes)
+    monkeypatch.setattr(fontes.b3_cotahist, "ler_zip", lambda _: [_cotacao()])
+    if rede_falha:
+        with pytest.raises(requests.ConnectionError, match="rede simulada indisponível"):
+            fontes.obter_indice(AGORA, tmp_path, atualizar=True)
+        assert indice.read_bytes() == anterior
+        assert cadastro.read_text(encoding="utf-8") == "cache antigo"
+    else:
+        novo = fontes.obter_indice(AGORA, tmp_path, atualizar=True)
+        assert novo.gerado_em == AGORA.date().isoformat()
+        assert indice.read_bytes() != anterior
+    assert consultas[0] == fontes.URL_CADASTRO
