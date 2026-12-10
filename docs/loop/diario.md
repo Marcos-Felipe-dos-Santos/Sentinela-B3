@@ -2867,3 +2867,18 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   `outputs/r2-rodada-restante-mutmut.txt` e nos arquivos de cada rodada.
 - A reauditoria do diff a partir de `d16e603` e o primeiro fechamento automático
   após o commit de aceite precedem o preenchimento do registro do piloto.
+
+### Ensaio de 10/12/2026 — reauditoria independente de BUG-4-87 e BUG-4-88
+
+- **Executor:** codex (registro)
+- **Parecer:** Antigravity aprovou funcionalmente `1d87e41..be860c7` e
+  `be860c7..bd597c9`, com 15 testes dirigidos aprovados conforme comunicado
+  pelo Marcos. [Registro do parecer](auditorias/ensaio-2026-12-10-antigravity.md).
+- **Verificações do registro:** diffs conferidos e 15 testes de saúde aprovados
+  em reexecução dirigida. A mutação original foi confirmada para `bd597c9`:
+  169/185 em `coletar_e_medir` e 2/2 mutantes selecionados em `fontes_padrao`.
+  [Evidência de mutação](auditorias/ensaio-2026-12-10-mutacao.md).
+- **Pendências:** causa operacional de 07/12 indeterminada, triagem dos mutantes
+  sobreviventes e acesso à íntegra do parecer, registrados em
+  [pendencias.md](pendencias.md). O checkpoint e o início do piloto seguem
+  pendentes.

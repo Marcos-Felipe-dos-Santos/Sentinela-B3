@@ -514,3 +514,16 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   Seguem pendentes os testes com o produtor real de retorno para eventos e proventos.
 - **Operação (F4-3 e F4-5).** Falta ensaio do disparo de fechamento com máquina
   desligada ou sem sessão e do encadeamento entre o fechamento atrasado e o backup.
+
+### Ensaio de 10/12/2026 · reauditoria independente
+
+- **Operação de 07/12/2026.** A origem da ocorrência operacional permanece
+  indeterminada. Investigar separadamente da correção das métricas de saúde
+  de BUG-4-87 e BUG-4-88.
+- **Mutação em `bd597c9`.** Triar os 16 sobreviventes de
+  `coletar_e_medir`. A verificação de `fontes_padrao` cobre os dois mutantes
+  selecionados para o ensaio.
+  [Evidência de mutação](auditorias/ensaio-2026-12-10-mutacao.md).
+- **Íntegra do parecer do Antigravity.** Conferir eventuais ressalvas adicionais
+  quando o texto integral estiver disponível.
+  [Registro recebido](auditorias/ensaio-2026-12-10-antigravity.md).
