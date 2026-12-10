@@ -2882,3 +2882,16 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   sobreviventes e acesso à íntegra do parecer, registrados em
   [pendencias.md](pendencias.md). O checkpoint e o início do piloto seguem
   pendentes.
+
+### R2 do bloco 2 — correções para nova reauditoria
+
+- **Executor:** codex
+- C3 e C10 foram reproduzidos e corrigidos em commits separados. C1 e G2
+  ganharam testes que falham antes das correções originais e passam no código
+  atual. Os commits de saúde CVM e proventos continuam no histórico.
+- Intervalo de código e testes `4eb277d..006d3da`. Suíte 6486 aprovados,
+  1 pulado, 1 xfail e 1 aviso preexistente. Ruff sem apontamentos novos e
+  golden idêntico. Comandos, SHAs, mutação dirigida e sondas em
+  [retorno aos bloqueios](auditorias/bloco2-r2-correcao-bloqueios.md).
+- A íntegra do parecer bloqueante ficou sem localização local. O checkpoint
+  e o registro do piloto continuam pendentes.

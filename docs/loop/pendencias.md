@@ -527,3 +527,12 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
 - **Íntegra do parecer do Antigravity.** Conferir eventuais ressalvas adicionais
   quando o texto integral estiver disponível.
   [Registro recebido](auditorias/ensaio-2026-12-10-antigravity.md).
+
+### Bloco 2 · retorno aos bloqueios R2
+
+- **Parecer bloqueante de `d16e603..1d87e41`.** Conferir a íntegra na nova
+  reauditoria. O arquivo Claude local contém somente a mensagem de limite de uso.
+- **Cobertura de mutação complementar.** Revisar os sobreviventes de
+  `_baixar_com_ttl`, da estrutura COTAHIST, da montagem E: e da lacuna em
+  dia sem pregão. As sondas mataram os mutantes de contrato selecionados.
+  [Resultados por função](auditorias/bloco2-r2-correcao-bloqueios.md).
