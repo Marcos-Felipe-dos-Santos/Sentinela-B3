@@ -20,6 +20,7 @@ from tests.regressao.test_bug_3_49_informe_fii_sem_recuo import (
 def test_informe_abstem_com_cabecalho_incompativel(tmp_path, parte, consumidor):
     verificar_secao(tmp_path, parte, b"Titulo;Descricao\noutro;leiaute\n", consumidor)
 
+
 @pytest.mark.parametrize(
     ("parte", "coluna", "cabecalho"),
     [
@@ -50,5 +51,7 @@ def test_informe_presente_sem_coluna_obrigatoria_nao_consulta_ano_anterior(
 
     monkeypatch.setattr(provedor, "baixar_informe", baixar)
     resultado = getattr(provedor, metodo)(CNPJ, as_of=D)
-    assert coluna in resultado["abstencao"]
+    motivo = resultado["abstencao"]
+    assert motivo.startswith(f"Informe Mensal {ano}: seção {parte} presente e ilegível")
+    assert motivo.endswith(f"colunas obrigatórias: {coluna})")
     assert consultas == [ano]
