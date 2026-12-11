@@ -107,6 +107,8 @@ class Relacao:
     identidade: str | None = None
     # Instante real em que a fonte foi consultada; o cache o preserva (BUG-4-20).
     obtida_em: str | None = field(default=None, compare=False)
+    paginacao_completa: bool = field(default=False, compare=False)
+    codigo_confere: bool = field(default=False, compare=False)
 
 
 _COLETAS: CacheCopia[Relacao] = CacheCopia()
@@ -157,6 +159,8 @@ def _coletar_sem_cache(
     nome = nome_de_consulta(nome)
     isins = _isins(detalhe)
     fontes, registros, total = [fonte], [], None
+    total_paginas = None
+    paginacao_consistente = True
     for pagina in range(1, MAX_PAGINAS + 1):
         corpo, fonte = obter(
             url(
@@ -175,6 +179,11 @@ def _coletar_sem_cache(
         pagina_info = corpo.get("page") or {}
         if pagina == 1:
             total = pagina_info.get("totalRecords")
+            total_paginas = pagina_info.get("totalPages")
+        paginacao_consistente &= (
+            pagina_info.get("totalPages") == total_paginas
+            and pagina_info.get("totalRecords") == total
+        )
         registros.extend(corpo["results"])
         paginas = pagina_info.get("totalPages")
         if not isinstance(paginas, int) or pagina >= paginas:
@@ -204,6 +213,13 @@ def _coletar_sem_cache(
         fontes=tuple(fontes),
         coleta=agora.isoformat(),
         isins=isins,
+        paginacao_completa=(
+            paginacao_consistente and type(total_paginas) is int
+            and (pagina == total_paginas or (total_paginas == total == 0 and pagina == 1))
+        ),
+        codigo_confere=(
+            str(detalhe.get("codeCVM", cd_cvm)).lstrip("0") == str(cd_cvm).lstrip("0")
+        ),
         identidade=proventos_b3.conferir_emissor(
             registros, complemento[0]["cashDividends"], isins
         ),

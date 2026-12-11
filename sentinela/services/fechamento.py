@@ -25,13 +25,16 @@ from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
 from pathlib import Path
 from time import monotonic_ns
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from sentinela.data.proventos_b3 import _feriados_do_listado
 from sentinela.data.store import resultados
 from sentinela.reports import digest
+
+if TYPE_CHECKING:
+    from sentinela.services.proventos_semanais import Ciclo
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 JANELA = (time(6, 0), time(10, 0))  # ficha §3 (decisão de 08/12/2026: até 10h00)
@@ -89,6 +92,7 @@ class Fonte:
     )
     lacuna: Callable[[sqlite3.Connection, date], str | None] | None = None
     medir_pela_coleta: bool = False
+    ultima_coleta_persistida: Callable[[], tuple[str, date] | None] | None = None
 
 
 @dataclass
@@ -437,6 +441,11 @@ def coletar_e_medir(
             finally:
                 if tempos_ns is not None:
                     tempos_ns[fonte.nome] = monotonic_ns() - inicio
+        persistida = None
+        if fonte.ultima_coleta_persistida is not None:
+            persistida = fonte.ultima_coleta_persistida()
+            if persistida is not None:
+                registro["ultima_coleta_ok"] = persistida[0]
         cobertura = fonte.cobertura(conn)
         if estado == OK and cobertura is None and not fonte.medir_pela_coleta:
             estado = FALHA
@@ -447,6 +456,8 @@ def coletar_e_medir(
         if fonte.medir_pela_coleta:
             instante = registro["ultima_coleta_ok"]
             referencia = dia_local(datetime.fromisoformat(instante)) if instante else None
+            if persistida is not None:
+                referencia = persistida[1]
         atraso = fonte.atraso(esperada, referencia)
         if estado != FALHA and (atraso or (fonte.medir_pela_coleta and referencia is None)):
             estado = ATRASADA
@@ -1173,6 +1184,7 @@ def fontes_padrao(
     watchlist_cvm: Sequence[int],
     indice_salvo: Callable[[], Any] | None = None,
     sgs_incremental: bool = False,
+    ciclo_proventos: Ciclo | None = None,
 ) -> list[Fonte]:
     """As fontes do fechamento, na ordem da tabela da ficha §2, pelas cargas que já existem.
 
@@ -1382,6 +1394,24 @@ def fontes_padrao(
         Fonte("proventos_universo", _proventos(universo_cvm), _segunda,
               _cobertura_proventos(universo_cvm), ultima_segunda, 7, medir_pela_coleta=True),
     ]  # fmt: skip
+    if ciclo_proventos is not None:
+        fontes[2:4] = [
+            Fonte(
+                "proventos_universo", ciclo_proventos.coletar,
+                lambda _: ciclo_proventos.concluido() is None,
+                lambda _: _cobertura_proventos(ciclo_proventos.emissores())(conn),
+                ultima_segunda, 7,
+                lambda esperada, cobertura: (
+                    None if cobertura is None else max((esperada - ultima_segunda(cobertura)).days, 0)
+                ),
+                medir_pela_coleta=True,
+                ultima_coleta_persistida=ciclo_proventos.ultima_conclusao,
+            ),
+            Fonte(
+                "proventos_watchlist", lambda: ciclo_proventos.watchlist(watchlist_cvm),
+                lambda _: bool(watchlist_cvm), _cobertura_proventos(watchlist_cvm), _no_dia, 1,
+            ),
+        ]
     entregas = {
         "DFP": _maximo("SELECT MAX(dt_receb) FROM entregas WHERE documento = ? AND dt_receb <= ?",
                        ("DFP", dia.isoformat())),

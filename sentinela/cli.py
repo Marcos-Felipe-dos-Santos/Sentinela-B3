@@ -278,13 +278,14 @@ def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str
     (`reaproveitar=False`): a carga pula o arquivo de hash já carregado (ficha §2).
     """
     from functools import partial
+    from hashlib import sha256
 
     from cvm_download import baixar_arquivo
-    from scripts.backfill_fase3 import Backfill, Fontes, companhias_do_indice
+    from scripts.backfill_fase3 import Backfill, Fontes
     from sentinela.data.providers import macro
     from sentinela.data.referencia.fontes import obter_indice
     from sentinela.data.referencia.indice import carregar_indice
-    from sentinela.services import fechamento
+    from sentinela.services import fechamento, proventos_semanais
 
     pasta = args.saida / "fechamento" / dia.isoformat() / "coleta"
     provedor = macro.MacroProvider(args.brutos / "macro", atualizar=True)
@@ -294,11 +295,25 @@ def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str
                agora=lambda: agora),
         de=dia.year, ate=dia.year,
     )  # fmt: skip
-    universo_cvm = companhias_do_indice(args.indice) if args.indice.is_file() else []
-    registros = (
-        json.loads(args.indice.read_text(encoding="utf-8"))["registros"]
-        if args.indice.is_file()
-        else {}
+    dados_indice = args.indice.read_bytes() if args.indice.is_file() else b""
+    indice = json.loads(dados_indice) if dados_indice else {}
+    registros = indice.get("registros", {})
+    universo_cvm = sorted({
+        int(r["cd_cvm"]) for r in registros.values()
+        if r.get("classe") in ("STOCK", "UNIT") and r.get("cd_cvm") is not None
+    })
+    origem = json.dumps({
+        "arquivo": str(args.indice),
+        "gerado_em": indice.get("gerado_em"),
+        "sha256": sha256(dados_indice).hexdigest(),
+    }, sort_keys=True)
+    ciclo = proventos_semanais.Ciclo(
+        conn, fechamento.ultima_segunda(dia).isoformat(), universo_cvm, origem,
+        agora, backfill._obter_pausado,
+        limite_requisicoes=getattr(
+            args, "proventos_limite_requisicoes", proventos_semanais.LIMITE_REQUISICOES
+        ),
+        limite_segundos=getattr(args, "proventos_limite_segundos", proventos_semanais.LIMITE_SEGUNDOS),
     )
     watchlist_cvm = sorted(
         {int(registros[t]["cd_cvm"]) for t in vigiados
@@ -309,8 +324,15 @@ def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str
         obter_indice=lambda: obter_indice(agora, args.indice.parent.parent, atualizar=True),
         indice_salvo=lambda: carregar_indice(args.indice.parent),
         dia=dia, coleta=agora, universo_cvm=universo_cvm, watchlist_cvm=watchlist_cvm,
-        sgs_incremental=True,
+        sgs_incremental=True, ciclo_proventos=ciclo,
     )  # fmt: skip
+
+
+def _inteiro_positivo(texto: str) -> int:
+    valor = int(texto)
+    if valor <= 0:
+        raise argparse.ArgumentTypeError("use um inteiro positivo")
+    return valor
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -341,6 +363,13 @@ def main(argv: list[str] | None = None) -> int:
     fecha.add_argument(
         "--watchlist", type=Path, help="um ticker por linha, arquivo local"
     )
+    from sentinela.services.proventos_semanais import (
+        LIMITE_REQUISICOES,
+        LIMITE_SEGUNDOS,
+    )
+
+    fecha.add_argument("--proventos-limite-requisicoes", type=_inteiro_positivo, default=LIMITE_REQUISICOES)
+    fecha.add_argument("--proventos-limite-segundos", type=_inteiro_positivo, default=LIMITE_SEGUNDOS)
     fecha.add_argument("--sem-coleta", action="store_true", help="só analisa o banco")
     fecha.add_argument("--automatico", action="store_true", help=argparse.SUPPRESS)
     fecha.add_argument("--brutos", type=Path, default=Path("data/fontes/backfill"))
