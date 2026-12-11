@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
 from pathlib import Path
+from time import monotonic_ns
 from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -391,7 +392,8 @@ def _ultimas_coletas_ok(conn: sqlite3.Connection, dia: date) -> dict[str, str]:
 
 
 def coletar_e_medir(
-    conn: sqlite3.Connection, fontes: Iterable[Fonte], dia: date, coleta: datetime
+    conn: sqlite3.Connection, fontes: Iterable[Fonte], dia: date, coleta: datetime,
+    *, tempos_ns: dict[str, int] | None = None,
 ) -> tuple[dict, list[dict]]:
     """Coleta o que vence em D e mede a saúde de cada fonte (ficha §2 e §4).
 
@@ -420,6 +422,7 @@ def coletar_e_medir(
         registro: dict[str, Any] = {"ultima_coleta_ok": ultima}
         estado = NAO_VENCEU
         if fonte.vence(dia):
+            inicio = monotonic_ns()
             try:
                 registro["resumo"] = dict(fonte.coletar())
                 conn.commit()
@@ -431,6 +434,9 @@ def coletar_e_medir(
                 if not fonte.medir_pela_coleta or "etapa_ja_feita_em_d" not in registro["resumo"]:
                     estado = OK
                     registro["ultima_coleta_ok"] = _iso(coleta)
+            finally:
+                if tempos_ns is not None:
+                    tempos_ns[fonte.nome] = monotonic_ns() - inicio
         cobertura = fonte.cobertura(conn)
         if estado == OK and cobertura is None and not fonte.medir_pela_coleta:
             estado = FALHA
@@ -535,6 +541,7 @@ def analisar_e_gravar(
     dia: date,
     as_of: datetime,
     retroativo: bool = False,
+    *, tempos_ns: list[int] | None = None,
 ) -> tuple[dict, list[dict]]:
     """Analisa cada ticker e grava por (ticker, lente, versão, D); devolve contagens e divergências.
 
@@ -557,6 +564,7 @@ def analisar_e_gravar(
     divergencias: list[dict] = []
     for ticker in tickers:
         ativos["analisados"] += 1
+        inicio = monotonic_ns()
         try:
             resultado = analisar(ticker)
             bruto = resultado.raw or {}
@@ -565,6 +573,9 @@ def analisar_e_gravar(
             ativos["falhas"] += 1
             falhas[ticker] = f"{type(erro).__name__}: {erro}"
             continue
+        finally:
+            if tempos_ns is not None:
+                tempos_ns.append(monotonic_ns() - inicio)
         if bruto.get(
             "erro_de_execucao"
         ):  # revisão 3 (c): erro de banco é falha, não motivo
@@ -747,6 +758,7 @@ def executar(
     quadro de concentração da carteira em D (F4-7), gravado em `<saida>/risco/` e levado ao
     digest; sem ele, o digest diz que o risco não foi avaliado.
     """
+    inicio_execucao = monotonic_ns()
     dia = dia_local(as_of)
     versao_automatica = versao_codigo if automatico and not retroativo and not sem_coleta else None
     if not _travar(conn, dia, agora):
@@ -758,6 +770,9 @@ def executar(
     divergencias: list[dict] = []
     estado = FALHOU
     automaticos = None
+    fases_ns: dict[str, int] = {}
+    fontes_ns: dict[str, int] = {}
+    ativos_ns: list[int] = []
     try:
         (automaticos,) = conn.execute(
             "SELECT json_extract(contagens_json, '$.conclusoes_automaticas') "
@@ -785,12 +800,21 @@ def executar(
             ocorrencias.append(ocorrencia)
             if ocorrencia["nivel"] == BLOQUEIO:
                 bloqueios.append(ocorrencia["motivo"])
-        saude, de_fontes = coletar_e_medir(conn, fontes, dia, agora)
+        inicio = monotonic_ns()
+        fases_ns["preparacao"] = inicio - inicio_execucao
+        saude, de_fontes = coletar_e_medir(conn, fontes, dia, agora, tempos_ns=fontes_ns)
         ocorrencias += de_fontes
+        fases_ns["coleta"] = monotonic_ns() - inicio
+        inicio = monotonic_ns()
         selecionados = tickers() if callable(tickers) else tickers
-        contagens, divergencias = analisar_e_gravar(
-            conn, selecionados, analisar, dia, as_of, retroativo
-        )
+        fases_ns["selecao"] = monotonic_ns() - inicio
+        inicio = monotonic_ns()
+        try:
+            contagens, divergencias = analisar_e_gravar(
+                conn, selecionados, analisar, dia, as_of, retroativo, tempos_ns=ativos_ns
+            )
+        finally:
+            fases_ns["analise_e_gravacao"] = monotonic_ns() - inicio
         contagens["fontes"] = {nome: _contagem_da_fonte(r) for nome, r in saude.items()}
         for d in divergencias:
             ocorrencias.append(
@@ -823,6 +847,7 @@ def executar(
                 "motivo": motivo,
             }
         )
+    inicio_saidas = monotonic_ns()
     janela = "dentro" if dentro_da_janela(agora) else "fora"
     if automaticos is not None:
         contagens["conclusoes_automaticas"] = json.loads(automaticos)
@@ -914,6 +939,17 @@ def executar(
         bloqueios.append(mensagem)
     if falhas_saida:
         contagens["falhas_saida"] = falhas_saida
+    fases_ns["saidas"] = monotonic_ns() - inicio_saidas
+    contagens["tempos"] = {
+        "fases_ns": fases_ns,
+        "fontes_ns": fontes_ns,
+        "ativos": {
+            "quantidade": len(ativos_ns),
+            "total_ns": sum(ativos_ns),
+            "maximo_ns": max(ativos_ns, default=0),
+        },
+        "total_antes_do_estado_final_ns": monotonic_ns() - inicio_execucao,
+    }
     fim = relogio_fim() if relogio_fim else agora
     if versao_automatica and estado == CONCLUIDO:
         contagens.setdefault("conclusoes_automaticas", {}).setdefault(versao_automatica, _iso(fim))
