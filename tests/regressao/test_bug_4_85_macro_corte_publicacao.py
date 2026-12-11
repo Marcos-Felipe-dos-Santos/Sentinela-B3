@@ -41,3 +41,33 @@ def test_cdi_usa_limite_conservador_da_publicacao_apos_o_fim_de_semana():
     assert macro.ultima_data_publicada(
         segunda.replace(minute=17), macro.PUBLICACAO_CDI
     ) == date(2026, 12, 4)
+
+
+def test_publicacao_usa_hora_de_sao_paulo_em_entrada_utc(monkeypatch):
+    import time
+    from datetime import UTC
+    from zoneinfo import ZoneInfo
+
+    try:
+        with monkeypatch.context() as contexto:
+            contexto.setenv("TZ", "UTC")
+            if hasattr(time, "tzset"):
+                time.tzset()
+            instante = datetime(2026, 12, 9, 10, 21, tzinfo=UTC)
+            for entrada in (instante, instante.astimezone(ZoneInfo("Asia/Tokyo"))):
+                assert macro.ultima_data_publicada(
+                    entrada, macro.PUBLICACAO_TESOURO
+                ) == date(2026, 12, 7)
+    finally:
+        if hasattr(time, "tzset"):
+            time.tzset()
+
+
+def test_publicacao_recua_um_dia_ao_cruzar_feriado_isolado():
+    antes = datetime(2026, 4, 22, 7, 21, tzinfo=fechamento.FUSO)
+    assert macro.ultima_data_publicada(antes, macro.PUBLICACAO_TESOURO) == date(2026, 4, 17)
+
+
+def test_publicacao_apos_feriado_na_sexta_preserva_a_quinta():
+    apos = datetime(2026, 4, 6, 7, 22, tzinfo=fechamento.FUSO)
+    assert macro.ultima_data_publicada(apos, macro.PUBLICACAO_TESOURO) == date(2026, 4, 2)

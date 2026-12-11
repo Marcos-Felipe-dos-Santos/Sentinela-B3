@@ -51,3 +51,26 @@ def test_zip_sem_trailer_e_invalido_mesmo_com_header_datado(tmp_path):
     assert b3_cotahist.data_de_geracao(caminho) == "2026-12-08"
     with pytest.raises(ValueError, match="sem trailer 99"):
         b3_cotahist.verificar_estrutura(caminho)
+
+
+def test_zip_integro_aceita_linhas_vazias_antes_e_depois_do_trailer(tmp_path):
+    import zipfile
+
+    caminho = tmp_path / "cotahist.zip"
+    cabecalho = "00" + " " * 21 + "20261208"
+    with zipfile.ZipFile(caminho, "w") as arquivo:
+        arquivo.writestr("COTAHIST.TXT", f"{cabecalho}\n\n01cotação\n99trailer\n \t\n")
+        arquivo.writestr("NOTAS.TXT", "Notas do arquivo")
+    b3_cotahist.verificar_estrutura(caminho)
+
+
+def test_zip_sem_header_nao_passa_so_com_trailer(tmp_path):
+    import zipfile
+
+    import pytest
+
+    caminho = tmp_path / "sem_header.zip"
+    with zipfile.ZipFile(caminho, "w") as arquivo:
+        arquivo.writestr("COTAHIST.TXT", "01cotação\n99trailer\n")
+    with pytest.raises(ValueError, match="sem cabeçalho 00"):
+        b3_cotahist.verificar_estrutura(caminho)
