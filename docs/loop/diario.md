@@ -2931,3 +2931,12 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **O que foi feito:** atualização incremental e revisão mensal do SGS, recuperação semanal de proventos por emissor e tempos monotônicos persistidos no estado do fechamento.
 - **Testes:** 6532 aprovados, 1 skip, 1 xfail. Golden idêntico. Ruff com os mesmos 154 apontamentos da base. Reproduções, resultados e caminhos de evidência no [registro pré-piloto](auditorias/pre-piloto-2026-12-11.md).
 - **Para o Marcos revisar:** o Agendador está em 08h00 e 12h00, diante de 06h00 e 10h00 na documentação. O motivo da ausência do registro de 07/12 segue indeterminado. Gatilhos e marco do piloto preservados.
+
+### Pré-piloto do bloco 2 — aceite da reauditoria independente em 11/12/2026
+
+- **Executor:** codex (registro do aceite)
+- O Antigravity emitiu veredito **APROVADO**, sem bloqueios, em 11/12/2026 às 17h45min41s (UTC−03:00), na sessão `9700b2ad-e950-44ce-bb51-dfe616658706`, etapa 93. O alvo foi `de6084a927765eb25dd75cda1795594b68b8cf20..3b8ba050d7ec76e992a5222db3eb15ff626651eb` em `v2/fase-4`. Antes do registro, a árvore WSL estava limpa e o HEAD coincidia com o alvo, sem commits posteriores.
+- O auditor conferiu diretamente a ancestralidade, o diff integral, `git diff --check`, os blobs do golden e do piloto e os hashes dos testes de regressão. No WSL, executou o recorte dirigido com 81 aprovados e 1 skip, comparou o Ruff à base sem diferenças e verificou em SQLite a aplicação das migrações 1 a 17, o upgrade de 15 para 17 com preservação de dados e a rejeição de chave estrangeira deferida no commit.
+- A matriz de 688 mutantes foi recomposta independentemente. O auditor inspecionou as 41 variantes equivalentes de caixa do SQL. As pontuações ajustadas foram 80,37% no SGS, 89,64% em proventos, 95,10% na integração das fontes e 97,94% em tempos e execução.
+- A suíte integral (6.532 aprovados, 1 skip, 1 xfail e 1 aviso), as rodadas do mutmut e a consulta ao Agendador foram conferidas pelos artefatos do executor, sem reexecução integral pelo auditor. [Registro pré-piloto e caminhos das evidências](auditorias/pre-piloto-2026-12-11.md).
+- A medição de desempenho por fonte, fase e ativo segue pendente de execução automática com a versão aceita. O marco do piloto continua pendente e `piloto-bloco2.json` preserva o blob `a988653d5d1bc4f094f0d9d5b2a5b9ad1d0ef7de`.
