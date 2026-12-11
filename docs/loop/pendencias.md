@@ -539,7 +539,8 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
 
 ### Bloco 2 · calendário do Tesouro Direto (G4)
 
-- **Decisão de referência.** Definir a evidência capaz de demonstrar publicação
+- **Decisão formal pendente · ressalva não bloqueante para a R2.** Definir a
+  evidência capaz de demonstrar publicação
   do CSV histórico do Tesouro em dia sem novas ofertas, inclusive em feriados
   ou suspensões. Os registros públicos consultados oferecem datas-base e
   agenda de negociação, sem os instantes históricos de publicação. O seletor

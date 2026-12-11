@@ -2909,3 +2909,17 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   sem novas ofertas.
 - Em `233d698`, 6512 testes passaram no WSL, Ruff sem apontamentos novos
   e golden idêntico. [Matriz e evidências](auditorias/bloco2-r2-mutacao-g4.md).
+
+### R2 do bloco 2 — aceite da reauditoria independente em 11/12/2026
+
+- **Executor:** codex (registro do aceite)
+- O Antigravity emitiu veredito **APROVADO** para
+  `4ca360aaccc4c5cb1157c2efeabb2782e509f964` em `v2/fase-4`, no intervalo
+  `56648c5..4ca360a`. O aceite foi registrado após conferir o parecer e
+  a correspondência do alvo com o HEAD local.
+  [Parecer final](auditorias/bloco2-r2-final-antigravity.md).
+- A decisão formal sobre publicação do CSV do Tesouro Direto em dias sem
+  novas ofertas segue como ressalva não bloqueante em
+  [pendencias.md](pendencias.md).
+- O marco do piloto aguarda evidência do primeiro fechamento automático
+  elegível após este aceite.
