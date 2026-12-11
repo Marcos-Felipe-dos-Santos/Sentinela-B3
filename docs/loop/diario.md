@@ -2895,3 +2895,17 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   [retorno aos bloqueios](auditorias/bloco2-r2-correcao-bloqueios.md).
 - A íntegra do parecer bloqueante ficou sem localização local. O checkpoint
   e o registro do piloto continuam pendentes.
+
+### R2 do bloco 2 — mutação e calendário G4
+
+- **Executor:** codex
+- O parecer Antigravity auditou `56648c5`. As regressões de C10, C3, G2 e
+  C1 foram preservadas. Os quatro alvos bloqueados de mutação e os três
+  helpers sem medida receberam testes ou execução dirigida. Todos
+  atingiram pelo menos 80% após descontar os equivalentes documentados.
+- G4 reproduziu e corrigiu o corte interbancário do SGS 12 em commit
+  separado. O calendário de publicação do CSV do Tesouro segue com a
+  regra existente enquanto se define a evidência de publicação em dias
+  sem novas ofertas.
+- Em `233d698`, 6512 testes passaram no WSL, Ruff sem apontamentos novos
+  e golden idêntico. [Matriz e evidências](auditorias/bloco2-r2-mutacao-g4.md).

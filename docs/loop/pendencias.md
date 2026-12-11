@@ -536,3 +536,13 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   `_baixar_com_ttl`, da estrutura COTAHIST, da montagem E: e da lacuna em
   dia sem pregão. As sondas mataram os mutantes de contrato selecionados.
   [Resultados por função](auditorias/bloco2-r2-correcao-bloqueios.md).
+
+### Bloco 2 · calendário do Tesouro Direto (G4)
+
+- **Decisão de referência.** Definir a evidência capaz de demonstrar publicação
+  do CSV histórico do Tesouro em dia sem novas ofertas, inclusive em feriados
+  ou suspensões. Os registros públicos consultados oferecem datas-base e
+  agenda de negociação, sem os instantes históricos de publicação. O seletor
+  do Tesouro mantém a regra vigente. O calendário interbancário foi aplicado
+  separadamente ao SGS 12.
+  [Evidência e fontes oficiais](auditorias/bloco2-r2-mutacao-g4.md).
