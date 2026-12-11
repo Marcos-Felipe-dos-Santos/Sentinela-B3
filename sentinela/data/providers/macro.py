@@ -327,11 +327,15 @@ class MacroProvider:
         self.cache_dir = Path(cache_dir)
         self.atualizar = atualizar
 
-    def baixar(self, url: str, instante: datetime) -> SnapshotMacro:
+    def baixar(
+        self, url: str, instante: datetime, *,
+        obter: Callable[[str], requests.Response] | None = None,
+        relogio: Callable[[], datetime] | None = None,
+    ) -> SnapshotMacro:
         _local(instante)
         caminho = self.cache_dir / (hashlib.sha256(url.encode()).hexdigest() + ".json")
         anterior = None
-        if caminho.exists():
+        if caminho.exists() and not (obter and self.atualizar):
             dados = json.loads(caminho.read_text(encoding="utf-8"))
             anterior = SnapshotMacro(**dados)
             if (
@@ -346,7 +350,7 @@ class MacroProvider:
             if idade < TTL and not self.atualizar:
                 return anterior
         try:
-            resposta = requests.get(url, timeout=60)
+            resposta = obter(url) if obter else requests.get(url, timeout=60)
             resposta.raise_for_status()
         except requests.RequestException:
             if anterior is None or self.atualizar:
@@ -362,7 +366,7 @@ class MacroProvider:
         resultado = SnapshotMacro(
             conteudo,
             url,
-            instante.astimezone(UTC).isoformat(),
+            (relogio() if relogio else instante).astimezone(UTC).isoformat(),
             hashlib.sha256(conteudo.encode()).hexdigest(),
         )
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -670,6 +674,7 @@ def gravar_series(
     coleta: datetime,
     datas: list[date],
     janela: tuple[date, date] | None = None,
+    familias: frozenset[str] | None = None,
 ) -> dict:
     """Grava em `series_macro` os insumos da taxa real das datas pedidas (F3-1c).
 
@@ -687,6 +692,8 @@ def gravar_series(
     anos = sorted({ano for d in datas for ano in (d.year - 1, d.year)})
 
     def familia(nome, gravar):
+        if familias is not None and nome not in familias:
+            return
         try:
             with conn:
                 resumo[nome] = gravar()
@@ -1219,7 +1226,9 @@ def _janelas_da_coleta(
     return janelas
 
 
-def gravar_cdi(conn, provedor, fim: date, coleta: datetime) -> dict:
+def gravar_cdi(
+    conn, provedor, fim: date, coleta: datetime, *, dados: dict | None = None,
+) -> dict:
     """Grava a taxa diária do CDI (SGS 12, % ao dia) até `fim` em `benchmarks`.
 
     Cada observação leva a URL e o hash da janela do SGS que a devolveu (como a Selic,
@@ -1228,7 +1237,8 @@ def gravar_cdi(conn, provedor, fim: date, coleta: datetime) -> dict:
     """
     if coleta.utcoffset() is None:
         raise ValueError("coleta exige fuso horário")
-    dados = provedor.serie_sgs(macro_por_data.CDI, fim, coleta)
+    if dados is None:
+        dados = provedor.serie_sgs(macro_por_data.CDI, fim, coleta)
     if "abstencao" in dados:
         raise ValueError(dados["abstencao"])
     if not dados["proveniencia"]:

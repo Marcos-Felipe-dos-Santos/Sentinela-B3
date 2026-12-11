@@ -1172,6 +1172,7 @@ def fontes_padrao(
     universo_cvm: Sequence[int],
     watchlist_cvm: Sequence[int],
     indice_salvo: Callable[[], Any] | None = None,
+    sgs_incremental: bool = False,
 ) -> list[Fonte]:
     """As fontes do fechamento, na ordem da tabela da ficha §2, pelas cargas que já existem.
 
@@ -1182,14 +1183,19 @@ def fontes_padrao(
     07/12/2026, Fase 5). As famílias do macro saem de uma só chamada de
     `macro.gravar_series` por D; a família que falha vira falha só dela.
     """
-    from sentinela.data.providers import b3_cotahist, macro
+    from sentinela.data.providers import b3_cotahist, macro, sgs_fechamento
     from sentinela.data.referencia import universo
 
     ano = dia.year
     memo_macro: dict = {}
     indice: dict = {}
 
-    def _macro() -> dict:
+    def _macro(nome: str) -> dict:
+        if sgs_incremental:
+            return macro.gravar_series(
+                conn, provedor_macro, coleta=coleta, datas=[dia],
+                janela=(date(dia.year - 5, 1, 1), dia), familias=frozenset({nome}),
+            )
         if "resumo" not in memo_macro:
             try:
                 memo_macro["resumo"] = macro.gravar_series(
@@ -1204,7 +1210,7 @@ def fontes_padrao(
 
     def familia(nome: str) -> Callable[[], dict]:
         def coletar() -> dict:
-            resumo = _macro()
+            resumo = _macro(nome)
             falhas = {
                 k: v["abstencao"]
                 for k, v in resumo.items()
@@ -1349,6 +1355,15 @@ def fontes_padrao(
     uteis = dias_uteis_de_atraso
     ate_tesouro = macro.ultima_data_publicada(coleta, macro.PUBLICACAO_TESOURO)
     ate_cdi = macro.ultima_data_publicada_cdi(coleta)
+    coletar_selic = familia("selic")
+    coletar_cdi = lambda: macro.gravar_cdi(conn, provedor_macro, ate_cdi, coleta)
+    if sgs_incremental:
+        def coletar_selic() -> dict:
+            return sgs_fechamento.atualizar(conn, provedor_macro, 432, dia - timedelta(days=1), coleta)
+
+        def coletar_cdi() -> dict:
+            return sgs_fechamento.atualizar(conn, provedor_macro, 12, ate_cdi, coleta)
+
     fontes = [
         Fonte(
             "cotahist", _cotahist, _depois_de_pregao,
@@ -1402,13 +1417,13 @@ def fontes_padrao(
                       (_iso(coleta),)), _no_dia, 7),
         Fonte("ipca", familia("ipca"), _todo_dia, _cobertura_ipca, _ipca_esperado, 7),
         Fonte(
-            "selic", familia("selic"), _dia_util,
+            "selic", coletar_selic, _dia_util,
             _maximo("SELECT MAX(data) FROM series_macro WHERE serie = 'sgs_432' AND data < ?",
                     (dia.isoformat(),)),
             dia_util_anterior, 1, uteis,
         ),
         Fonte(
-            "cdi", lambda: macro.gravar_cdi(conn, provedor_macro, ate_cdi, coleta), _dia_util,
+            "cdi", coletar_cdi, _dia_util,
             _maximo("SELECT MAX(data) FROM benchmarks WHERE serie = 'CDI' AND data <= ?",
                     (ate_cdi.isoformat(),)),
             dia_util_anterior, 2, uteis,  # decisão de 08/12/2026 (tarde)

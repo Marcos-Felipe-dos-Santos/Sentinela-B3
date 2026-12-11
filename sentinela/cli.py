@@ -309,6 +309,7 @@ def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str
         obter_indice=lambda: obter_indice(agora, args.indice.parent.parent, atualizar=True),
         indice_salvo=lambda: carregar_indice(args.indice.parent),
         dia=dia, coleta=agora, universo_cvm=universo_cvm, watchlist_cvm=watchlist_cvm,
+        sgs_incremental=True,
     )  # fmt: skip
 
 
