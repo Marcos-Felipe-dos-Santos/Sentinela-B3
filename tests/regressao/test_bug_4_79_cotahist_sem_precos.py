@@ -6,6 +6,7 @@ from contextlib import closing
 from sentinela.data.providers import b3_cotahist
 from sentinela.data.store import migracoes
 from sentinela.services import fechamento
+from tests.test_cotahist import _linha
 from tests.test_fechamento import D, _as_of, _Backfill, _fontes_padrao
 
 
@@ -57,11 +58,17 @@ def test_zip_integro_aceita_linhas_vazias_antes_e_depois_do_trailer(tmp_path):
     import zipfile
 
     caminho = tmp_path / "cotahist.zip"
-    cabecalho = "00" + " " * 21 + "20261208"
+    cabecalho = ("00" + " " * 21 + "20261208").ljust(245)
+    trailer = (f"99{cabecalho[2:31]}00000000003").ljust(245)
+    conteudo = "\r\n".join((cabecalho, "", _linha(DATA="20261208"), trailer, " \t", ""))
     with zipfile.ZipFile(caminho, "w") as arquivo:
-        arquivo.writestr("COTAHIST.TXT", f"{cabecalho}\n\n01cotação\n99trailer\n \t\n")
-        arquivo.writestr("NOTAS.TXT", "Notas do arquivo")
+        arquivo.writestr("COTAHIST.TXT", conteudo.encode("latin-1"))
+
     b3_cotahist.verificar_estrutura(caminho)
+
+    (cotacao,) = b3_cotahist.ler_zip(caminho)
+    assert cotacao.data.isoformat() == "2026-12-08"
+    assert cotacao.codigo_negociacao == "TST3"
 
 
 def test_zip_sem_header_nao_passa_so_com_trailer(tmp_path):
