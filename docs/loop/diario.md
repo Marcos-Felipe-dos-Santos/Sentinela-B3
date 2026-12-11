@@ -2923,3 +2923,11 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   [pendencias.md](pendencias.md).
 - O marco do piloto aguarda evidência do primeiro fechamento automático
   elegível após este aceite.
+
+### Pré-piloto do bloco 2 — recuperação de fontes e tempos do fechamento
+
+- **Executor:** codex
+- **Status:** código e suíte completos em `de6084a..85051b2`. Novo aceite independente e primeira medição automática pendentes.
+- **O que foi feito:** atualização incremental e revisão mensal do SGS, recuperação semanal de proventos por emissor e tempos monotônicos persistidos no estado do fechamento.
+- **Testes:** 6532 aprovados, 1 skip, 1 xfail. Golden idêntico. Ruff com os mesmos 154 apontamentos da base. Reproduções, resultados e caminhos de evidência no [registro pré-piloto](auditorias/pre-piloto-2026-12-11.md).
+- **Para o Marcos revisar:** o Agendador está em 08h00 e 12h00, diante de 06h00 e 10h00 na documentação. O motivo da ausência do registro de 07/12 segue indeterminado. Gatilhos e marco do piloto preservados.
