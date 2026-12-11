@@ -119,3 +119,83 @@ def test_selic_historico_incremental_lacuna_e_revisao(conn, monkeypatch, tmp_pat
     assert conn.execute("SELECT mes FROM sgs_revisoes ORDER BY mes").fetchall() == [
         ("2026-12",), ("2027-01",)
     ]
+
+
+def test_orcamento_sgs_impede_requisicao_e_backoff_sem_tempo(monkeypatch):
+    chamadas = []
+    esperas = []
+
+    def get(_url, *, timeout):
+        chamadas.append(timeout)
+        raise requests.Timeout("timeout original")
+
+    def jitter(inicio, fim):
+        assert (inicio, fim) == (0, 1)
+        return 0.25
+
+    monkeypatch.setattr(macro.requests, "get", get)
+    monkeypatch.setattr(sgs_fechamento, "sleep", esperas.append)
+    monkeypatch.setattr(sgs_fechamento, "uniform", jitter)
+    monkeypatch.setattr(sgs_fechamento, "monotonic", lambda: 10)
+    with pytest.raises(requests.Timeout, match="orçamento de coleta SGS esgotado$"):
+        sgs_fechamento._obter("https://bcb.invalid", 10)
+    assert not chamadas
+    with pytest.raises(requests.Timeout, match="timeout original"):
+        sgs_fechamento._obter("https://bcb.invalid", 11.25)
+    assert chamadas == [1.25]
+    assert not esperas
+
+
+@pytest.mark.parametrize("corpo", [b"[]", b'[{"data":"10/12/2026","valor":"0.05"}]'])
+def test_janela_invalida_nao_ganha_proveniencia_nem_cobertura(
+    conn, monkeypatch, tmp_path, corpo
+):
+    def get(url, **_kwargs):
+        resposta = requests.Response()
+        resposta.status_code = 200
+        resposta._content = corpo
+        resposta.url = url
+        return resposta
+
+    monkeypatch.setattr(macro.requests, "get", get)
+    provedor = macro.MacroProvider(tmp_path, atualizar=True)
+    with pytest.raises(ValueError, match="janela SGS inválida: https://"):
+        sgs_fechamento.atualizar(conn, provedor, 12, date(2026, 12, 9), COLETA)
+    assert conn.execute("SELECT * FROM benchmarks").fetchall() == []
+    assert conn.execute("SELECT * FROM sgs_janelas").fetchall() == []
+    assert conn.execute("SELECT * FROM sgs_revisoes").fetchall() == []
+
+
+def test_lacunas_cdi_ignoram_fim_de_semana_e_separam_meses():
+    inicio = date(2026, 1, 29)
+    fim = date(2026, 2, 2)
+    assert sgs_fechamento._lacunas({inicio}, inicio, fim, 12) == [
+        (date(2026, 1, 30), date(2026, 1, 30)), (fim, fim)
+    ]
+
+
+def test_cli_liga_sgs_incremental_aos_cortes_de_publicacao(conn, monkeypatch, tmp_path):
+    from argparse import Namespace
+
+    from sentinela.cli import _fontes_reais
+
+    chamadas = []
+
+    def atualizar(conexao, provedor, serie, fim, inicio_job):
+        assert conexao is conn
+        assert provedor.atualizar
+        chamadas.append((serie, fim, inicio_job))
+        return {"linhas": 0}
+
+    monkeypatch.setattr(sgs_fechamento, "atualizar", atualizar)
+    argumentos = Namespace(
+        saida=tmp_path / "saida", brutos=tmp_path / "brutos", indice=tmp_path / "indice.json"
+    )
+    fontes = {
+        f.nome: f for f in _fontes_reais(conn, argumentos, date(2026, 12, 11), COLETA, [])
+    }
+    assert fontes["cdi"].coletar() == {"linhas": 0}
+    assert fontes["selic"].coletar() == {"linhas": 0}
+    assert chamadas == [
+        (12, date(2026, 12, 9), COLETA), (432, date(2026, 12, 10), COLETA)
+    ]

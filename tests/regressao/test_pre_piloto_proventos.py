@@ -154,3 +154,44 @@ def test_checkpoint_recusado_nao_deixa_carga(conn):
     with pytest.raises(RuntimeError, match="falha simulada"):
         ciclo.coletar()
     assert conn.execute("SELECT COUNT(*) FROM proventos_coletas").fetchone() == (0,)
+
+
+def test_watchlist_independente_da_coleta_semanal(conn):
+    b3 = B3(fora=(1,))
+    ciclo = _ciclo(conn, date(2026, 12, 7), b3, universo=(3,))
+    assert ciclo.coletar() == {"emissores": 1, "requisicoes": 3, "ciclo": "2026-12-07"}
+    with pytest.raises(RuntimeError, match=r"^1 de 3 emissores: \{'1': 'OSError: B3 indisponível'\}$"):
+        ciclo.watchlist([1, 2, 3])
+    assert b3.codigos == [3, 1, 2]
+    assert ciclo.watchlist([3]) == {"emissores": 1}
+    assert conn.execute("SELECT cd_cvm FROM proventos_coletas ORDER BY cd_cvm").fetchall() == [
+        ("2",), ("3",)
+    ]
+    assert ciclo.concluido() == ciclo.relogio().isoformat()
+
+
+def test_codigo_divergente_no_getdetail_recusa_ciclo(conn):
+    b3 = B3()
+
+    def obter(url):
+        corpo, fonte = b3(url)
+        if "GetDetail" in url:
+            corpo["codeCVM"] = 99
+        return corpo, fonte
+
+    ciclo = _ciclo(conn, date(2026, 12, 7), obter, universo=(1,))
+    with pytest.raises(RuntimeError, match=r"1.*ValueError: identidade.*'\}$"):
+        ciclo.coletar()
+    assert ciclo.concluido() is None
+
+
+def test_orcamento_de_tempo_interrompe_coleta_do_emissor(conn, monkeypatch):
+    b3 = B3()
+    ciclo = _ciclo(conn, date(2026, 12, 7), b3, universo=(1, 2))
+    instantes = iter((0, 0, 0, 900, 900, 900))
+    monkeypatch.setattr(proventos_semanais, "monotonic", lambda: next(instantes))
+    with pytest.raises(RuntimeError, match=r"0/2.*1 requisições.*orçamento semanal de proventos esgotado"):
+        ciclo.coletar()
+    assert b3.codigos == [1]
+    assert ciclo.concluido() is None
+    assert conn.execute("SELECT * FROM proventos_coletas").fetchall() == []
