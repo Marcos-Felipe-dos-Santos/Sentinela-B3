@@ -477,8 +477,8 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-86 | Saúde do fechamento usa datas dos dados e sinaliza falha nas consultas estritas | R2 do bloco 2 (09/12/2026) | R2 | `test_bug_4_86_saude_sem_data_de_coleta.py` | F4-R2-G2 | corrigido |
 | BUG-4-87 | Saúde de DFP, ITR, FCA, FRE e Informe mede a coleta confirmada, preservando a cobertura | Ensaio de 10/12/2026 | Ficha de fechamento §2.1 | `test_bug_4_87_saude_coleta_cvm.py` | Saúde CVM | corrigido |
 | BUG-4-88 | Saúde dos proventos do universo mede a coleta semanal, inclusive sem anúncio novo | Ensaio de 10/12/2026 | Ficha de fechamento §2 | `test_bug_4_88_saude_proventos_universo.py` | Saúde dos proventos do universo | corrigido |
+| BUG-4-89 | Corte do SGS 12 inclui data-base interbancária de 30/12/2022 sem pregão listado | Reauditoria R2 do bloco 2 | Resolução CMN 4.880, SGS 12 e BUG-3-32 | `test_bug_4_89_cdi_calendario_interbancario.py` | F4-R2-G4 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 
 A limitação do E2E histórico do FII foi retirada no F4-D03. O teste usa o PVBI11 em 02/01/2026 com recortes públicos do Informe, COTAHIST e Tesouro de `tests/fixtures/contratos/fii_pvbi11/`. A regressão `test_fii_antes_da_geracao_do_cotahist_tem_lente_pelos_pregoes_publicados` passa sem xfail desde o F4-D02e (BUG-4-56). Ela verifica a elegibilidade do pregão anterior a D guardado em carga gerada em D ou depois.
-| BUG-4-89 | Corte do SGS 12 inclui data-base interbancária de 30/12/2022 sem pregão listado | Reauditoria R2 do bloco 2 | Resolução CMN 4.880, SGS 12 e BUG-3-32 | `test_bug_4_89_cdi_calendario_interbancario.py` | F4-R2-G4 | corrigido |

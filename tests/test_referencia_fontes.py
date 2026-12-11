@@ -705,3 +705,89 @@ def test_construir_indice_aplica_o_fca_recente_entregue_sem_valores(
     else:
         assert indice.registros["TSTA3"].cd_cvm == 100
         assert ("TSTA3", montagem.MOTIVO_FCA_RECENTE_SEM_VALORES) not in excecoes
+
+
+@pytest.mark.parametrize(
+    ("modelo", "membro", "arquivo"),
+    [
+        (fontes.URL_FCA, "fca_cia_aberta_valor_mobiliario_{ano}.csv", "fca_cia_aberta_2026.zip"),
+        (fontes.URL_INFORME, "inf_mensal_fii_geral_{ano}.csv", "inf_mensal_fii_2026.zip"),
+    ],
+)
+def test_zip_forcado_sem_reserva_com_cache_aquecido(tmp_path, monkeypatch, modelo, membro, arquivo):
+    destino = tmp_path / arquivo
+    original = _zip_com(membro.format(ano=2026), [["Coluna"], ["anterior"]])
+    destino.write_bytes(original)
+    _baixado_em(destino, AGORA)
+    chamadas = []
+
+    def baixar(url, timeout):
+        chamadas.append(url)
+        raise requests.ConnectionError("sem rede")
+
+    monkeypatch.setattr(fontes.requests, "get", baixar)
+    with pytest.raises(requests.ConnectionError, match="sem rede"):
+        fontes._zip_do_ano(modelo, membro, 2026, tmp_path, AGORA, atualizar=True)
+    assert chamadas == [modelo.format(ano=2026)]
+    assert destino.read_bytes() == original
+
+    # Um ZIP inválido na atualização também preserva a cópia validada anterior.
+    monkeypatch.setattr(fontes.requests, "get", lambda url, timeout: _Resposta(b"arquivo invalido"))
+    with pytest.raises(zipfile.BadZipFile):
+        fontes._zip_do_ano(modelo, membro, 2026, tmp_path, AGORA, atualizar=True)
+    assert destino.read_bytes() == original
+
+
+def test_fontes_forcadas_renovam_cadastro_fca_e_informe_com_cache_aquecido(tmp_path, monkeypatch):
+    cache = tmp_path / "fontes"
+    cache.mkdir()
+    cadastro = b"\n".join(";".join(linha).encode("latin-1") for linha in CAD_CSV)
+    fca = _zip_com("fca_cia_aberta_valor_mobiliario_2026.csv", FCA_CSV)
+    informe = _zip_com("inf_mensal_fii_geral_2026.csv", INFORME_CSV)
+    for nome, bytes_ in (
+        ("cad_cia_aberta.csv", cadastro),
+        ("fca_cia_aberta_2026.zip", fca),
+        ("inf_mensal_fii_2026.zip", informe),
+    ):
+        caminho = cache / nome
+        caminho.write_bytes(bytes_)
+        _baixado_em(caminho, AGORA)
+
+    respostas = {
+        fontes.URL_CADASTRO: cadastro,
+        fontes.URL_FCA.format(ano=2026): fca,
+        fontes.URL_INFORME.format(ano=2026): informe,
+    }
+    consultas = []
+
+    def baixar(url, timeout):
+        consultas.append(url)
+        return _Resposta(respostas[url]) if url in respostas else _Resposta(erro=_http(404))
+
+    def mes(ano, mes, agora, pasta, *, permitir_cache_antigo):
+        assert not permitir_cache_antigo
+        caminho = pasta / f"{ano}-{mes}.zip"
+        caminho.parent.mkdir(exist_ok=True)
+        caminho.write_bytes(_zip_com("dados.csv", [["a"]]))
+        return caminho
+
+    monkeypatch.setattr(fontes.requests, "get", baixar)
+    monkeypatch.setattr(fontes.b3_cotahist, "baixar_mes", mes)
+    monkeypatch.setattr(fontes.b3_cotahist, "ler_zip", lambda _: [_cotacao()])
+    coletado = fontes.carregar_fontes(AGORA, tmp_path, atualizar=True)
+
+    assert consultas == [
+        fontes.URL_CADASTRO,
+        fontes.URL_FCA.format(ano=2025),
+        fontes.URL_FCA.format(ano=2026),
+        fontes.URL_INFORME.format(ano=2025),
+        fontes.URL_INFORME.format(ano=2026),
+    ]
+    registros = {r["arquivo"]: r for r in coletado.proveniencia}
+    assert registros["cad_cia_aberta.csv"]["fonte"] == fontes.URL_CADASTRO
+    for arquivo, url in (
+        ("fca_cia_aberta_2026.zip", fontes.URL_FCA.format(ano=2026)),
+        ("inf_mensal_fii_2026.zip", fontes.URL_INFORME.format(ano=2026)),
+    ):
+        assert registros[arquivo]["fonte"] == url
+        assert registros[arquivo]["periodo_referencia"] == "2026"
