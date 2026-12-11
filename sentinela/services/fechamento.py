@@ -1312,7 +1312,7 @@ def fontes_padrao(
 
     uteis = dias_uteis_de_atraso
     ate_tesouro = macro.ultima_data_publicada(coleta, macro.PUBLICACAO_TESOURO)
-    ate_cdi = macro.ultima_data_publicada(coleta, macro.PUBLICACAO_CDI)
+    ate_cdi = macro.ultima_data_publicada_cdi(coleta)
     fontes = [
         Fonte(
             "cotahist", _cotahist, _depois_de_pregao,

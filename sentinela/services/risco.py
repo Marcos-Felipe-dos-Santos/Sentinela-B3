@@ -748,9 +748,7 @@ def retorno_do_backtest(conn, dia: date):
         cache_dir=Path.home() / ".cache" / "sentinela-risco",
     )
     datas = pregoes_do_banco(conn, dia, JANELA_PREGOES + 1)
-    ate_cdi = macro.ultima_data_publicada(
-        datetime.combine(dia, time.min, macro.FUSO), macro.PUBLICACAO_CDI
-    )
+    ate_cdi = macro.ultima_data_publicada_cdi(datetime.combine(dia, time.min, macro.FUSO))
     benchmarks = {
         "IBOV": b3_indices.benchmarks_ate(conn, "IBOV", dia),
         "CDI": b3_indices.benchmarks_ate(conn, "CDI", ate_cdi + timedelta(days=1)),

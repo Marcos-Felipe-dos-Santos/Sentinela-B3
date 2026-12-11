@@ -481,3 +481,4 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 
 A limitação do E2E histórico do FII foi retirada no F4-D03. O teste usa o PVBI11 em 02/01/2026 com recortes públicos do Informe, COTAHIST e Tesouro de `tests/fixtures/contratos/fii_pvbi11/`. A regressão `test_fii_antes_da_geracao_do_cotahist_tem_lente_pelos_pregoes_publicados` passa sem xfail desde o F4-D02e (BUG-4-56). Ela verifica a elegibilidade do pregão anterior a D guardado em carga gerada em D ou depois.
+| BUG-4-89 | Corte do SGS 12 inclui data-base interbancária de 30/12/2022 sem pregão listado | Reauditoria R2 do bloco 2 | Resolução CMN 4.880, SGS 12 e BUG-3-32 | `test_bug_4_89_cdi_calendario_interbancario.py` | F4-R2-G4 | corrigido |

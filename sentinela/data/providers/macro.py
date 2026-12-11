@@ -8,6 +8,7 @@ import json
 import logging
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
@@ -16,6 +17,7 @@ from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo
 
 import requests
+from pandas.tseries.offsets import Easter
 
 from sentinela.data import macro_por_data
 from sentinela.data.taxas import Calendario
@@ -69,17 +71,41 @@ def _dia_util(data: date) -> bool:
     return data.weekday() < 5 and data not in _feriados(data.year)
 
 
-def ultima_data_publicada(instante: datetime, hora: time) -> date:
+@cache
+def _feriados_interbancarios(ano: int) -> frozenset[date]:
+    # Resolução CMN 4.880, arts. 3 e 6. Véspera de Natal e último dia útil
+    # do ano têm expediente interbancário, ainda que não haja pregão listado.
+    fixos = ((1, 1), (4, 21), (5, 1), (9, 7), (10, 12), (11, 2), (11, 15), (12, 25))
+    feriados = {date(ano, mes, dia) for mes, dia in fixos}
+    if ano >= 2024:
+        feriados.add(date(ano, 11, 20))
+    pascoa = (date(ano, 1, 1) + Easter()).date()
+    feriados.update(pascoa + timedelta(days=dias) for dias in (-48, -47, -2, 60))
+    return frozenset(feriados)
+
+
+def _dia_util_cdi(data: date) -> bool:
+    return data.weekday() < 5 and data not in _feriados_interbancarios(data.year)
+
+
+def ultima_data_publicada(
+    instante: datetime, hora: time, *, dia_util: Callable[[date], bool] = _dia_util
+) -> date:
     """Data-base da última publicação anterior ao corte, para séries com defasagem de um dia útil."""
     divulgacao = _local(instante)
     if instante.astimezone(FUSO).time() <= hora:
         divulgacao -= timedelta(days=1)
-    while not _dia_util(divulgacao):
+    while not dia_util(divulgacao):
         divulgacao -= timedelta(days=1)
     base = divulgacao - timedelta(days=1)
-    while not _dia_util(base):
+    while not dia_util(base):
         base -= timedelta(days=1)
     return base
+
+
+def ultima_data_publicada_cdi(instante: datetime) -> date:
+    """Data-base do SGS 12 no corte documentado, pelo calendário interbancário."""
+    return ultima_data_publicada(instante, PUBLICACAO_CDI, dia_util=_dia_util_cdi)
 
 
 def _numero(valor: object, nome: str) -> float:
