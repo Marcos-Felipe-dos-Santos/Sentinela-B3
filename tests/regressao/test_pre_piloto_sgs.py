@@ -180,6 +180,19 @@ def test_cli_liga_sgs_incremental_aos_cortes_de_publicacao(conn, monkeypatch, tm
     from sentinela.cli import _fontes_reais
 
     chamadas = []
+    familias_medidas = []
+
+    def gravar_series(conexao, provedor, *, coleta, datas, janela, familias):
+        assert conexao is conn and provedor.atualizar
+        assert coleta == COLETA
+        assert datas == [date(2026, 12, 11)]
+        assert janela == (date(2021, 1, 1), date(2026, 12, 11))
+        assert len(familias) == 1
+        familia = next(iter(familias))
+        familias_medidas.append(familia)
+        return {familia: 1}
+
+    monkeypatch.setattr(macro, "gravar_series", gravar_series)
 
     def atualizar(conexao, provedor, serie, fim, inicio_job):
         assert conexao is conn
@@ -194,6 +207,9 @@ def test_cli_liga_sgs_incremental_aos_cortes_de_publicacao(conn, monkeypatch, tm
     fontes = {
         f.nome: f for f in _fontes_reais(conn, argumentos, date(2026, 12, 11), COLETA, [])
     }
+    assert fontes["tesouro"].coletar() == {"linhas": 1}
+    assert fontes["focus"].coletar() == {"linhas": 1}
+    assert familias_medidas == ["tesouro", "focus"]
     assert fontes["cdi"].coletar() == {"linhas": 0}
     assert fontes["selic"].coletar() == {"linhas": 0}
     assert chamadas == [

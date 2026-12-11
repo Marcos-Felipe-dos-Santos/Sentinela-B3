@@ -69,6 +69,10 @@ def test_retomar_segunda_perdida(conn, tmp_path):
     resultado = _fechar(conn, tmp_path, terca, ciclo)
     registro = resultado.saude["proventos_universo"]
     assert registro["estado"] == fechamento.OK
+    assert registro["tolerancia"] == 7
+    assert registro["atraso"] == 0
+    assert resultado.saude["proventos_watchlist"]["resumo"] == {"emissores": 1}
+    assert resultado.saude["proventos_watchlist"]["tolerancia"] == 1
     assert registro["ultima_coleta_ok"] == ciclo.relogio().isoformat()
     assert b3.codigos == [1, 2]  # inclui a watchlist, sem nova consulta
     assert conn.execute("SELECT segunda, origem FROM proventos_ciclos").fetchall() == [
