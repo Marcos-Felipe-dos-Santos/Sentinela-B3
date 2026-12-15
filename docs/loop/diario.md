@@ -2940,3 +2940,12 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - A matriz de 688 mutantes foi recomposta independentemente. O auditor inspecionou as 41 variantes equivalentes de caixa do SQL. As pontuações ajustadas foram 80,37% no SGS, 89,64% em proventos, 95,10% na integração das fontes e 97,94% em tempos e execução.
 - A suíte integral (6.532 aprovados, 1 skip, 1 xfail e 1 aviso), as rodadas do mutmut e a consulta ao Agendador foram conferidas pelos artefatos do executor, sem reexecução integral pelo auditor. [Registro pré-piloto e caminhos das evidências](auditorias/pre-piloto-2026-12-11.md).
 - A medição de desempenho por fonte, fase e ativo segue pendente de execução automática com a versão aceita. O marco do piloto continua pendente e `piloto-bloco2.json` preserva o blob `a988653d5d1bc4f094f0d9d5b2a5b9ad1d0ef7de`.
+
+
+### Pré-piloto de 15/12/2026 — recuperação em cópia e proteção dos proventos
+
+- **Executor:** codex
+- **Escopo:** pedido do Marcos após os incidentes de 14 e 15/12. Código e testes em `4592e45..1ce9611`. BUG-4-92 em `823f09e` e `1ce9611`, BUG-4-93 em `871ef60` e `5b32aba`.
+- **Evidência:** [relatório das rodadas A a E](auditorias/fechamento-2026-12-15.md). O retroativo em cópia eliminou o órfão e preservou 684 linhas. Houve 23 divergências de proveniência. Três timeouts consecutivos interromperam o ciclo e a retomada simulada chegou a 339/339. Ganho médio de 19,52% na amostra. Atraso no dia conta no gate pela ficha §3.
+- **Verificações:** 6.538 aprovações, um skip, um xfail. Ruff sem novos apontamentos, golden e piloto preservados. Mutação dirigida de 80,91% a 100%.
+- **Pendente:** reauditoria independente antes de recuperação no banco real. Estudo de dois processos com memória medida pela duração de 15/12 acima de 3h45 (ficha §3). Banco real, agendamentos e marco do piloto preservados.
