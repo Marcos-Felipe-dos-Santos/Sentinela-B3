@@ -150,6 +150,7 @@ def _fechamento(args: argparse.Namespace) -> int:
 
     def analisar(ticker: str):
         if not abertas:
+            remontagens.enter_context(historico.indice_do_fechamento(banco, dia))
             abertas.append(
                 remontagens.enter_context(historico.remontagens_compartilhadas())
             )

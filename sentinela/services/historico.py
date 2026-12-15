@@ -198,17 +198,30 @@ class CVMFIIProviderEm(CVMFIIProvider):
         return self._zips[chave]
 
 
+_INDICE: ContextVar[tuple[Path, date, dict] | None] = ContextVar("indice", default=None)
+
+
+@contextmanager
+def indice_do_fechamento(banco: Path, dia: date) -> Iterator[None]:
+    """Após a coleta, só os resultados mudam. Não reter a conexão do primeiro ativo."""
+    marca = _INDICE.set((banco.resolve(), dia, {}))
+    try:
+        yield
+    finally:
+        _INDICE.reset(marca)
+
+
 class ReferenciaEm:
     """Índice de referência em D (`universo.indice_em`), com a mesma interface da carga atual."""
 
     def __init__(self, conn: sqlite3.Connection, dia: date, cadastro: pd.DataFrame):
         self._conn, self._dia, self._cadastro = conn, dia, cadastro
-        self._indice = None
+        self._memoria: dict = {}
 
     def indice(self, _instante: datetime):
-        if self._indice is None:
-            self._indice = universo.indice_em(self._conn, self._dia, self._cadastro)
-        return self._indice
+        if "indice" not in self._memoria:
+            self._memoria["indice"] = universo.indice_em(self._conn, self._dia, self._cadastro)
+        return self._memoria["indice"]
 
 
 class MotorHistorico(MarketEngine):
@@ -553,4 +566,11 @@ def motor_do_banco(conn: sqlite3.Connection, as_of: datetime) -> MotorHistorico:
         else pd.DataFrame(columns=["CNPJ_CIA", "DENOM_SOCIAL", "SIT", "CD_CVM",
                                    "SETOR_ATIV", "CONTROLE_ACIONARIO"])
     )  # fmt: skip
-    return MotorHistorico(conn, as_of, DIRETORIO / dia_local(as_of).isoformat(), cadastro)
+    dia = dia_local(as_of)
+    motor = MotorHistorico(conn, as_of, DIRETORIO / dia.isoformat(), cadastro)
+    contexto = _INDICE.get()
+    if contexto is not None and contexto[1] == dia:
+        arquivo = conn.execute("PRAGMA database_list").fetchone()[2]
+        if arquivo and Path(arquivo) == contexto[0]:
+            motor.referencia._memoria = contexto[2]
+    return motor
