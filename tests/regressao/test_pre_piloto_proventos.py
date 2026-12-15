@@ -199,3 +199,46 @@ def test_orcamento_de_tempo_interrompe_coleta_do_emissor(conn, monkeypatch):
     assert b3.codigos == [1]
     assert ciclo.concluido() is None
     assert conn.execute("SELECT * FROM proventos_coletas").fetchall() == []
+
+
+def test_timeouts_seguidos_no_cadastro_preservam_retomada(conn) -> None:
+    from requests.exceptions import ReadTimeout
+
+    dia = date(2026, 12, 15)
+    universo = tuple(range(1, 8))
+    b3 = B3()
+    chamadas = []
+
+    def obter(url: str) -> tuple[object, dict]:
+        if "/GetDetail/" in url:
+            chamadas.append(url)
+            if len(chamadas) != 3:
+                raise ReadTimeout("cadastro")
+        return b3(url)
+
+    parcial = _ciclo(conn, dia, obter, universo)
+    with pytest.raises(RuntimeError, match="1/7 emissores completos, 8 requisições"):
+        parcial.coletar()
+    assert len(chamadas) == 6
+    assert parcial.concluido() is None
+    assert b3.codigos == [3]
+    recuperada = B3()
+    seguinte = _ciclo(conn, dia + timedelta(days=1), recuperada, universo)
+    assert seguinte.coletar()["emissores"] == 7
+    assert recuperada.codigos == [7, 1, 2, 4, 5, 6]
+    assert seguinte.concluido() == seguinte.relogio().isoformat()
+
+
+def test_timeout_de_pagina_nao_interrompe_cadastros(conn) -> None:
+    from requests.exceptions import ReadTimeout
+
+    b3 = B3()
+
+    def obter(url: str) -> tuple[object, dict]:
+        if "/GetListedCashDividends/" in url:
+            raise ReadTimeout("página")
+        return b3(url)
+
+    with pytest.raises(RuntimeError, match="0/4 emissores completos, 8 requisições"):
+        _ciclo(conn, date(2026, 12, 15), obter, (1, 2, 3, 4)).coletar()
+    assert b3.codigos == [1, 2, 3, 4]

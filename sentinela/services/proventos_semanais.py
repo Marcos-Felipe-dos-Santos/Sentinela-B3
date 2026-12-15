@@ -7,6 +7,8 @@ from sqlite3 import Connection
 from time import monotonic
 from typing import Any
 
+from requests.exceptions import ReadTimeout
+
 from sentinela.data.proventos_b3 import especie_do_isin
 from sentinela.data.providers import b3_proventos as b3
 
@@ -14,6 +16,9 @@ from sentinela.data.providers import b3_proventos as b3
 # Mais páginas ou respostas lentas deixam trabalho persistido para o dia seguinte.
 LIMITE_REQUISICOES = 300
 LIMITE_SEGUNDOS = 900
+# Três cadastros consecutivos toleram duas falhas isoladas e limitam a espera
+# de leitura nessa sequência a cerca de 90 s dos 900 s do ciclo.
+LIMITE_TIMEOUTS_CADASTRO = 3
 
 
 @dataclass
@@ -94,14 +99,26 @@ class Ciclo:
             "ORDER BY tentativas, cd_cvm", (self.segunda,),
         ).fetchall()
         requisicoes = 0
+        timeouts = 0
         prazo = monotonic() + self.limite_segundos
 
         def obter(url: str) -> tuple[Any, dict]:
-            nonlocal requisicoes
+            nonlocal requisicoes, timeouts
             if requisicoes >= self.limite_requisicoes or monotonic() >= prazo:
                 raise TimeoutError("orçamento semanal de proventos esgotado")
             requisicoes += 1
-            return self.obter(url)
+            if "/GetDetail/" not in url:
+                return self.obter(url)
+            try:
+                resposta = self.obter(url)
+            except ReadTimeout:
+                timeouts += 1
+                raise
+            except Exception:
+                timeouts = 0
+                raise
+            timeouts = 0
+            return resposta
 
         falhas = {}
         for (codigo,) in pendentes:
@@ -127,6 +144,8 @@ class Ciclo:
                     self._compartilhadas[codigo] = relacao
             except Exception as erro:  # noqa: BLE001 - os demais emissores podem prosseguir
                 falhas[str(codigo)] = f"{type(erro).__name__}: {erro}"
+                if timeouts >= LIMITE_TIMEOUTS_CADASTRO:
+                    break
         with self.conn:
             total, completos = self.conn.execute(
                 "SELECT COUNT(*), COUNT(coleta) FROM proventos_ciclo_emissores WHERE segunda = ?",
