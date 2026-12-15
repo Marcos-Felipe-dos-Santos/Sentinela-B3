@@ -242,3 +242,41 @@ def test_timeout_de_pagina_nao_interrompe_cadastros(conn) -> None:
     with pytest.raises(RuntimeError, match="0/4 emissores completos, 8 requisições"):
         _ciclo(conn, date(2026, 12, 15), obter, (1, 2, 3, 4)).coletar()
     assert b3.codigos == [1, 2, 3, 4]
+
+
+def test_erro_distinto_interrompe_sequencia_e_preserva_motivos(conn) -> None:
+    from requests.exceptions import ReadTimeout
+
+    chamadas = []
+
+    def obter(url: str) -> tuple[object, dict]:
+        chamadas.append(url)
+        if len(chamadas) == 3:
+            raise OSError("conexão")
+        raise ReadTimeout("cadastro")
+
+    ciclo = _ciclo(conn, date(2026, 12, 15), obter, tuple(range(1, 8)))
+    with pytest.raises(RuntimeError) as falha:
+        ciclo.coletar()
+    assert len(chamadas) == 6
+    assert "'3': 'OSError: conexão'" in str(falha.value)
+    assert "'6': 'ReadTimeout: cadastro'" in str(falha.value)
+
+
+def test_orcamento_prevalece_sobre_limite_de_timeouts(conn) -> None:
+    chamadas = []
+    b3 = B3()
+
+    def obter(url: str) -> tuple[object, dict]:
+        chamadas.append(url)
+        return b3(url)
+
+    ciclo = _ciclo(conn, date(2026, 12, 15), obter, limite=1)
+    assert list(ciclo.emissores()) == [1, 2]
+    with pytest.raises(RuntimeError, match="TimeoutError: orçamento semanal de proventos esgotado"):
+        ciclo.coletar()
+    assert len(chamadas) == 1
+    assert ciclo.concluido() is None
+    assert conn.execute(
+        "SELECT tentativas FROM proventos_ciclo_emissores ORDER BY cd_cvm"
+    ).fetchall() == [(1,), (0,)]
