@@ -580,3 +580,9 @@ Depois do F4-3c: novo fechamento manual limpo, com backup verificado antes em `/
   próprio SHA do aceite ou descendente. O registro oficial e os agendamentos
   ficam preservados durante a implementação e a validação isolada. A migração
   de produção exige aceite e cópia independente verificada em `/mnt/e`.
+
+## Aceite independente de 16/12/2026 — operação do piloto
+
+Aceite independente de 016dcc2..f2e34c6 (D1 fila rotativa, D2 backup em estado final, D3 órfão interrompido, trava em arquivo separado, ordem por última tentativa), pelo Claude chat em 16/12/2026, sem bloqueio.
+
+O commit deste registro é o novo aceite do piloto pela D4.

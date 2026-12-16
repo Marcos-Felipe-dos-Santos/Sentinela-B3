@@ -270,8 +270,11 @@ sqlite3 -readonly "$BANCO" 'SELECT f.dia, a.key AS versao, a.value AS fim FROM f
 
 ## Implantação das decisões de 16/12/2026
 
-A CLI aplica migrações pendentes ao abrir o banco de fechamento. Mantenha o
-checkout do Agendador na versão operacional até o novo aceite independente.
+Aceite independente de 016dcc2..f2e34c6 (D1 fila rotativa, D2 backup em estado final, D3 órfão interrompido, trava em arquivo separado, ordem por última tentativa), pelo Claude chat em 16/12/2026, sem bloqueio.
+
+O commit deste registro é o novo aceite do piloto pela D4.
+
+A CLI aplica migrações pendentes ao abrir o banco de fechamento.
 Para aplicar as migrações 018 e 019 em produção, verifique antes a cópia
 independente em `/mnt/e` e a ausência de fechamentos ativos da versão anterior.
 A trava de processo só é adquirida pelas versões que incluem a D3. O primeiro
