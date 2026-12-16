@@ -31,10 +31,10 @@ Duas camadas:
 
 1. **Windows:** `MultipleInstances IgnoreNew`. Com a tarefa ainda rodando, o disparo novo
    é ignorado.
-2. **Fechamento:** a trava de processo sobre o arquivo SQLite protege o job até seu fim,
-   inclusive se ultrapassar seis horas. A trava de D (`fechamento._travar`) também preserva a
-   janela de seis horas do registro. Uma execução manual simultânea pela CLI registra a
-   tentativa em `fechamento_tentativas` e sai com código 3.
+2. **Fechamento:** o arquivo `<banco>.fechamento.lock` protege o job até o fim do
+   processo. Uma execução manual simultânea pela CLI registra a tentativa em
+   `fechamento_tentativas` e sai com código 3. O arquivo de trava permanece no disco
+   para que todas as execuções usem o mesmo arquivo.
 
 ## Log e código de saída
 
@@ -76,9 +76,10 @@ Register-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Fechamento diario" `
 O limite de 6 h é folga sobre o fechamento manual medido em 3:01:06 (09/12/2026, com os downloads da CVM; diário do F4-3). A janela da ficha é das 06h00 às 10h00, e o critério é terminar antes das 10h00. O Windows
 encerra a tarefa que passar disso (o `wsl.exe`). Não está provado que o processo Python
 dentro do WSL termine junto. Desde a D3 de 16/12, o processo vivo conserva a trava.
-Se o processo parar e a linha ficar em `iniciado` além de seis horas, o próximo
-fechamento marca aquele dia `interrompido` e registra um incidente único. A descoberta
-do órfão não impede o dia atual de concluir. Um pregão interrompido quebra a contagem.
+Assim que obtém a trava, o próximo fechamento marca os dias anteriores
+ainda em `iniciado` como `interrompido` e registra um incidente por dia. Se a linha
+for do próprio dia solicitado, a execução reinicia de imediato. Um pregão interrompido
+quebra a contagem.
 
 ## Conferir, rodar à mão, desativar e remover
 

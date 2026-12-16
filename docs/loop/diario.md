@@ -2984,3 +2984,11 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Verificação local:** 6.563 aprovados, um skip, um xfail anterior e um aviso anterior. Ruff sem novos apontamentos e golden preservado. Em D3, 192/220 mutantes dirigidos mortos (87,27%) e quatro quebras deliberadas da integração detectadas. O recorte adicional da ligação de D1 com o fechamento elevou o total auditado a 435/511 mortos (85,13%). D2 teve 119/122 mortos (97,54%).
 - **Ensaio:** `tests/regressao/test_piloto_operacional_14d.py` copia uma base SQLite sintética anterior às migrações 018–019, injeta relógio e transporte, usa os serviços reais e verifica backups e gate. A cobertura atingiu 100% em 18/12. Dois dias com timeout concluíram com avisos. A segunda-feira perdida e a queda zeraram o gate. Os fechamentos seguintes concluíram e reiniciaram a contagem.
 - **Implantação pendente:** novo aceite independente, cópia verificada em `/mnt/e` e ausência de processos da versão anterior. Banco, Agendador e registro oficial do piloto preservados.
+
+### F4-P04 — arquivo separado para a trava do fechamento
+
+- **Executor:** codex
+- **Auditoria:** Claude de 16/12/2026, BUG-4-97. A trava está em `<banco>.fechamento.lock`, fica no disco e é ignorada pelo Git.
+- **D27:** dois processos reais verificam exclusão, ausência de abertura direta do banco e conclusão do titular. A queda às 08h30 permite reiniciar D às 09h. As duas regressões foram xfail estritas e passaram após a correção.
+- **Revisão local:** sem bloqueio novo. A atualização de produção exige ausência de processos da versão anterior e migração verificada antes de disparar a CLI.
+- **Mutação:** 96/116 variantes mortas. Após excluir 18 equivalentes que alteram apenas caixa em SQL, 96/98 (97,96%) nas funções medidas.

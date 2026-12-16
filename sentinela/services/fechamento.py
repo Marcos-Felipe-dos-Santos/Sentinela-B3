@@ -38,10 +38,6 @@ if TYPE_CHECKING:
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 JANELA = (time(6, 0), time(10, 0))  # ficha §3 (decisão de 08/12/2026: até 10h00)
-TRAVA_MAXIMA = timedelta(
-    hours=6
-)  # Uma linha vencida ainda protege o job se o processo estiver vivo.
-
 INICIADO = "iniciado"
 CONCLUIDO = "concluido"
 CONCLUIDO_COM_FALHAS = "concluido_com_falhas"
@@ -184,84 +180,66 @@ def _registrar_sobreposicao(conn: sqlite3.Connection, dia: date, agora: datetime
     )
 
 
+def _executar_com_trava(
+    executar: Callable[..., Execucao],
+    conn: sqlite3.Connection,
+    as_of: datetime,
+    agora: datetime,
+    opcoes: dict[str, Any],
+) -> Execucao:
+    import fcntl
+
+    _, _, banco = conn.execute("PRAGMA database_list").fetchone()
+    if not banco:  # O banco em memória já é privado da conexão.
+        return executar(conn, as_of=as_of, agora=agora, **opcoes)
+    # Fechar um descritor para o próprio banco pode liberar as travas POSIX do SQLite.
+    with open(f"{banco}.fechamento.lock", "ab") as arquivo:
+        try:
+            fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            dia = dia_local(as_of)
+            with conn:
+                _registrar_sobreposicao(conn, dia, agora)
+            return Execucao(dia=dia, estado=INICIADO, saida=SAIDA_SOBREPOSICAO)
+        return executar(conn, as_of=as_of, agora=agora, **opcoes)
+
+
 def _exclusivo(executar: Callable[..., Execucao]) -> Callable[..., Execucao]:
-    """Mantém a exclusão no arquivo SQLite enquanto o processo estiver vivo."""
+    """Serializa o fechamento por banco durante toda a execução."""
     @wraps(executar)
     def protegido(
         conn: sqlite3.Connection, *, as_of: datetime, agora: datetime, **opcoes: Any,
     ) -> Execucao:
-        import fcntl
-
-        _, _, banco = conn.execute("PRAGMA database_list").fetchone()
-        if not banco:  # O banco em memória já é privado da conexão.
-            return executar(conn, as_of=as_of, agora=agora, **opcoes)
-        with open(banco, "rb") as arquivo:
-            try:
-                fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                dia = dia_local(as_of)
-                with conn:
-                    _registrar_sobreposicao(conn, dia, agora)
-                return Execucao(dia=dia, estado=INICIADO, saida=SAIDA_SOBREPOSICAO)
-            return executar(conn, as_of=as_of, agora=agora, **opcoes)
+        return _executar_com_trava(executar, conn, as_of, agora, opcoes)
 
     return protegido
 
 
-def _travar(
-    conn: sqlite3.Connection, dia: date, agora: datetime
-) -> bool:
-    """Marca D como `iniciado` sob a trava do banco; `False` se outro fechamento está ativo."""
-    nivel = conn.isolation_level
-    conn.isolation_level = None
-    try:
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            ativos = [
-                inicio
-                for (inicio,) in conn.execute(
-                    "SELECT inicio FROM fechamentos WHERE estado = ?", (INICIADO,)
-                )
-                if inicio is not None
-                and agora - datetime.fromisoformat(inicio) < TRAVA_MAXIMA
-            ]
-            if ativos:
-                _registrar_sobreposicao(conn, dia, agora)
-                conn.execute("COMMIT")
-                return False
-            conn.execute(
-                "INSERT INTO fechamentos (dia, estado, inicio) VALUES (?, ?, ?) "
-                "ON CONFLICT (dia) DO UPDATE SET estado = excluded.estado, "
-                "inicio = excluded.inicio, fim = NULL",
-                (dia.isoformat(), INICIADO, _iso(agora)),
-            )
-            conn.execute("COMMIT")
-            return True
-        except BaseException:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
-    finally:
-        conn.isolation_level = nivel
+def _travar(conn: sqlite3.Connection, dia: date, agora: datetime) -> None:
+    """Inicia ou reinicia D depois de obter a exclusão do processo."""
+    with conn:
+        conn.execute(
+            "INSERT INTO fechamentos (dia, estado, inicio) VALUES (?, ?, ?) "
+            "ON CONFLICT (dia) DO UPDATE SET estado = excluded.estado, "
+            "inicio = excluded.inicio, fim = NULL",
+            (dia.isoformat(), INICIADO, _iso(agora)),
+        )
 
 
-def _sem_estado_final(
-    conn: sqlite3.Connection, dia: date, agora: datetime
-) -> list[str]:
-    """Dias anteriores a D que ficaram `iniciado` além da trava: job sem estado final."""
+def _sem_estado_final(conn: sqlite3.Connection, dia: date) -> list[str]:
+    """Em exclusão, toda linha iniciada de dia anterior é órfã."""
     return [
         d
-        for d, inicio in conn.execute(
-            "SELECT dia, inicio FROM fechamentos WHERE estado = ? AND dia < ? ORDER BY dia",
+        for (d,) in conn.execute(
+            "SELECT dia FROM fechamentos WHERE estado = ? AND dia < ? ORDER BY dia",
             (INICIADO, dia.isoformat()),
         )
-        if inicio is None or agora - datetime.fromisoformat(inicio) >= TRAVA_MAXIMA
     ]
 
 
 def _interrupcoes(conn: sqlite3.Connection, dia: date, agora: datetime) -> list[dict]:
     """Finaliza órfãos sob a trava do processo e preserva os incidentes no banco."""
-    perdidos = _sem_estado_final(conn, dia, agora)
+    perdidos = _sem_estado_final(conn, dia)
     with conn:
         conn.executemany(
             "UPDATE fechamentos SET estado = ?, fim = ?, no_prazo = 0 WHERE dia = ? AND estado = ?",
@@ -274,7 +252,7 @@ def _interrupcoes(conn: sqlite3.Connection, dia: date, agora: datetime) -> list[
     return [
         {
             "nivel": INCIDENTE, "tipo": INTERROMPIDO, "origem": origem,
-            "motivo": "fechamento interrompido após vencer a trava sem processo ativo",
+            "motivo": "fechamento interrompido sem processo ativo",
             "dia_ocorrencia": dia_local(datetime.fromisoformat(detectado)).isoformat(),
         }
         for origem, detectado in conn.execute(
@@ -873,8 +851,7 @@ def executar(
     inicio_execucao = monotonic_ns()
     dia = dia_local(as_of)
     versao_automatica = versao_codigo if automatico and not retroativo and not sem_coleta else None
-    if not _travar(conn, dia, agora):
-        return Execucao(dia=dia, estado=INICIADO, saida=SAIDA_SOBREPOSICAO)
+    _travar(conn, dia, agora)
     ocorrencias: list[dict] = []
     bloqueios: list[str] = []
     saude: dict = {}

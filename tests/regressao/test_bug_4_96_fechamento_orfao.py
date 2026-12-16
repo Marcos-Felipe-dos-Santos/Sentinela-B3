@@ -29,7 +29,7 @@ def test_queda_de_um_dia_nao_bloqueia_os_seguintes(conn, tmp_path):
     ] == [("interrompido", "2026-12-07", 1)]
 
 
-def test_processo_vivo_protege_trava_vencida(tmp_path):
+def test_processo_vivo_protege_fechamento_mesmo_apos_seis_horas(tmp_path):
     import sqlite3
     import subprocess
     import sys
@@ -49,13 +49,13 @@ def test_processo_vivo_protege_trava_vencida(tmp_path):
         banco.commit()
         codigo = (
             "import fcntl, sys\n"
-            "with open(sys.argv[1], 'rb') as arquivo:\n"
+            "with open(sys.argv[1], 'ab') as arquivo:\n"
             " fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
             " print('pronto', flush=True)\n"
             " sys.stdin.read(1)\n"
         )
         with subprocess.Popen(
-            [sys.executable, "-c", codigo, str(caminho)],
+            [sys.executable, "-c", codigo, f"{caminho}.fechamento.lock"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,

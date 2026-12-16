@@ -349,23 +349,20 @@ def test_houve_pregao_sem_fechamento_anterior(conn):
     assert fechamento.houve_pregao(conn, D) is True
 
 
-def test_trava_impede_dois_fechamentos_e_registra_a_tentativa(conn, tmp_path):
+def test_linha_anterior_recente_sem_processo_vira_interrompida(conn, tmp_path):
     agora = _as_of()
+    anterior = "2026-12-07"
     conn.execute(
         "INSERT INTO fechamentos (dia, estado, inicio) VALUES (?, ?, ?)",
-        ("2026-12-07", fechamento.INICIADO, (agora - timedelta(hours=1)).isoformat()),
+        (anterior, fechamento.INICIADO, (agora - timedelta(hours=1)).isoformat()),
     )
     conn.commit()
     execucao = _executar(conn, tmp_path, agora=agora)
-    assert (execucao.estado, execucao.saida) == (
-        fechamento.INICIADO, fechamento.SAIDA_SOBREPOSICAO,
-    )  # fmt: skip
+    assert (execucao.estado, execucao.saida) == (fechamento.CONCLUIDO, fechamento.SAIDA_OK)
     assert conn.execute(
-        "SELECT dia, instante, motivo FROM fechamento_tentativas"
-    ).fetchall() == [(D.isoformat(), agora.isoformat(), fechamento.MOTIVO_SOBREPOSICAO)]
-    assert conn.execute("SELECT COUNT(*) FROM fechamentos WHERE dia = ?",
-                        (D.isoformat(),)).fetchone() == (0,)  # fmt: skip
-    assert _linhas(conn) == 0
+        "SELECT estado, fim FROM fechamentos WHERE dia = ?", (anterior,),
+    ).fetchone() == (fechamento.INTERROMPIDO, agora.isoformat())
+    assert conn.execute("SELECT COUNT(*) FROM fechamento_tentativas").fetchone() == (0,)
 
 
 def test_iniciado_velho_nao_trava_e_vira_interrompido(conn, tmp_path):
@@ -380,7 +377,7 @@ def test_iniciado_velho_nao_trava_e_vira_interrompido(conn, tmp_path):
     assert execucao.bloqueios == []
     assert execucao.saida == fechamento.SAIDA_OK
     md = (tmp_path / "digest" / f"{D}.md").read_text("utf-8")
-    assert "fechamento interrompido após vencer a trava sem processo ativo" in md
+    assert "fechamento interrompido sem processo ativo" in md
 
 
 def test_trava_sem_inicio_e_ignorada():
@@ -390,8 +387,8 @@ def test_trava_sem_inicio_e_ignorada():
         "INSERT INTO fechamentos (dia, estado) VALUES ('2026-12-07', 'iniciado')"
     )
     conexao.commit()
-    assert fechamento._travar(conexao, D, _as_of()) is True
-    assert fechamento._sem_estado_final(conexao, D, _as_of()) == ["2026-12-07"]
+    fechamento._travar(conexao, D, _as_of())
+    assert fechamento._sem_estado_final(conexao, D) == ["2026-12-07"]
 
 
 # --- Dias perdidos e gate --------------------------------------------------------------------
@@ -1202,7 +1199,7 @@ def test_trava_devolve_o_nivel_de_isolamento_e_desfaz_no_erro():
     assert conexao.isolation_level == nivel
     assert conexao.in_transaction is False
     migracoes.aplicar(conexao)
-    assert fechamento._travar(conexao, D, _as_of()) is True
+    fechamento._travar(conexao, D, _as_of())
     assert conexao.isolation_level == nivel
     assert conexao.in_transaction is False
     assert conexao.execute(

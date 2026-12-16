@@ -101,6 +101,7 @@ sentinela.db
 *.sqlite3
 *.db-shm
 *.db-wal
+*.fechamento.lock
 
 # ── Logs ────────────────────────────────
 sentinela.log

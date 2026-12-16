@@ -70,7 +70,7 @@ Regras gerais:
 - **Efeito no gate** (decisão de 07/12/2026). A execução atrasada no mesmo dia conta normalmente. Um pregão da B3 sem nenhum fechamento (estado `nao_executado`) ou com fechamento `interrompido` interrompe a sequência de dez pregões e reinicia a contagem. As execuções diárias antes do início oficial do piloto são ensaio e não contam no gate. A contagem só começa depois de concluídos o F4-5 e o F4-6, com a versão estabilizada (decisão de 09/12/2026).
 - **Execução atrasada.** Se o computador estava desligado às 06h00, o agendador (F4-3) deve rodar o job assim que possível no mesmo dia (`StartWhenAvailable`; não provado no ensaio de 09/12/2026, ver `docs/operacao.md`). O `as_of` é o instante real do início, e o estado registra «fora da janela».
 - **Dia perdido inteiro.** Não há fechamento retroativo automático (aprovado em 07/12/2026). O dia fica no estado como `nao_executado`, e o próximo fechamento abre incidente. Um fechamento retroativo pode ser pedido pelo Marcos pela CLI (`fechamento --as-of`), com o rótulo «retroativo» no resultado e no digest. A análise é ponto-no-tempo, então o resultado retroativo é o mesmo que o da janela, salvo coletas que só existem depois (por exemplo, os eventos de cota da B3, que não têm histórico).
-- **Sem sobreposição.** Uma trava no banco impede dois fechamentos simultâneos. O segundo sai com código próprio e registra a tentativa.
+- **Sem sobreposição.** Uma trava em `<banco>.fechamento.lock` impede dois fechamentos simultâneos. O segundo sai com código próprio e registra a tentativa.
 - **Idempotência.** A chave do resultado é (ticker, lente, versão do método, D). Reexecutar o mesmo D não duplica linha nem muda o resultado já gravado. Se o resultado novo diverge do gravado para a mesma chave, o job registra incidente de divergência e mantém os dois, sem sobrescrever.
 
 ## 4. Saúde, estado e incidentes
@@ -198,8 +198,9 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
 - **D2.** O backup diário aceita `concluido` e `concluido_com_falhas`.
   Sem fechamento elegível ou com execução em andamento, fica dispensado.
   Verificação, retenção de três e bloqueio quando o backup falha continuam.
-- **D3.** No início do fechamento, um `iniciado` de dia anterior com trava
-  vencida e sem processo vivo passa a `interrompido` e registra um só incidente.
+- **D3.** Ao obter a trava do processo, um `iniciado` de dia anterior passa a
+  `interrompido` e registra um só incidente. Uma linha do próprio dia é reiniciada
+  imediatamente.
   O dia interrompido quebra a sequência de pregões e deixa o próximo dia
   concluir. Um dia perdido registrado na retomada interrompe a sequência em
   sua própria data. O retroativo manual continua disponível.
