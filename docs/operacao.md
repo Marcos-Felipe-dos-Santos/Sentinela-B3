@@ -113,7 +113,8 @@ executá-lo, e não registra nada.
 Decisão do Marcos de 09/12/2026: uma tarefa própria às 10h00, `\Sentinela\Backup diario`,
 roda `scripts/backup-wsl.sh`, que chama `python -m sentinela.cli backup`.
 
-- **Só com o fechamento de D `concluido`.** Senão, grava o aviso em `outputs/backup/<D>.json`
+- **Com o fechamento de D `concluido` ou `concluido_com_falhas`** (D2 de 16/12/2026).
+  Sem fechamento apto, grava o aviso em `outputs/backup/<D>.json`
   (`nao_executado`) e sai com 0, sem backup. Se o fechamento de D terminar depois das 10h00,
   rode o backup à mão no mesmo dia (`scripts/backup-wsl.sh` ou `python -m sentinela.cli
   backup`).
@@ -129,7 +130,7 @@ roda `scripts/backup-wsl.sh`, que chama `python -m sentinela.cli backup`.
     último arquivo gravado. Pasta sem manifesto não é backup verificado.
 - **Domingo:** restauração completa de teste da cópia gravada num banco novo, local, conferida
   com o snapshot (integridade, esquema e contagens). O resultado vai para o manifesto. Um
-  domingo sem fechamento `concluido` fica sem restauração completa naquela semana. Para
+  domingo sem fechamento apto fica sem restauração completa naquela semana. Para
   forçar a restauração noutro dia: `python -m sentinela.cli backup --restauracao-completa`.
 - **Retenção:** ficam os 3 backups verificados mais recentes da pasta `diario/`. A retenção
   só apaga pastas com manifesto do backup diário; os backups manuais nas outras pastas de
@@ -139,19 +140,19 @@ roda `scripts/backup-wsl.sh`, que chama `python -m sentinela.cli backup`.
   - a pasta incompleta fica com o marcador `.em_andamento` e é apagada pela execução
     seguinte;
   - rodar de novo no mesmo dia retoma do zero; um dia já `concluido` não é repetido;
-  - no fechamento seguinte, o backup do último dia `concluido` que falhou (ou ficou
+  - no fechamento seguinte, o backup do último dia apto que falhou (ou ficou
     `iniciado`, ou com estado que o backup não grava) vira Bloqueio (primeira linha do
     digest e saída 2), sem tirar o fechamento
     de D de `concluido`: assim o backup de D roda e o Bloqueio não se repete. O backup
-    ausente, ou dispensado às 10h00 num dia que depois ficou `concluido`, vira aviso;
+    ausente, ou dispensado às 10h00 num dia que depois ficou apto, vira aviso;
   - **sem sobreposição:** duas travas, `outputs/backup/.trava` (o estado) e
     `/mnt/e/sentinela-backups/diario/.trava` (o destino), liberadas também se o processo
     morrer, impedem dois backups ao mesmo tempo, por exemplo a tarefa e uma execução manual,
     mesmo rodada fora da raiz ou com outro `--saida`. O segundo sai com 3, sem gravar estado nem tocar nas cópias. Um destino que não pode ser criado ou
     travado (disco E ausente, por exemplo) vira `falhou`, com Bloqueio no fechamento seguinte;
-  - enquanto não houver dia `concluido` depois do backup que falhou, o Bloqueio se repete
+  - enquanto não houver backup verificado depois do backup que falhou, o Bloqueio se repete
     a cada fechamento: não há backup verificado desde então. Ele some com o primeiro backup
-    verificado de um dia `concluido`. O backup já verificado de um dia nunca é
+    verificado de um dia apto. O backup já verificado de um dia nunca é
     sobrescrito, nem por uma reexecução que tire o dia de `concluido`.
 - **Disco local:** o snapshot ocupa o tamanho do banco na pasta local (cerca de 33 GB hoje);
   aos domingos, a restauração de teste ocupa outro tanto ao mesmo tempo (cerca de 67 GB no

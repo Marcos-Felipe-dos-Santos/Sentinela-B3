@@ -31,8 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from sentinela.data.store import backup
-from sentinela.services.fechamento import CONCLUIDO as FECHAMENTO_CONCLUIDO
-from sentinela.services.fechamento import dia_local
+from sentinela.services.fechamento import ESTADOS_APTOS_BACKUP, dia_local
 
 PASTA_DIARIA = "diario"
 MANIFESTO = "manifesto.json"
@@ -285,7 +284,7 @@ def _preliminar(
     except sqlite3.DatabaseError as erro:
         motivo = f"banco ilegível: {type(erro).__name__}: {erro}"
         return _falhar(estados, dia, registro, motivo, relogio_fim)
-    if fechamento != FECHAMENTO_CONCLUIDO:
+    if fechamento not in ESTADOS_APTOS_BACKUP:
         registro |= {
             "estado": NAO_EXECUTADO,
             "nivel": "aviso",

@@ -48,6 +48,7 @@ CONCLUIDO_COM_FALHAS = "concluido_com_falhas"
 FALHOU = "falhou"
 NAO_EXECUTADO = "nao_executado"
 ESTADOS_DO_GATE = frozenset({CONCLUIDO, CONCLUIDO_COM_FALHAS})
+ESTADOS_APTOS_BACKUP = frozenset({CONCLUIDO, CONCLUIDO_COM_FALHAS})
 
 SAIDA_OK = 0
 SAIDA_BLOQUEIO = 2
@@ -1084,7 +1085,7 @@ def backup_anterior(conn: sqlite3.Connection, saida: Path, dia: date) -> list[di
                     mensagem = f"backup de {origem} em estado desconhecido: {estado}"
                 return [{"nivel": BLOQUEIO, "tipo": "backup", "origem": origem,
                          "motivo": mensagem}]  # fmt: skip
-        if estado_fechamento == CONCLUIDO and not ultimo_concluido_visto:
+        if estado_fechamento in ESTADOS_APTOS_BACKUP and not ultimo_concluido_visto:
             ultimo_concluido_visto = True
             mensagem = f"backup de {origem} não executado"
             if registro is not None:

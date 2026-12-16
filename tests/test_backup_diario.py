@@ -58,15 +58,15 @@ def _pastas(tmp_path):
     return sorted(p for p in diaria.iterdir() if p.is_dir()) if diaria.is_dir() else []
 
 
-def test_sem_fechamento_concluido_so_avisa_sem_backup(tmp_path):
-    banco = _banco(tmp_path, TERCA.date(), estado="concluido_com_falhas")
+def test_fechamento_iniciado_so_avisa_sem_backup(tmp_path):
+    banco = _banco(tmp_path, TERCA.date(), estado="iniciado")
     codigo, registro = _rodar(tmp_path, banco)
     assert codigo == backup_diario.SAIDA_OK
     assert registro["estado"] == backup_diario.NAO_EXECUTADO
     assert registro["nivel"] == "aviso"
     assert (
         registro["motivo"]
-        == "fechamento de 2026-12-08 concluido_com_falhas: sem backup"
+        == "fechamento de 2026-12-08 iniciado: sem backup"
     )
     assert (registro["dia"], registro["inicio"], registro["fim"]) == (
         "2026-12-08", TERCA.isoformat(), TERCA.isoformat(),
@@ -326,11 +326,14 @@ def _estado(tmp_path, dia, **registro):
     (pasta / f"{dia}.json").write_text(json.dumps(registro))
 
 
-def test_fechamento_sem_dia_concluido_anterior_nao_cobra_backup(tmp_path):
+def test_fechamento_com_falhas_anterior_cobra_backup(tmp_path):
     conn = _conn_com(
         ("2026-12-07", "concluido_com_falhas"), ("2026-12-09", "concluido")
     )
-    assert fechamento.backup_anterior(conn, tmp_path, date(2026, 12, 9)) == []
+    assert fechamento.backup_anterior(conn, tmp_path, date(2026, 12, 9)) == [
+        {"nivel": "aviso", "tipo": "backup", "origem": "2026-12-07",
+         "motivo": "backup de 2026-12-07 não executado"}
+    ]  # fmt: skip
 
 
 def test_fechamento_avisa_backup_ausente_do_ultimo_concluido(tmp_path):

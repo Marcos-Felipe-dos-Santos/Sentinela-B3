@@ -2968,3 +2968,10 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Revisão local:** resposta malformada foi isolada por emissor. O desempate entre nunca confirmados usa tentativas; a ordem exigida por confirmação antiga continua sujeita a três timeouts persistentes no topo da fila.
 - **Verificação local:** 350 mutantes mortos em 400 variantes dirigidas (87,50%). Golden preservado.
 - **Implantação:** migração exercitada em SQLite isolado. O aceite independente, a cópia externa verificada e a aplicação em produção são etapas posteriores.
+
+### F4-P02 — backup de fechamento concluído com falhas
+
+- **Executor:** codex
+- **Decisão:** D2 de 16/12/2026, BUG-4-95. A dispensa anterior foi reproduzida como xfail estrito; a cópia e o checksum passaram após a correção.
+- **Entrega:** os dois estados de conclusão habilitam backup e aviso de ausência. A falha anterior segue bloqueando até haver cópia verificada. Retenção e verificações preservadas.
+- **Verificação local:** 53 testes dirigidos passaram. Mutação de `_preliminar` e `backup_anterior` com 119 mortos em 122 variantes (97,54%).

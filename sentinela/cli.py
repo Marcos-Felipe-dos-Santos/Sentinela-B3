@@ -197,7 +197,7 @@ def _fechamento(args: argparse.Namespace) -> int:
 
 
 def _backup(args: argparse.Namespace) -> int:
-    """Liga o backup diário (F4-5): só com o fechamento de hoje `concluido`."""
+    """Liga o backup diário de um fechamento terminado, inclusive com falhas."""
     from sentinela.data.store import unico
     from sentinela.services import backup_diario
 
