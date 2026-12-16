@@ -2959,3 +2959,12 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **R2 — Ciclo semanal.** Na segunda-feira a fila recomeça sem priorizar a cauda pendente. Um ciclo incompleto permanece aberto sem retomada, embora os dados adquiridos persistam. A falta de conclusão recente pode manter o incidente, impedir o backup diário e adiar o início automático do piloto.
 - **R3 — Horários.** O Agendador usa 08h e 12h, diante de 06h e 10h documentados. Em 15/12 o término às 13h05 ultrapassou a meta e o disparo do backup. Agendamentos e marco do piloto preservados.
 - **Sugestões S1 e S2:** normalizar também o caminho retornado pelo SQLite fora da CLI e ampliar testes para caminho relativo e restauração do contexto após exceção. Sem alteração de código neste aceite.
+
+### F4-P01 — fila rotativa de proventos
+
+- **Executor:** codex
+- **Decisão:** D1 de 16/12/2026, BUG-4-94. A regressão reproduziu a perda de cobertura na virada semanal como xfail estrito e passou após a correção.
+- **Entrega:** migração 018 preserva as tentativas e a confirmação mais recente por emissor. A watchlist tem prioridade no orçamento compartilhado. A cobertura recente determina o nível de saúde da fonte. O corte ponto-no-tempo passou no teste dirigido.
+- **Revisão local:** resposta malformada foi isolada por emissor. O desempate entre nunca confirmados usa tentativas; a ordem exigida por confirmação antiga continua sujeita a três timeouts persistentes no topo da fila.
+- **Verificação local:** 350 mutantes mortos em 400 variantes dirigidas (87,50%). Golden preservado.
+- **Implantação:** migração exercitada em SQLite isolado. O aceite independente, a cópia externa verificada e a aplicação em produção são etapas posteriores.

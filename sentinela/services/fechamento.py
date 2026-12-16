@@ -34,7 +34,7 @@ from sentinela.data.store import resultados
 from sentinela.reports import digest
 
 if TYPE_CHECKING:
-    from sentinela.services.proventos_semanais import Ciclo
+    from sentinela.services.proventos_semanais import Ciclo, Fila
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 JANELA = (time(6, 0), time(10, 0))  # ficha §3 (decisão de 08/12/2026: até 10h00)
@@ -93,6 +93,7 @@ class Fonte:
     lacuna: Callable[[sqlite3.Connection, date], str | None] | None = None
     medir_pela_coleta: bool = False
     ultima_coleta_persistida: Callable[[], tuple[str, date] | None] | None = None
+    cobertura_emissores: Callable[[date], tuple[int, int, str | None]] | None = None
 
 
 @dataclass
@@ -430,8 +431,12 @@ def coletar_e_medir(
             try:
                 registro["resumo"] = dict(fonte.coletar())
                 conn.commit()
-            except Exception as erro:  # noqa: BLE001 - a falha de uma fonte vai para a saúde
+            except Exception as erro:
                 conn.rollback()
+                if isinstance(erro, sqlite3.Error) and (
+                    fonte.cobertura_emissores is not None or fonte.nome == "proventos_watchlist"
+                ):
+                    raise
                 estado = FALHA
                 registro["motivo"] = f"{type(erro).__name__}: {erro}"
             else:
@@ -447,6 +452,10 @@ def coletar_e_medir(
             if persistida is not None:
                 registro["ultima_coleta_ok"] = persistida[0]
         cobertura = fonte.cobertura(conn)
+        if fonte.cobertura_emissores is not None:
+            ocorrencias.extend(_saude_proventos(fonte, dia, registro, cobertura))
+            saude[fonte.nome] = registro
+            continue
         if estado == OK and cobertura is None and not fonte.medir_pela_coleta:
             estado = FALHA
             registro["motivo"] = "coleta sem data de cobertura comprovada"
@@ -509,7 +518,45 @@ def coletar_e_medir(
                     "motivo": motivo,
                 }
             )
+    universo = saude.get("proventos_universo", {})
+    watchlist = saude.get("proventos_watchlist", {})
+    if watchlist.get("estado") == FALHA and universo.get("resumo", {}).get("cobertura_pct", -1) >= 75:
+        for ocorrencia in ocorrencias:
+            if ocorrencia["tipo"] == "fonte" and ocorrencia["origem"] == "proventos_watchlist":
+                ocorrencia["nivel"] = AVISO
     return saude, ocorrencias
+
+
+def _saude_proventos(
+    fonte: Fonte, dia: date, registro: dict, cobertura: date | None,
+) -> list[dict]:
+    medir = fonte.cobertura_emissores
+    assert medir is not None
+    confirmados, total, ultima = medir(dia)
+    pct = 100 * confirmados / total if total else 0
+    resumo = registro.setdefault("resumo", {})
+    resumo.update(confirmados_recentes=confirmados, emissores=total, cobertura_pct=pct)
+    nivel = None
+    estado = OK
+    if pct < 75:
+        nivel, estado = INCIDENTE, FALHA
+    elif pct < 90:
+        nivel, estado = AVISO, ATRASADA
+    detalhe = registro.get("motivo")
+    if resumo.get("falhas"):
+        detalhe = f"{len(resumo['falhas'])} emissores com falha de coleta"
+    motivo = f"{confirmados}/{total} emissores confirmados nos últimos {fonte.tolerancia} dias"
+    if detalhe:
+        motivo = f"{motivo}. {detalhe}"
+        nivel = nivel or AVISO
+    registro.update(
+        estado=estado, ultima_coleta_ok=ultima, esperada=dia.isoformat(), atraso=None,
+        ultima_data_coberta=cobertura.isoformat() if cobertura else None, tolerancia=fonte.tolerancia,
+    )
+    if nivel is None:
+        return []
+    registro["motivo"] = motivo
+    return [{"nivel": nivel, "tipo": "fonte", "origem": fonte.nome, "motivo": motivo}]
 
 
 # --- Análise e gravação ----------------------------------------------------------------------
@@ -1185,6 +1232,7 @@ def fontes_padrao(
     indice_salvo: Callable[[], Any] | None = None,
     sgs_incremental: bool = False,
     ciclo_proventos: Ciclo | None = None,
+    fila_proventos: Fila | None = None,
 ) -> list[Fonte]:
     """As fontes do fechamento, na ordem da tabela da ficha §2, pelas cargas que já existem.
 
@@ -1410,6 +1458,21 @@ def fontes_padrao(
             Fonte(
                 "proventos_watchlist", lambda: ciclo_proventos.watchlist(watchlist_cvm),
                 lambda _: bool(watchlist_cvm), _cobertura_proventos(watchlist_cvm), _no_dia, 1,
+            ),
+        ]
+    if fila_proventos is not None:
+        from sentinela.services.proventos_semanais import DIAS_CONFIRMACAO
+
+        fontes[2:4] = [
+            Fonte(
+                "proventos_watchlist", lambda: fila_proventos.watchlist(watchlist_cvm),
+                lambda _: bool(watchlist_cvm), _cobertura_proventos(watchlist_cvm), _no_dia, 1,
+                medir_pela_coleta=bool(watchlist_cvm),
+            ),
+            Fonte(
+                "proventos_universo", fila_proventos.coletar, _todo_dia,
+                _cobertura_proventos(universo_cvm), _no_dia, DIAS_CONFIRMACAO,
+                cobertura_emissores=fila_proventos.cobertura,
             ),
         ]
     entregas = {

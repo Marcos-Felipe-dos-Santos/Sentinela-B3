@@ -1,11 +1,14 @@
-"""Checkpoint semanal, por código CVM, para a coleta de proventos da B3."""
+"""Fila de proventos da B3 e suporte aos checkpoints semanais anteriores à D1."""
 
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
+from functools import cached_property
 from sqlite3 import Connection
 from time import monotonic
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from requests.exceptions import ReadTimeout
 
@@ -14,6 +17,8 @@ from sentinela.data.providers import b3_proventos as b3
 
 # A pausa vigente de 2 s consome cerca de 10 min para 300 chamadas.
 # Mais páginas ou respostas lentas deixam trabalho persistido para o dia seguinte.
+FUSO = ZoneInfo("America/Sao_Paulo")
+DIAS_CONFIRMACAO = 14
 LIMITE_REQUISICOES = 300
 LIMITE_SEGUNDOS = 900
 # Três cadastros consecutivos toleram duas falhas isoladas e limitam a espera
@@ -58,12 +63,10 @@ class Ciclo:
     def _coletar(
         self, codigo: int, obter: Callable[[str], tuple[Any, dict]]
     ) -> b3.Relacao:
-        relacao = b3.coletar(codigo, self.inicio, obter, relogio=self.relogio)
-        return replace(relacao, coleta=relacao.obtida_em or relacao.coleta)
+        return _coletar_relacao(codigo, self.inicio, obter, self.relogio)
 
     def _gravar(self, codigo: int, relacao: b3.Relacao) -> None:
-        b3.gravar_eventos(self.conn, relacao, codigo)
-        b3.gravar_proventos(self.conn, relacao, codigo)
+        _gravar_relacao(self.conn, codigo, relacao)
 
     def watchlist(self, codigos: Sequence[int]) -> dict:
         falhas = {}
@@ -176,3 +179,153 @@ def _validar(relacao: b3.Relacao) -> None:
     )
     if not relacao.codigo_confere or (relacao.identidade is not None and not vazio_comprovado):
         raise ValueError(relacao.identidade or "código CVM divergente no GetDetail")
+
+
+def _coletar_relacao(
+    codigo: int,
+    inicio: datetime,
+    obter: Callable[[str], tuple[Any, dict]],
+    relogio: Callable[[], datetime],
+) -> b3.Relacao:
+    relacao = b3.coletar(codigo, inicio, obter, relogio=relogio)
+    return replace(relacao, coleta=relacao.obtida_em or relacao.coleta)
+
+
+def _gravar_relacao(conn: Connection, codigo: int, relacao: b3.Relacao) -> None:
+    b3.gravar_eventos(conn, relacao, codigo)
+    b3.gravar_proventos(conn, relacao, codigo)
+
+
+@dataclass
+class Orcamento:
+    limite: int
+    prazo: float
+    transporte: Callable[[str], tuple[Any, dict]]
+    requisicoes: int = 0
+    timeouts: int = 0
+
+    def esgotado(self) -> bool:
+        return self.requisicoes >= self.limite or monotonic() >= self.prazo
+
+    def encerrado(self) -> bool:
+        return self.timeouts >= LIMITE_TIMEOUTS_CADASTRO or self.esgotado()
+
+    def obter(self, url: str) -> tuple[Any, dict]:
+        if self.esgotado():
+            raise TimeoutError("orçamento de proventos esgotado")
+        self.requisicoes += 1
+        if "/GetDetail/" not in url:
+            return self.transporte(url)
+        try:
+            resposta = self.transporte(url)
+        except ReadTimeout:
+            self.timeouts += 1
+            raise
+        except Exception:
+            self.timeouts = 0
+            raise
+        self.timeouts = 0
+        return resposta
+
+
+@dataclass
+class Fila:
+    conn: Connection
+    universo: Sequence[int]
+    inicio: datetime
+    obter: Callable[[str], tuple[Any, dict]]
+    limite_requisicoes: int = LIMITE_REQUISICOES
+    limite_segundos: int = LIMITE_SEGUNDOS
+    relogio: Callable[[], datetime] = lambda: datetime.now(UTC)
+    _priorizados: set[int] = field(default_factory=set, init=False)
+
+    def _pendentes(self) -> list[int]:
+        return [
+            codigo
+            for (codigo,) in self.conn.execute(
+                "SELECT u.value FROM json_each(?) u LEFT JOIN proventos_fila f ON f.cd_cvm = u.value "
+                "ORDER BY julianday(f.coleta), COALESCE(f.tentativas, 0), u.value",
+                (json.dumps(sorted(set(self.universo))),),
+            )
+            if codigo not in self._priorizados
+        ]
+
+    def _tentar(
+        self, codigo: int, obter: Callable[[str], tuple[Any, dict]]
+    ) -> str | None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO proventos_fila (cd_cvm, tentativas) VALUES (?, 1) "
+                "ON CONFLICT (cd_cvm) DO UPDATE SET tentativas = tentativas + 1",
+                (codigo,),
+            )
+        try:
+            relacao = _coletar_relacao(codigo, self.inicio, obter, self.relogio)
+            _validar(relacao)
+        except Exception as erro:  # noqa: BLE001 - o erro do emissor fica no resumo da fonte
+            return f"{type(erro).__name__}: {erro}"
+        with self.conn:
+            self.conn.execute(
+                "UPDATE proventos_fila SET emissor = ?, coleta = ? WHERE cd_cvm = ? "
+                "AND (coleta IS NULL OR julianday(coleta) <= julianday(?))",
+                (relacao.emissor, relacao.coleta, codigo, relacao.coleta),
+            )
+            _gravar_relacao(self.conn, codigo, relacao)
+        return None
+
+    @cached_property
+    def orcamento(self) -> Orcamento:
+        return Orcamento(
+            self.limite_requisicoes, monotonic() + self.limite_segundos, self.obter
+        )
+
+    def watchlist(self, codigos: Sequence[int]) -> dict:
+        falhas = {}
+        for codigo in codigos:
+            if self.orcamento.encerrado():
+                falhas[str(codigo)] = "limite da coleta de proventos atingido"
+                continue
+            motivo = self._tentar(codigo, self.orcamento.obter)
+            self._priorizados.add(codigo)
+            if motivo is not None:
+                falhas[str(codigo)] = motivo
+        if falhas:
+            raise RuntimeError(f"{len(falhas)} de {len(codigos)} emissores: {falhas}")
+        return {"emissores": len(codigos)}
+
+    def coletar(self) -> dict:
+        orcamento = self.orcamento
+        falhas = {}
+        confirmados = 0
+        for codigo in self._pendentes():
+            if orcamento.encerrado():
+                break
+            motivo = self._tentar(codigo, orcamento.obter)
+            if motivo is None:
+                confirmados += 1
+            else:
+                falhas[str(codigo)] = motivo
+        return {
+            "confirmados_na_fila": confirmados,
+            "requisicoes": orcamento.requisicoes,
+            "falhas": falhas,
+        }
+
+    def cobertura(self, dia: date) -> tuple[int, int, str | None]:
+        """Mede confirmações dos emissores atuais no calendário de São Paulo."""
+        inicio = datetime.combine(
+            dia - timedelta(days=DIAS_CONFIRMACAO), time.min, FUSO
+        )
+        fim = datetime.combine(dia + timedelta(days=1), time.min, FUSO)
+        total, confirmados, ultima = self.conn.execute(
+            "SELECT count(*), count(f.coleta) FILTER (WHERE julianday(f.coleta) >= julianday(?)), "
+            "max(strftime('%Y-%m-%dT%H:%M:%fZ', f.coleta)) "
+            "FROM json_each(?) u LEFT JOIN proventos_fila f "
+            "ON f.cd_cvm = u.value AND julianday(f.coleta) < julianday(?)",
+            (
+                inicio.isoformat(),
+                json.dumps(sorted(set(self.universo))),
+                fim.isoformat(),
+            ),
+        ).fetchone()
+        return confirmados, total, ultima

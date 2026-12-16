@@ -279,7 +279,6 @@ def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str
     (`reaproveitar=False`): a carga pula o arquivo de hash já carregado (ficha §2).
     """
     from functools import partial
-    from hashlib import sha256
 
     from cvm_download import baixar_arquivo
     from scripts.backfill_fase3 import Backfill, Fontes
@@ -303,14 +302,8 @@ def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str
         int(r["cd_cvm"]) for r in registros.values()
         if r.get("classe") in ("STOCK", "UNIT") and r.get("cd_cvm") is not None
     })
-    origem = json.dumps({
-        "arquivo": str(args.indice),
-        "gerado_em": indice.get("gerado_em"),
-        "sha256": sha256(dados_indice).hexdigest(),
-    }, sort_keys=True)
-    ciclo = proventos_semanais.Ciclo(
-        conn, fechamento.ultima_segunda(dia).isoformat(), universo_cvm, origem,
-        agora, backfill._obter_pausado,
+    fila = proventos_semanais.Fila(
+        conn, universo_cvm, agora, backfill._obter_pausado,
         limite_requisicoes=getattr(
             args, "proventos_limite_requisicoes", proventos_semanais.LIMITE_REQUISICOES
         ),
@@ -325,7 +318,7 @@ def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str
         obter_indice=lambda: obter_indice(agora, args.indice.parent.parent, atualizar=True),
         indice_salvo=lambda: carregar_indice(args.indice.parent),
         dia=dia, coleta=agora, universo_cvm=universo_cvm, watchlist_cvm=watchlist_cvm,
-        sgs_incremental=True, ciclo_proventos=ciclo,
+        sgs_incremental=True, fila_proventos=fila,
     )  # fmt: skip
 
 

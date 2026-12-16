@@ -482,6 +482,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-91 | Um fechamento semanal perdido na segunda deixa os emissores do universo sem tentativa de recuperação até a próxima segunda | Coleta de proventos do fechamento | Fechamento sem ciclo semanal registrado em 11/12/2026 | `test_pre_piloto_proventos.py` | Pré-piloto proventos | corrigido |
 | BUG-4-92 | Timeouts sucessivos no GetDetail consomem o orçamento semanal | Fechamento de 15/12/2026 | Limite por execução e retomada | `test_pre_piloto_proventos.py` | Pré-piloto | corrigido |
 | BUG-4-93 | Reconstrução do índice de referência a cada ativo | Perfil no snapshot de 15/12/2026 | Mesmo banco, dia e fechamento após coleta | `test_fechamento_indice.py` | Pré-piloto | corrigido |
+| BUG-4-94 | A virada da semana descarta o progresso operacional de proventos | Decisão D1 de 16/12/2026 | Confirmações por emissor, fila rotativa e saúde por cobertura recente | `test_bug_4_94_proventos_rotativos.py` | Pré-piloto | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 
