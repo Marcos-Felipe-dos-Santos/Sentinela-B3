@@ -22,7 +22,7 @@ import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
-from functools import cache
+from functools import cache, wraps
 from pathlib import Path
 from time import monotonic_ns
 from typing import TYPE_CHECKING, Any
@@ -40,13 +40,14 @@ FUSO = ZoneInfo("America/Sao_Paulo")
 JANELA = (time(6, 0), time(10, 0))  # ficha §3 (decisão de 08/12/2026: até 10h00)
 TRAVA_MAXIMA = timedelta(
     hours=6
-)  # `iniciado` mais velho que isto não trava: é job sem estado final
+)  # Uma linha vencida ainda protege o job se o processo estiver vivo.
 
 INICIADO = "iniciado"
 CONCLUIDO = "concluido"
 CONCLUIDO_COM_FALHAS = "concluido_com_falhas"
 FALHOU = "falhou"
 NAO_EXECUTADO = "nao_executado"
+INTERROMPIDO = "interrompido"
 ESTADOS_DO_GATE = frozenset({CONCLUIDO, CONCLUIDO_COM_FALHAS})
 ESTADOS_APTOS_BACKUP = frozenset({CONCLUIDO, CONCLUIDO_COM_FALHAS})
 
@@ -176,6 +177,37 @@ def _iso(instante: datetime) -> str:
     return instante.isoformat()
 
 
+def _registrar_sobreposicao(conn: sqlite3.Connection, dia: date, agora: datetime) -> None:
+    conn.execute(
+        "INSERT INTO fechamento_tentativas (dia, instante, motivo) VALUES (?, ?, ?)",
+        (dia.isoformat(), _iso(agora), MOTIVO_SOBREPOSICAO),
+    )
+
+
+def _exclusivo(executar: Callable[..., Execucao]) -> Callable[..., Execucao]:
+    """Mantém a exclusão no arquivo SQLite enquanto o processo estiver vivo."""
+    @wraps(executar)
+    def protegido(
+        conn: sqlite3.Connection, *, as_of: datetime, agora: datetime, **opcoes: Any,
+    ) -> Execucao:
+        import fcntl
+
+        _, _, banco = conn.execute("PRAGMA database_list").fetchone()
+        if not banco:  # O banco em memória já é privado da conexão.
+            return executar(conn, as_of=as_of, agora=agora, **opcoes)
+        with open(banco, "rb") as arquivo:
+            try:
+                fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                dia = dia_local(as_of)
+                with conn:
+                    _registrar_sobreposicao(conn, dia, agora)
+                return Execucao(dia=dia, estado=INICIADO, saida=SAIDA_SOBREPOSICAO)
+            return executar(conn, as_of=as_of, agora=agora, **opcoes)
+
+    return protegido
+
+
 def _travar(
     conn: sqlite3.Connection, dia: date, agora: datetime
 ) -> bool:
@@ -194,11 +226,7 @@ def _travar(
                 and agora - datetime.fromisoformat(inicio) < TRAVA_MAXIMA
             ]
             if ativos:
-                conn.execute(
-                    "INSERT INTO fechamento_tentativas (dia, instante, motivo) "
-                    "VALUES (?, ?, ?)",
-                    (dia.isoformat(), _iso(agora), MOTIVO_SOBREPOSICAO),
-                )
+                _registrar_sobreposicao(conn, dia, agora)
                 conn.execute("COMMIT")
                 return False
             conn.execute(
@@ -228,6 +256,31 @@ def _sem_estado_final(
             (INICIADO, dia.isoformat()),
         )
         if inicio is None or agora - datetime.fromisoformat(inicio) >= TRAVA_MAXIMA
+    ]
+
+
+def _interrupcoes(conn: sqlite3.Connection, dia: date, agora: datetime) -> list[dict]:
+    """Finaliza órfãos sob a trava do processo e preserva os incidentes no banco."""
+    perdidos = _sem_estado_final(conn, dia, agora)
+    with conn:
+        conn.executemany(
+            "UPDATE fechamentos SET estado = ?, fim = ?, no_prazo = 0 WHERE dia = ? AND estado = ?",
+            [(INTERROMPIDO, _iso(agora), perdido, INICIADO) for perdido in perdidos],
+        )
+        conn.executemany(
+            "INSERT OR IGNORE INTO fechamento_interrupcoes (dia, detectado_em) VALUES (?, ?)",
+            [(perdido, _iso(agora)) for perdido in perdidos],
+        )
+    return [
+        {
+            "nivel": INCIDENTE, "tipo": INTERROMPIDO, "origem": origem,
+            "motivo": "fechamento interrompido após vencer a trava sem processo ativo",
+            "dia_ocorrencia": dia_local(datetime.fromisoformat(detectado)).isoformat(),
+        }
+        for origem, detectado in conn.execute(
+            "SELECT dia, detectado_em FROM fechamento_interrupcoes WHERE dia < ? ORDER BY dia",
+            (dia.isoformat(),),
+        )
     ]
 
 
@@ -731,6 +784,16 @@ def ler_incidentes(caminho: Path) -> list[dict]:
     ]
 
 
+def _incidente(ocorrencia: Mapping, dia: date) -> dict:
+    texto_dia = ocorrencia.get("dia_ocorrencia", dia.isoformat())
+    return {
+        "tipo": ocorrencia["tipo"], "origem": ocorrencia["origem"],
+        "nivel": ocorrencia["nivel"], "motivo": ocorrencia["motivo"],
+        "primeiro_dia": texto_dia, "ultimo_dia": texto_dia,
+        "contagem": 1, "estado": "aberto",
+    }
+
+
 def registrar_incidentes(
     caminho: Path, dia: date, ocorrencias: Iterable[dict]
 ) -> list[dict]:
@@ -742,33 +805,22 @@ def registrar_incidentes(
     viram incidente.
     """
     incidentes = ler_incidentes(caminho)
-    texto_dia = dia.isoformat()
     for ocorrencia in ocorrencias:
+        texto_dia = ocorrencia.get("dia_ocorrencia", dia.isoformat())
         if ocorrencia["nivel"] == AVISO:
             continue
         aberto = next(
             (
                 i
                 for i in incidentes
-                if i["estado"] == "aberto"
+                if (i["estado"] == "aberto" or ocorrencia["tipo"] == INTERROMPIDO)
                 and (i["tipo"], i["origem"])
                 == (ocorrencia["tipo"], ocorrencia["origem"])
             ),
             None,
         )
         if aberto is None:
-            incidentes.append(
-                {
-                    "tipo": ocorrencia["tipo"],
-                    "origem": ocorrencia["origem"],
-                    "nivel": ocorrencia["nivel"],
-                    "primeiro_dia": texto_dia,
-                    "ultimo_dia": texto_dia,
-                    "contagem": 1,
-                    "motivo": ocorrencia["motivo"],
-                    "estado": "aberto",
-                }
-            )
+            incidentes.append(_incidente(ocorrencia, dia))
         elif aberto["ultimo_dia"] < texto_dia:
             aberto |= {
                 "ultimo_dia": texto_dia,
@@ -788,6 +840,7 @@ def registrar_incidentes(
 # --- O fechamento ----------------------------------------------------------------------------
 
 
+@_exclusivo
 def executar(
     conn: sqlite3.Connection,
     *,
@@ -837,12 +890,7 @@ def executar(
             "SELECT json_extract(contagens_json, '$.conclusoes_automaticas') "
             "FROM fechamentos WHERE dia = ?", (dia.isoformat(),),
         ).fetchone()
-        for perdido in _sem_estado_final(conn, dia, agora):
-            bloqueios.append(f"job sem estado final em {perdido}")
-            ocorrencias.append(
-                {"nivel": BLOQUEIO, "tipo": "sem_estado_final", "origem": perdido,
-                 "motivo": "fechamento iniciado sem estado final"}
-            )  # fmt: skip
+        ocorrencias.extend(_interrupcoes(conn, dia, agora))
         for perdido in _dias_perdidos(conn, dia):
             ocorrencias.append(
                 {"nivel": INCIDENTE, "tipo": "dia_perdido", "origem": perdido.isoformat(),
@@ -889,7 +937,8 @@ def executar(
         # O Bloqueio do backup do dia anterior (F4-5) é visível (digest e saída), mas não
         # tira D de `concluido`: senão o backup de D não roda e o Bloqueio se repete.
         falhas = [
-            o for o in ocorrencias if o["nivel"] != AVISO and o["tipo"] != "backup"
+            o for o in ocorrencias if o["nivel"] != AVISO
+            and o["tipo"] not in {"backup", INTERROMPIDO, "dia_perdido"}
         ]
         estado = CONCLUIDO_COM_FALHAS if falhas else CONCLUIDO
     except sqlite3.Error as erro:
@@ -959,7 +1008,7 @@ def executar(
         )
     except (OSError, ValueError, TypeError) as erro:
         estado = FALHOU
-        abertos = [o for o in ocorrencias if o["nivel"] != AVISO]
+        abertos = [_incidente(o, dia) for o in ocorrencias if o["nivel"] != AVISO]
         mensagem = f"saída ilegível: {erro}"
         falhas_saida.append(mensagem)
         bloqueios.append(mensagem)
@@ -1034,7 +1083,7 @@ def executar(
                 saida / "fechamento" / "incidentes.jsonl", dia, ocorrencias
             )
         except OSError as erro_saida:
-            abertos = [o for o in ocorrencias if o["nivel"] != AVISO]
+            abertos = [_incidente(o, dia) for o in ocorrencias if o["nivel"] != AVISO]
             bloqueios.append(f"saída ilegível: {erro_saida}")
     return Execucao(
         dia=dia,

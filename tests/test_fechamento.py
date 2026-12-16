@@ -368,7 +368,7 @@ def test_trava_impede_dois_fechamentos_e_registra_a_tentativa(conn, tmp_path):
     assert _linhas(conn) == 0
 
 
-def test_iniciado_velho_nao_trava_e_vira_bloqueio(conn, tmp_path):
+def test_iniciado_velho_nao_trava_e_vira_interrompido(conn, tmp_path):
     agora = _as_of()
     conn.execute(
         "INSERT INTO fechamentos (dia, estado, inicio) VALUES (?, ?, ?)",
@@ -376,11 +376,11 @@ def test_iniciado_velho_nao_trava_e_vira_bloqueio(conn, tmp_path):
     )
     conn.commit()
     execucao = _executar(conn, tmp_path, agora=agora)
-    assert execucao.estado == fechamento.CONCLUIDO_COM_FALHAS
-    assert execucao.bloqueios == ["job sem estado final em 2026-12-07"]
-    assert execucao.saida == fechamento.SAIDA_BLOQUEIO
+    assert execucao.estado == fechamento.CONCLUIDO
+    assert execucao.bloqueios == []
+    assert execucao.saida == fechamento.SAIDA_OK
     md = (tmp_path / "digest" / f"{D}.md").read_text("utf-8")
-    assert "- BLOQUEIO: job sem estado final em 2026-12-07" in md
+    assert "fechamento interrompido após vencer a trava sem processo ativo" in md
 
 
 def test_trava_sem_inicio_e_ignorada():
@@ -429,6 +429,7 @@ def test_primeiro_fechamento_nao_cria_passado(conn, tmp_path):
     [
         ({"2026-12-04": "concluido", "2026-12-07": "concluido_com_falhas"}, 2),
         ({"2026-12-04": "concluido", "2026-12-07": "nao_executado"}, 0),
+        ({"2026-12-04": "concluido", "2026-12-07": "interrompido"}, 0),
         ({"2026-12-04": "concluido", "2026-12-07": "falhou"}, 0),
         ({"2026-12-04": "falhou", "2026-12-07": "concluido"}, 1),
         ({"2026-12-07": "concluido"}, 1),

@@ -484,6 +484,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-93 | Reconstrução do índice de referência a cada ativo | Perfil no snapshot de 15/12/2026 | Mesmo banco, dia e fechamento após coleta | `test_fechamento_indice.py` | Pré-piloto | corrigido |
 | BUG-4-94 | A virada da semana descarta o progresso operacional de proventos | Decisão D1 de 16/12/2026 | Confirmações por emissor, fila rotativa e saúde por cobertura recente | `test_bug_4_94_proventos_rotativos.py` | Pré-piloto | corrigido |
 | BUG-4-95 | Backup dispensado quando o fechamento tinha resultados e incidentes | Decisão D2 de 16/12/2026 | Cópia verificada após os dois estados de conclusão | `test_bug_4_95_backup_fechamento_parcial.py` | Pré-piloto | corrigido |
+| BUG-4-96 | Fechamento órfão bloqueava os dias seguintes | Decisão D3 de 16/12/2026 | Trava do processo, estado final e incidente idempotente | `test_bug_4_96_fechamento_orfao.py` | Pré-piloto | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

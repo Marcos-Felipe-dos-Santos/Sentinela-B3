@@ -31,9 +31,10 @@ Duas camadas:
 
 1. **Windows:** `MultipleInstances IgnoreNew`. Com a tarefa ainda rodando, o disparo novo
    é ignorado.
-2. **Fechamento:** a trava em D (`fechamento._travar`). Uma execução manual simultânea
-   (pela CLI) registra a tentativa em `fechamento_tentativas` e sai com código 3, sem tocar
-   em D.
+2. **Fechamento:** a trava de processo sobre o arquivo SQLite protege o job até seu fim,
+   inclusive se ultrapassar seis horas. A trava de D (`fechamento._travar`) também preserva a
+   janela de seis horas do registro. Uma execução manual simultânea pela CLI registra a
+   tentativa em `fechamento_tentativas` e sai com código 3.
 
 ## Log e código de saída
 
@@ -74,9 +75,10 @@ Register-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Fechamento diario" `
 
 O limite de 6 h é folga sobre o fechamento manual medido em 3:01:06 (09/12/2026, com os downloads da CVM; diário do F4-3). A janela da ficha é das 06h00 às 10h00, e o critério é terminar antes das 10h00. O Windows
 encerra a tarefa que passar disso (o `wsl.exe`). Não está provado que o processo Python
-dentro do WSL termine junto: se ele seguir vivo, a trava em D continua ativa até
-terminar ou expirar (6 h). Se o dia ficar sem estado final, isso vira bloqueio no
-fechamento seguinte (ficha §4).
+dentro do WSL termine junto. Desde a D3 de 16/12, o processo vivo conserva a trava.
+Se o processo parar e a linha ficar em `iniciado` além de seis horas, o próximo
+fechamento marca aquele dia `interrompido` e registra um incidente único. A descoberta
+do órfão não impede o dia atual de concluir. Um pregão interrompido quebra a contagem.
 
 ## Conferir, rodar à mão, desativar e remover
 
@@ -246,8 +248,8 @@ Pelo WSL, o fechamento manual é o mesmo comando:
 
 ## Início oficial do piloto do bloco 2
 
-O piloto começa na primeira conclusão automática depois do commit de aceite
-da reauditoria. O fechamento registra o instante de conclusão por SHA em
+O piloto começa na primeira conclusão automática depois do novo commit de aceite
+da reauditoria independente (D4 de 16/12/2026). O fechamento registra o instante de conclusão por SHA em
 `contagens_json.conclusoes_automaticas` apenas quando termina com estado
 `concluido` e a versão é identificável em uma árvore Git limpa. As reexecuções
 preservam essa evidência. Um dia civil sem pregão pode marcar o início, mas só
@@ -263,3 +265,14 @@ da primeira conclusão, o gate permanece zerado.
 ```bash
 sqlite3 -readonly "$BANCO" 'SELECT f.dia, a.key AS versao, a.value AS fim FROM fechamentos f, json_each(f.contagens_json, "$.conclusoes_automaticas") a ORDER BY f.dia, a.value;'
 ```
+
+
+## Implantação das decisões de 16/12/2026
+
+A CLI aplica migrações pendentes ao abrir o banco de fechamento. Mantenha o
+checkout do Agendador na versão operacional até o novo aceite independente.
+Para aplicar as migrações 018 e 019 em produção, verifique antes a cópia
+independente em `/mnt/e` e a ausência de fechamentos ativos da versão anterior.
+A trava de processo só é adquirida pelas versões que incluem a D3. O primeiro
+fechamento automático apto depois do aceite pode fornecer a evidência do marco
+do piloto.

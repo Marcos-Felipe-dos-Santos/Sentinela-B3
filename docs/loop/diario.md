@@ -2975,3 +2975,12 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Decisão:** D2 de 16/12/2026, BUG-4-95. A dispensa anterior foi reproduzida como xfail estrito; a cópia e o checksum passaram após a correção.
 - **Entrega:** os dois estados de conclusão habilitam backup e aviso de ausência. A falha anterior segue bloqueando até haver cópia verificada. Retenção e verificações preservadas.
 - **Verificação local:** 53 testes dirigidos passaram. Mutação de `_preliminar` e `backup_anterior` com 119 mortos em 122 variantes (97,54%).
+
+### F4-P03 — fechamento órfão e ensaio operacional
+
+- **Executor:** codex
+- **Decisão:** D3 de 16/12/2026, BUG-4-96. O bloqueio do próximo fechamento foi reproduzido como xfail estrito e retirado após correção.
+- **Entrega:** trava do processo no arquivo SQLite e migração 019. Um dia anterior com trava vencida e sem processo vivo vai a `interrompido`. O incidente fica persistido no banco mesmo se a saída falhar; um pregão perdido ou interrompido quebra a sequência em sua própria data.
+- **Verificação local:** 6.563 aprovados, um skip, um xfail anterior e um aviso anterior. Ruff sem novos apontamentos e golden preservado. Em D3, 192/220 mutantes dirigidos mortos (87,27%) e quatro quebras deliberadas da integração detectadas. O recorte adicional da ligação de D1 com o fechamento elevou o total auditado a 435/511 mortos (85,13%). D2 teve 119/122 mortos (97,54%).
+- **Ensaio:** `tests/regressao/test_piloto_operacional_14d.py` copia uma base SQLite sintética anterior às migrações 018–019, injeta relógio e transporte, usa os serviços reais e verifica backups e gate. A cobertura atingiu 100% em 18/12. Dois dias com timeout concluíram com avisos. A segunda-feira perdida e a queda zeraram o gate. Os fechamentos seguintes concluíram e reiniciaram a contagem.
+- **Implantação pendente:** novo aceite independente, cópia verificada em `/mnt/e` e ausência de processos da versão anterior. Banco, Agendador e registro oficial do piloto preservados.
