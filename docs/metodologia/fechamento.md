@@ -11,7 +11,7 @@ Um fechamento por dia civil D, em quatro etapas, nesta ordem:
 1. **Coleta.** Atualiza cada fonte que vence em D (seção 2) no banco único, pelas cargas idempotentes que já existem (as do `scripts/backfill_fase3.py` e do `macro.gravar_series`). Cada carga grava o instante real da coleta (relógio de aquisição, F4-H13).
 2. **Análise.** Chama `AnalysisService.analisar(ticker, as_of)` para o universo do índice em D mais a watchlist, pelo produtor histórico (o mesmo caminho do `--offline` do F4-1), com o comparador de pares corrente desligado (F4-H13).
 3. **Gravação.** Grava em `resultados_analise` um resultado por (ticker, lente, versão, D), sem sobrescrever o resultado de outro D nem recalcular resultado antigo.
-4. **Saídas.** Monta o relatório de saúde (seção 4), o digest (seção 5) e o estado do job. O backup (F4-5) é uma tarefa própria às 10h00 (decisão de 09/12/2026): só copia se o fechamento de D estiver `concluido`. O fechamento seguinte transforma um backup que falhou em Bloqueio, sem tirar o próprio dia de `concluido`, e um backup ausente, ou dispensado às 10h00 num dia que depois ficou `concluido`, em aviso (`docs/operacao.md`, «Backup diário»).
+4. **Saídas.** Monta o relatório de saúde (seção 4), o digest (seção 5) e o estado do job. O backup (F4-5) é uma tarefa própria às 10h00 (decisão de 09/12/2026): copia se o fechamento de D estiver `concluido` ou `concluido_com_falhas` (D2 de 16/12). O fechamento seguinte transforma um backup que falhou em Bloqueio, sem tirar o próprio dia de `concluido`, e um backup ausente, ou dispensado às 10h00 num dia que depois ficou apto, em aviso (`docs/operacao.md`, «Backup diário»).
 
 A coleta e a análise são separadas de propósito: uma falha de coleta não impede a análise, que usa o que o banco tem publicado antes de D e mostra o motivo de cada insumo ausente.
 
@@ -23,7 +23,7 @@ O corte da análise é sempre o da regra de publicação: só entra o que foi pu
 |---|---|---|---|---|
 | COTAHIST (B3): no mês de D, o arquivo diário `COTAHIST_D{ddmmaaaa}` de cada pregão até o esperado que falta no banco; mês já fechado, o arquivo mensal `COTAHIST_M{mmaaaa}` (BUG-4-69, decisão de 08/12/2026) | `b3_cotahist.carregar` | arquivo diário a cada pregão, à noite; o mensal só depois do fim do mês (em 08/12/2026, `COTAHIST_M122026` dava 404 e `COTAHIST_D07122026` existia) | diária, em dia seguinte a pregão | 1 pregão |
 | Ibovespa (B3) | `b3_indices.coletar` e `gravar_ibovespa` | diária, antes da meia-noite do próprio pregão (§2.1) | diária, em dia seguinte a pregão | 1 pregão |
-| Proventos e eventos em ações (B3, por companhia) | `b3_proventos.coletar`, `gravar_eventos` e `gravar_proventos` | por anúncio | diária para a watchlist; semanal (segunda) para o universo | 7 dias no universo, 1 dia na watchlist |
+| Proventos e eventos em ações (B3, por companhia) | `b3_proventos.coletar`, `gravar_eventos` e `gravar_proventos` | por anúncio | diária, com prioridade para a watchlist, seguida da fila rotativa do universo | confirmação de até 14 dias para pelo menos 75% do universo, 1 dia na watchlist |
 | Eventos de cota de FII (B3, complemento do fundo) | nenhuma hoje: `b3_fundos.coletar` só consulta a fonte corrente | por anúncio | Fase 5: diária para os FIIs do universo | 1 dia |
 | DFP, ITR, FCA e FRE (CVM, arquivos do ano corrente) | `carga_cvm` | arquivos do ano reescritos sem frequência diária: em 09/12/2026, última alteração no domingo 06/12 (DFP, ITR, FCA e FRE) | diária, com reaproveitamento pelo hash | 3 dias |
 | Informe Mensal de FII (CVM) | `carga_cvm` (`FII_INFORME`) | idem | diária, com reaproveitamento pelo hash | 3 dias |
@@ -67,7 +67,7 @@ Regras gerais:
 - **Instante de referência.** O `as_of` do fechamento é o instante de início do job, com fuso de São Paulo, capturado uma vez na borda e repassado a todas as etapas (F4-H13). O dia D é o dia local desse instante. Nenhuma etapa lê o relógio para decidir o corte.
 - **Janela.** De 06h00 a 10h00 em São Paulo, todos os dias civis (ampliada de 09h00 para 10h00 pela regra do Marcos de 08/12/2026, depois do fechamento manual medido em 2:58:33; registro em `docs/decisoes/decisoes-fase4.md`). Critério de duração (decisão de 08/12/2026, tarde): o fechamento termina antes das 10h00. Até 3h45 de duração total, segue como está; acima disso, num fechamento real, abre-se item para a análise em dois processos paralelos, com a memória medida. A medição de 2:58:33 não incluiu os downloads da CVM (DFP, ITR, FCA, FRE e Informe de FII), já feitos em D por uma execução anterior. Às 06h00, o COTAHIST e o Ibovespa do pregão anterior já estão publicados; o CSV do Tesouro e o CDI ainda trazem a data-base de dois dias úteis antes (conferido no F4-6, §2.1). A janela termina antes da abertura do pregão, para que nenhum dado do próprio dia entre por engano.
 - **Dias sem pregão.** O job roda igual: coleta o que vence, registra log e estado e analisa com os dados publicados antes de D. O digest diz «sem pregão desde o último fechamento». Esses dias não contam nem interrompem a sequência de dez pregões do gate (decisão de 07/12/2026).
-- **Efeito no gate** (decisão de 07/12/2026). A execução atrasada no mesmo dia conta normalmente. Um pregão da B3 sem nenhum fechamento (estado `nao_executado`) interrompe a sequência de dez pregões e reinicia a contagem. As execuções diárias antes do início oficial do piloto são ensaio e não contam no gate. A contagem só começa depois de concluídos o F4-5 e o F4-6, com a versão estabilizada (decisão de 09/12/2026).
+- **Efeito no gate** (decisão de 07/12/2026). A execução atrasada no mesmo dia conta normalmente. Um pregão da B3 sem nenhum fechamento (estado `nao_executado`) ou com fechamento `interrompido` interrompe a sequência de dez pregões e reinicia a contagem. As execuções diárias antes do início oficial do piloto são ensaio e não contam no gate. A contagem só começa depois de concluídos o F4-5 e o F4-6, com a versão estabilizada (decisão de 09/12/2026).
 - **Execução atrasada.** Se o computador estava desligado às 06h00, o agendador (F4-3) deve rodar o job assim que possível no mesmo dia (`StartWhenAvailable`; não provado no ensaio de 09/12/2026, ver `docs/operacao.md`). O `as_of` é o instante real do início, e o estado registra «fora da janela».
 - **Dia perdido inteiro.** Não há fechamento retroativo automático (aprovado em 07/12/2026). O dia fica no estado como `nao_executado`, e o próximo fechamento abre incidente. Um fechamento retroativo pode ser pedido pelo Marcos pela CLI (`fechamento --as-of`), com o rótulo «retroativo» no resultado e no digest. A análise é ponto-no-tempo, então o resultado retroativo é o mesmo que o da janela, salvo coletas que só existem depois (por exemplo, os eventos de cota da B3, que não têm histórico).
 - **Sem sobreposição.** Uma trava no banco impede dois fechamentos simultâneos. O segundo sai com código próprio e registra a tentativa.
@@ -75,7 +75,7 @@ Regras gerais:
 
 ## 4. Saúde, estado e incidentes
 
-**Estado do job** (uma linha por D, no banco): `iniciado`, `concluido`, `concluido_com_falhas` ou `falhou`, com o instante de início e de fim, o `as_of`, a janela (dentro ou fora), a versão do código (hash do commit) e as contagens:
+**Estado do job** (uma linha por D, no banco): `iniciado`, `concluido`, `concluido_com_falhas`, `falhou` ou `interrompido`, com o instante de início e de fim, o `as_of`, a janela (dentro ou fora), a versão do código (hash do commit) e as contagens:
 
 - ativos analisados, com pelo menos uma lente calculada, só com abstenções e com falha de execução;
 - por lente: calculadas, abstidas (por motivo) e falhas;
@@ -100,7 +100,7 @@ O gate do F4-9 conta pregões consecutivos sem falha silenciosa.
 |---|---|---|
 | Aviso | fonte atrasada dentro do tolerado; execução fora da janela | linha na seção de saúde |
 | Incidente | fonte além do tolerado; falha de carga; divergência de reexecução; contagem sem motivo | seção «Incidentes» no topo do digest |
-| Bloqueio | job sem estado final; banco ilegível; dois dias seguidos sem fechamento; backup do F4-5 falhou | primeira linha do digest e código de saída diferente de zero, visível no log do agendador (F4-3) |
+| Bloqueio | banco ilegível; dois dias seguidos sem fechamento; backup do F4-5 falhou | primeira linha do digest e código de saída diferente de zero, visível no log do agendador (F4-3) |
 
 ## 5. Digest local
 
@@ -182,3 +182,26 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
 1. **CDI (SGS 12):** tolerância de 2 dias úteis só para o CDI. Um dia útil de atraso é normal; acima de 2, incidente. A meta Selic segue com 1 dia útil. O F4-6 confere o horário real de publicação do BCB e propõe ajuste com evidência, se preciso. Implementada no F4-3c.
 2. **Duração:** o critério é terminar antes das 10h00 (seção 3). Até 3h45 de duração total, segue como está; acima disso, num fechamento real, abre-se item para a análise em dois processos paralelos, com a memória medida. A medição de 2:58:33 não incluiu os downloads da CVM.
 3. **Divergências de 08/12:** as 19 divergências (8 ativos) vêm da execução interrompida da manhã, que analisou com preços até 30/11. Estão explicadas e não são bug.
+
+## 10. Decisões do Marcos (16/12/2026)
+
+- **D1.** A fila do universo roda diariamente dentro de 300 requisições e 900
+  segundos, com parada após três `ReadTimeout` consecutivos no cadastro B3.
+  A watchlist diária tem prioridade. A fila usa o código CVM e prioriza emissores
+  nunca confirmados, seguidos pelos de confirmação mais antiga. O progresso
+  sobrevive à virada da semana, inclusive as tentativas e confirmações já
+  persistidas nos ciclos de 07/12 e 14/12. A saúde usa a fração do universo
+  atual com confirmação de até 14 dias corridos. A partir de 90% é `ok`, de
+  75% a menos de 90% é `atrasada` com aviso e abaixo de 75% é incidente.
+  Timeout ou falha da B3 é aviso quando a cobertura é de pelo menos 75%.
+  A análise de D só usa dados de coletas anteriores a D.
+- **D2.** O backup diário aceita `concluido` e `concluido_com_falhas`.
+  Sem fechamento elegível ou com execução em andamento, fica dispensado.
+  Verificação, retenção de três e bloqueio quando o backup falha continuam.
+- **D3.** No início do fechamento, um `iniciado` de dia anterior com trava
+  vencida e sem processo vivo passa a `interrompido` e registra um só incidente.
+  O dia interrompido quebra a sequência de pregões e deixa o próximo dia
+  concluir. Um dia perdido registrado na retomada interrompe a sequência em
+  sua própria data. O retroativo manual continua disponível.
+- **D4.** A primeira conclusão automática `concluido`, após o novo aceite
+  independente e com SHA igual ou descendente, habilita o início do piloto.

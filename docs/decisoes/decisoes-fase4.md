@@ -554,3 +554,29 @@ Depois do F4-3c: novo fechamento manual limpo, com backup verificado antes em `/
 5. Se uma tentativa de rede falhar e a fonte servir o cache, o estado da fonte
    é falha. A cobertura usa a data real do dado.
 6. A tolerância do índice de referência é de 8 dias.
+
+## Decisões do Marcos de 16/12/2026 — operação antes do piloto
+
+- **D1 · Proventos.** Fila rotativa pelo código CVM do emissor. Cada fechamento
+  atende primeiro a watchlist diária, depois emissores do universo nunca
+  confirmados e, em seguida, os de confirmação mais antiga. A virada da semana
+  preserva o progresso. A migração reaproveita os checkpoints e confirmações
+  dos ciclos de 07/12 e 14/12. O universo conserva o orçamento por execução
+  de 300 requisições e 900 segundos e a parada após três `ReadTimeout`
+  consecutivos no cadastro da B3. Com confirmação de até 14 dias, a saúde é
+  `ok` para cobertura de pelo menos 90%, `atrasada` com aviso de 75% a menos de
+  90% e incidente abaixo de 75%. Falhas de transporte emitem aviso quando a
+  cobertura atinge 75%. A análise de D só utiliza coletas anteriores a D.
+- **D2 · Backup.** São elegíveis os fechamentos terminados em `concluido` ou
+  `concluido_com_falhas`. Um fechamento em andamento ou um dia sem fechamento
+  elegível não produz cópia. Continuam valendo a verificação, a retenção de
+  três cópias e o bloqueio se o backup falhar.
+- **D3 · Órfão.** No início do fechamento, uma linha anterior em `iniciado` com
+  trava vencida e sem processo vivo passa a `interrompido`, com um incidente
+  único. O dia interrompido quebra o gate. A regularização histórica permite
+  concluir o fechamento atual. O retroativo manual permanece disponível.
+- **D4 · Piloto.** A primeira conclusão automática `concluido` após o novo
+  aceite independente inicia a elegibilidade. A versão executada deve ser o
+  próprio SHA do aceite ou descendente. O registro oficial e os agendamentos
+  ficam preservados durante a implementação e a validação isolada. A migração
+  de produção exige aceite e cópia independente verificada em `/mnt/e`.
