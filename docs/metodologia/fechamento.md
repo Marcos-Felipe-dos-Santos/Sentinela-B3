@@ -187,10 +187,14 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
 
 - **D1.** A fila do universo roda diariamente dentro de 300 requisições e 900
   segundos, com parada após três `ReadTimeout` consecutivos no cadastro B3.
-  A watchlist diária tem prioridade. A fila usa o código CVM e prioriza emissores
-  nunca confirmados, seguidos pelos de confirmação mais antiga. O progresso
-  sobrevive à virada da semana, inclusive as tentativas e confirmações já
-  persistidas nos ciclos de 07/12 e 14/12. A saúde usa a fração do universo
+  A watchlist diária tem prioridade. A fila usa o código CVM e começa pelos
+  emissores nunca confirmados. Dentro de cada grupo, ordena pelo mais antigo
+  entre os instantes efetivos de prioridade. Para cada emissor, esse instante
+  é o mais recente entre a confirmação e a última tentativa. A contagem de
+  tentativas desempata. A saúde usa somente confirmações. O progresso sobrevive
+  à virada da semana. A migração reaproveita as tentativas e confirmações dos
+  ciclos de 07/12 e 14/12. O instante da última tentativa histórica fica vazio
+  porque os ciclos guardavam apenas a contagem. A saúde usa a fração do universo
   atual com confirmação de até 14 dias corridos. A partir de 90% é `ok`, de
   75% a menos de 90% é `atrasada` com aviso e abaixo de 75% é incidente.
   Timeout ou falha da B3 é aviso quando a cobertura é de pelo menos 75%.

@@ -486,6 +486,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-95 | Backup dispensado quando o fechamento tinha resultados e incidentes | Decisão D2 de 16/12/2026 | Cópia verificada após os dois estados de conclusão | `test_bug_4_95_backup_fechamento_parcial.py` | Pré-piloto | corrigido |
 | BUG-4-96 | Fechamento órfão bloqueava os dias seguintes | Decisão D3 de 16/12/2026 | Trava do processo, estado final e incidente idempotente | `test_bug_4_96_fechamento_orfao.py` | Pré-piloto | corrigido |
 | BUG-4-97 | Descritor da trava podia liberar travas POSIX do SQLite; a queda bloqueava a retomada imediata | Auditoria Claude de 16/12/2026 | Arquivo de trava separado e reexecução do dia sem processo ativo | `test_bug_4_97_trava_separada.py` | Pré-piloto | corrigido |
+| BUG-4-98 | Três emissores confirmados com timeout monopolizavam a fila | Auditoria Claude de 16/12/2026 | Rotação com data da tentativa, mantendo a saúde pela confirmação | `test_bug_4_98_rotacao_apos_timeout.py` | Pré-piloto | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

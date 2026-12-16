@@ -2992,3 +2992,12 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **D27:** dois processos reais verificam exclusão, ausência de abertura direta do banco e conclusão do titular. A queda às 08h30 permite reiniciar D às 09h. As duas regressões foram xfail estritas e passaram após a correção.
 - **Revisão local:** sem bloqueio novo. A atualização de produção exige ausência de processos da versão anterior e migração verificada antes de disparar a CLI.
 - **Mutação:** 96/116 variantes mortas. Após excluir 18 equivalentes que alteram apenas caixa em SQL, 96/98 (97,96%) nas funções medidas.
+
+### F4-P05 — rotação dos emissores confirmados após falha
+
+- **Executor:** codex
+- **Auditoria:** Claude de 16/12/2026, BUG-4-98. A migração 018 permanece pendente em produção e inclui `ultima_tentativa`. A fila preserva a prioridade dos nunca confirmados, depois ordena pelo instante mais recente entre confirmação e tentativa, do mais antigo ao mais novo.
+- **D27:** xfail estrito reproduziu três emissores monopolizando as consultas. Em três dias a correção renovou os 50 emissores que responderam. Passaram a expirar apenas as três confirmações sem resposta, mantendo 94,34% de cobertura e saúde na faixa OK.
+- **Revisão local:** sem novo bloqueio. A watchlist conserva a prioridade e partilha o orçamento. A falha persistente nos primeiros itens da watchlist continua capaz de esgotar o limite dessa execução.
+- **Mutação:** 42/61 variantes mortas. Após excluir 18 equivalentes de caixa em SQL, 42/43 (97,67%) nas funções medidas.
+- **Ensaio local de implantação:** snapshot do banco real pela API SQLite e aplicação das migrações 018 e 019 somente na cópia. `foreign_key_check` sem violações e `quick_check = ok`. Fila de 339 emissores, 79 confirmados na janela de 14 dias. O retroativo de 14/12 abriu uma segunda cópia migrada e chegou à seleção real de 763 listagens. A suíte passou com 6.566 aprovados, um skip e um xfail. Ruff sem novos apontamentos e golden preservado.

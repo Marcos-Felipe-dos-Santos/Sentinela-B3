@@ -4,6 +4,7 @@ CREATE TABLE proventos_fila (
     tentativas INTEGER NOT NULL DEFAULT 0 CHECK (tentativas >= 0),
     emissor TEXT,
     coleta TEXT,
+    ultima_tentativa TEXT, -- Os ciclos antigos guardavam contagem, sem instante por tentativa.
     CHECK ((emissor IS NULL) = (coleta IS NULL)),
     FOREIGN KEY (emissor, coleta) REFERENCES proventos_coletas (emissor, coleta) DEFERRABLE INITIALLY DEFERRED
 );

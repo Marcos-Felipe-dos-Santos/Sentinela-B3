@@ -244,7 +244,10 @@ class Fila:
             codigo
             for (codigo,) in self.conn.execute(
                 "SELECT u.value FROM json_each(?) u LEFT JOIN proventos_fila f ON f.cd_cvm = u.value "
-                "ORDER BY julianday(f.coleta), COALESCE(f.tentativas, 0), u.value",
+                "ORDER BY f.coleta IS NOT NULL, "
+                "COALESCE(MAX(julianday(f.coleta), julianday(f.ultima_tentativa)), "
+                "julianday(f.coleta), julianday(f.ultima_tentativa)), "
+                "COALESCE(f.tentativas, 0), u.value",
                 (json.dumps(sorted(set(self.universo))),),
             )
             if codigo not in self._priorizados
@@ -255,9 +258,10 @@ class Fila:
     ) -> str | None:
         with self.conn:
             self.conn.execute(
-                "INSERT INTO proventos_fila (cd_cvm, tentativas) VALUES (?, 1) "
-                "ON CONFLICT (cd_cvm) DO UPDATE SET tentativas = tentativas + 1",
-                (codigo,),
+                "INSERT INTO proventos_fila (cd_cvm, tentativas, ultima_tentativa) VALUES (?, 1, ?) "
+                "ON CONFLICT (cd_cvm) DO UPDATE SET tentativas = tentativas + 1, "
+                "ultima_tentativa = excluded.ultima_tentativa",
+                (codigo, self.relogio().isoformat()),
             )
         try:
             relacao = _coletar_relacao(codigo, self.inicio, obter, self.relogio)
