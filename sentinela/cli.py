@@ -196,6 +196,38 @@ def _fechamento(args: argparse.Namespace) -> int:
     return execucao.saida
 
 
+def _proventos(args: argparse.Namespace) -> int:
+    """Roda só a fila de proventos da B3, fora do fechamento (F4-P06)."""
+    import sqlite3
+    from contextlib import closing
+
+    from sentinela.data.store import migracoes, unico
+    from sentinela.services import coleta_proventos, fechamento
+
+    agora = datetime.now(FUSO_SP)
+    banco = (args.banco or Path(unico.caminho_padrao())).resolve()
+    with fechamento.trava_da_coleta(banco) as livre:
+        if livre:
+            try:
+                with closing(sqlite3.connect(banco, timeout=60)) as conn:
+                    migracoes.aplicar(conn)
+                    codigo, registro = coleta_proventos.executar(
+                        _fontes_reais(
+                            conn, args, agora.date(), agora, _watchlist(args.watchlist)
+                        ),
+                        agora=agora,
+                        relogio_fim=lambda: datetime.now(FUSO_SP),
+                    )
+            except (sqlite3.Error, OSError, ValueError) as erro:
+                codigo, registro = coleta_proventos.falhou(
+                    agora, f"{type(erro).__name__}: {erro}", datetime.now(FUSO_SP)
+                )
+        else:
+            codigo, registro = coleta_proventos.em_curso(agora)
+    print(json.dumps(registro, ensure_ascii=False))
+    return codigo
+
+
 def _backup(args: argparse.Namespace) -> int:
     """Liga o backup diário de um fechamento terminado, inclusive com falhas."""
     from sentinela.data.store import unico
@@ -362,14 +394,27 @@ def main(argv: list[str] | None = None) -> int:
         LIMITE_SEGUNDOS,
     )
 
-    fecha.add_argument("--proventos-limite-requisicoes", type=_inteiro_positivo, default=LIMITE_REQUISICOES)
-    fecha.add_argument("--proventos-limite-segundos", type=_inteiro_positivo, default=LIMITE_SEGUNDOS)
+    coleta = comandos.add_parser(
+        "proventos", help="só a fila de proventos da B3, sem análise (F4-P06)"
+    )
+    coleta.add_argument("--banco", type=Path, help="banco único (padrão: o do projeto)")
+    coleta.add_argument("--saida", type=_saida_protegida, default="outputs")
+    coleta.add_argument(
+        "--watchlist", type=Path, help="um ticker por linha, arquivo local"
+    )
+    for comando in (fecha, coleta):
+        comando.add_argument(
+            "--proventos-limite-requisicoes", type=_inteiro_positivo, default=LIMITE_REQUISICOES
+        )
+        comando.add_argument(
+            "--proventos-limite-segundos", type=_inteiro_positivo, default=LIMITE_SEGUNDOS
+        )
+        comando.add_argument("--brutos", type=Path, default=Path("data/fontes/backfill"))
+        comando.add_argument(
+            "--indice", type=Path, default=Path("data/referencia/indice.json")
+        )
     fecha.add_argument("--sem-coleta", action="store_true", help="só analisa o banco")
     fecha.add_argument("--automatico", action="store_true", help=argparse.SUPPRESS)
-    fecha.add_argument("--brutos", type=Path, default=Path("data/fontes/backfill"))
-    fecha.add_argument(
-        "--indice", type=Path, default=Path("data/referencia/indice.json")
-    )
     copia = comandos.add_parser("backup", help="backup diário verificado (F4-5)")
     copia.add_argument("--banco", type=Path, help="banco único (padrão: o do projeto)")
     copia.add_argument(
@@ -405,6 +450,8 @@ def main(argv: list[str] | None = None) -> int:
         return _risco(args)
     if args.comando == "fechamento":
         return _fechamento(args)
+    if args.comando == "proventos":
+        return _proventos(args)
     if args.comando == "backup":
         return _backup(args)
     if args.comando == "relatorio":

@@ -586,3 +586,11 @@ Depois do F4-3c: novo fechamento manual limpo, com backup verificado antes em `/
 Aceite independente de 016dcc2..f2e34c6 (D1 fila rotativa, D2 backup em estado final, D3 órfão interrompido, trava em arquivo separado, ordem por última tentativa), pelo Claude chat em 16/12/2026, sem bloqueio.
 
 O commit deste registro é o novo aceite do piloto pela D4.
+
+## Decisões do Marcos de 17/12/2026 — bloqueios operacionais do piloto
+
+- **Proventos.** Os timeouts das 08h são de horário, do lado da B3. O diagnóstico das 14h47
+  (`curl -4` ao `GetDetail` do código CVM 20494 com HTTP 200 em 0,30 s; `curl -6` sem resolver,
+  por falta de registro AAAA) afasta IPv6 e a rede do WSL, e o cliente não força IPv4. A
+  correção é uma coleta separada do fechamento, só da fila, às 14h00 e às 20h00, com o mesmo
+  orçamento, corte de timeouts e checkpoints. O corte ponto-no-tempo não muda.

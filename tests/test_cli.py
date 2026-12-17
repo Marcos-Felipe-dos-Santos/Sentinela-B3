@@ -6,6 +6,7 @@ from contextlib import closing
 from datetime import datetime
 from importlib import import_module
 from importlib.util import find_spec
+from pathlib import Path
 from typing import ClassVar
 from zoneinfo import ZoneInfo
 
@@ -442,3 +443,128 @@ def test_offline_ticker_invalido_tem_motivo_proprio(tmp_path, ticker):
     assert resultado.error == MOTIVO_TICKER_INVALIDO
     assert resultado.raw == {"abstencao": MOTIVO_TICKER_INVALIDO, "lentes": {}}
     assert not banco.exists()
+
+
+# --- Argumentos e ajuda de cada comando (F4-P06) --------------------------------------------
+
+_COLETA = {
+    "proventos_limite_requisicoes": 300,
+    "proventos_limite_segundos": 900,
+    "brutos": Path("data/fontes/backfill"),
+    "indice": Path("data/referencia/indice.json"),
+}
+_BASE = {"banco": None, "saida": Path("outputs")}
+_PADROES = {
+    "proventos": _BASE | _COLETA | {"watchlist": None},
+    "fechamento": _BASE | _COLETA | {
+        "watchlist": None, "as_of": None, "sem_coleta": False, "automatico": False,
+    },
+    "backup": _BASE | {
+        "destino": Path("/mnt/e/sentinela-backups"),
+        "local": Path.home() / ".cache" / "sentinela-backup", "restauracao_completa": False,
+    },
+    "relatorio": _BASE | {"ate": None},
+    "risco": _BASE | {"ate": None},
+}  # fmt: skip
+_INSTANTE = datetime(2026, 12, 8, 18, tzinfo=ZoneInfo("America/Sao_Paulo"))
+_COLETA_DADA = (
+    "--proventos-limite-requisicoes 7 --proventos-limite-segundos 8 --brutos b --indice i "
+    "--watchlist w"
+)
+_COLETA_LIDA = {
+    "proventos_limite_requisicoes": 7, "proventos_limite_segundos": 8, "brutos": Path("b"),
+    "indice": Path("i"), "watchlist": Path("w"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("comando", "opcoes", "lidas"),
+    [
+        *[(comando, "", {}) for comando in _PADROES],
+        ("proventos", _COLETA_DADA, _COLETA_LIDA),
+        (
+            "fechamento",
+            f"{_COLETA_DADA} --as-of 2026-12-08T18:00:00-03:00 --sem-coleta --automatico",
+            _COLETA_LIDA | {"as_of": _INSTANTE, "sem_coleta": True, "automatico": True},
+        ),
+        (
+            "backup",
+            "--destino d --local l --restauracao-completa",
+            {"destino": Path("d"), "local": Path("l"), "restauracao_completa": True},
+        ),
+        ("relatorio", "--ate 2026-12-08", {"ate": "2026-12-08"}),
+        ("risco", "--ate 2026-12-08", {"ate": "2026-12-08"}),
+    ],
+)
+def test_argumentos_e_destino_de_cada_comando(
+    tmp_path, monkeypatch, comando, opcoes, lidas
+):
+    cli = _cli()
+    recebidos = []
+    monkeypatch.setattr(
+        cli, f"_{comando}", lambda args: recebidos.append(vars(args)) or 7
+    )
+    argumentos = [comando, *opcoes.split()]
+    if lidas:
+        argumentos += ["--banco", "x.db", "--saida", str(tmp_path)]
+        lidas = lidas | {"banco": Path("x.db"), "saida": tmp_path}
+    assert cli.main(argumentos) == 7
+    assert recebidos == [_PADROES[comando] | lidas | {"comando": comando}]
+
+
+@pytest.mark.parametrize(
+    ("comando", "textos"),
+    [
+        (
+            None,
+            (
+                "analisa um ativo no corte informado",
+                "chama o produtor de dados históricos",
+                "fechamento diário e digest",
+                "só a fila de proventos da B3, sem análise (F4-P06)",
+                "backup diário verificado (F4-5)",
+                "rastreabilidade do universo pelos fechamentos gravados (F4-4)",
+                "risco descritivo da carteira em D, só local em outputs/ (F4-7)",
+            ),
+        ),
+        (
+            "proventos",
+            ("banco único (padrão: o do projeto)", "um ticker por linha, arquivo local"),
+        ),
+        (
+            "fechamento",
+            (
+                "retroativo, pedido pelo Marcos",
+                "banco único (padrão: o do projeto)",
+                "um ticker por linha, arquivo local",
+                "só analisa o banco",
+            ),
+        ),
+        (
+            "backup",
+            (
+                "banco único (padrão: o do projeto)",
+                "raiz dos backups; o diário fica em <destino>/diario",
+                "snapshot e restauração de teste, no disco do WSL (nunca o /tmp)",
+                "faz a restauração completa de teste mesmo fora do domingo",
+            ),
+        ),
+        (
+            "relatorio",
+            (
+                "banco único (padrão: o do projeto)",
+                "último dia D (AAAA-MM-DD; padrão: hoje)",
+            ),
+        ),
+        ("risco", ("banco único (padrão: o do projeto)", "dia D (AAAA-MM-DD; padrão: hoje)")),
+    ],
+)
+def test_ajuda_de_cada_comando(monkeypatch, capsys, comando, textos):
+    monkeypatch.setenv("COLUMNS", "400")
+    with pytest.raises(SystemExit) as erro:
+        _cli().main([comando, "--help"] if comando else ["--help"])
+    assert erro.value.code == 0
+    ajuda = capsys.readouterr().out
+    for texto in textos:
+        assert f"  {texto}\n" in ajuda
+    assert "automatico" not in ajuda

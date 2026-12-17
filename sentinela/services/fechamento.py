@@ -19,12 +19,13 @@ import re
 import sqlite3
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache, wraps
 from pathlib import Path
-from time import monotonic_ns
+from time import monotonic, monotonic_ns, sleep
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -64,6 +65,9 @@ INCIDENTE = "incidente"
 BLOQUEIO = "bloqueio"
 
 MOTIVO_SOBREPOSICAO = "outro fechamento em andamento (trava do banco)"
+MOTIVO_COLETA_PRESA = "coleta de proventos em andamento além do prazo de espera"
+# A coleta separada tem orçamento de 900 s; a folga cobre a última requisição e a gravação.
+ESPERA_DA_COLETA = 1200
 
 
 @dataclass(frozen=True)
@@ -173,11 +177,37 @@ def _iso(instante: datetime) -> str:
     return instante.isoformat()
 
 
-def _registrar_sobreposicao(conn: sqlite3.Connection, dia: date, agora: datetime) -> None:
+def _registrar_sobreposicao(
+    conn: sqlite3.Connection, dia: date, agora: datetime, motivo: str = MOTIVO_SOBREPOSICAO,
+) -> None:
     conn.execute(
         "INSERT INTO fechamento_tentativas (dia, instante, motivo) VALUES (?, ?, ?)",
-        (dia.isoformat(), _iso(agora), MOTIVO_SOBREPOSICAO),
+        (dia.isoformat(), _iso(agora), motivo),
     )
+
+
+@contextmanager
+def trava_da_coleta(banco: Path | str, espera: int = 0) -> Iterator[bool]:
+    """Exclusão entre a coleta separada de proventos e o fechamento (BUG-4-99).
+
+    Entrega `True` com a trava obtida, ou `False` se ela seguir ocupada depois de `espera`
+    segundos. A coleta não espera; o fechamento espera, para não perder o dia.
+    """
+    import fcntl
+
+    with open(f"{banco}.proventos.lock", "ab") as arquivo:
+        limite = monotonic() + espera if espera else None
+        while True:
+            try:
+                fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if limite is None or monotonic() >= limite:
+                    yield False
+                    return
+                sleep(1)
+            else:
+                yield True
+                return
 
 
 def _executar_com_trava(
@@ -201,7 +231,13 @@ def _executar_com_trava(
             with conn:
                 _registrar_sobreposicao(conn, dia, agora)
             return Execucao(dia=dia, estado=INICIADO, saida=SAIDA_SOBREPOSICAO)
-        return executar(conn, as_of=as_of, agora=agora, **opcoes)
+        with trava_da_coleta(banco, ESPERA_DA_COLETA) as livre:
+            if livre:
+                return executar(conn, as_of=as_of, agora=agora, **opcoes)
+            dia = dia_local(as_of)
+            with conn:
+                _registrar_sobreposicao(conn, dia, agora, MOTIVO_COLETA_PRESA)
+            return Execucao(dia=dia, estado=INICIADO, saida=SAIDA_SOBREPOSICAO)
 
 
 def _exclusivo(executar: Callable[..., Execucao]) -> Callable[..., Execucao]:

@@ -102,6 +102,7 @@ sentinela.db
 *.db-shm
 *.db-wal
 *.fechamento.lock
+*.proventos.lock
 
 # ── Logs ────────────────────────────────
 sentinela.log

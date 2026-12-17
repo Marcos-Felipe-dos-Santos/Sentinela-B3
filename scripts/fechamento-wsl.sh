@@ -3,7 +3,8 @@
 #
 # Roda da raiz do projeto (os caminhos relativos do cadastro e do cache dependem dela),
 # grava um log por execução em $SENTINELA_LOGS e termina com o código de saída do
-# fechamento: 0 ok, 2 bloqueio ou falha, 3 sobreposição (outro fechamento ativo em D).
+# fechamento: 0 ok, 2 bloqueio ou falha, 3 sobreposição (outro fechamento ativo em D, ou
+# coleta de proventos presa além de 20 min).
 # Falha do próprio script antes do fechamento (raiz, pasta de log/TMPDIR ou log sem
 # escrita) sai com 4, sem log.
 # A sobreposição é tratada pelo próprio fechamento (trava em D, tentativa registrada) e,

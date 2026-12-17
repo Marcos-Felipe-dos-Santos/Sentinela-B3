@@ -49,7 +49,7 @@ Duas camadas:
 - **Log por execução:** em `outputs/fechamento/logs/fechamento-<AAAAMMDDTHHMMSS>-<pid>.log`
   (a pasta `outputs/` é ignorada pelo git). Traz `inicio=`, `raiz=`, o comando, a saída do
   fechamento (o resumo em JSON e os avisos) e, no fim, `fim=` e `codigo_saida=`.
-- **Códigos:** 0 ok; 2 bloqueio ou falha (primeira linha do digest); 3 sobreposição;
+- **Códigos:** 0 ok; 2 bloqueio ou falha (primeira linha do digest); 3 sobreposição ou coleta de proventos presa;
   4 falha do próprio script antes do fechamento (raiz, pasta de log ou `TMPDIR`, log sem
   escrita), sem log.
   Qualquer outro valor é falha do intérprete (por exemplo, 127 sem a `venv/`).
@@ -118,6 +118,64 @@ Para rodar o `.ps1` a partir do WSL, use
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <caminho do Windows>`. Com
 `-Command -`, o PowerShell lê o comando de várias linhas pela entrada padrão sem
 executá-lo, e não registra nada.
+
+## Coleta separada de proventos (F4-P06)
+
+A B3 não responde ao cadastro (`GetDetail`) no horário do fechamento: em 15, 16 e 17/12/2026
+a fila parou nos três `ReadTimeout` às 08h. No mesmo dia 17/12, às 14h47, a mesma consulta
+respondeu em 0,30 s. Não é IPv6 (o servidor não tem registro AAAA) nem a rede do WSL.
+
+A tarefa `\Sentinela\Coleta de proventos` roda `scripts/proventos-wsl.sh` às 14h00 e às
+20h00, que chama `python -m sentinela.cli proventos`:
+
+- **Só a fila:** watchlist primeiro, depois o universo, com o mesmo orçamento do fechamento
+  (300 requisições e 900 s), o corte de três timeouts e os checkpoints por emissor. Sem
+  análise, digest ou linha em `fechamentos`. O fechamento das 08h continua tentando a fila.
+- **Ponto-no-tempo:** nada muda. A análise de D só usa coleta anterior a D, então o que
+  entra às 14h ou às 20h de D vale a partir do fechamento de D+1.
+- **Sem sobreposição:** a trava `<banco>.proventos.lock`. Com um fechamento ou outra coleta em
+  curso, a coleta sai com 3 sem consultar a B3. O fechamento que encontra uma coleta em
+  curso espera por ela até 20 min (por exemplo, com as duas tarefas disparadas no logon).
+  Passado esse prazo, registra a tentativa e sai com 3, sem linha em `fechamentos`: rode o
+  fechamento à mão no mesmo dia, depois de conferir se há uma coleta presa
+  (`pgrep -af "sentinela.cli proventos"`).
+- **Log e saída:** um log por execução em `outputs/proventos/logs/`, com o resumo em JSON
+  (confirmados, requisições, falhas por emissor e cobertura). Códigos: 0 ok, mesmo com falha
+  de alguns emissores; 2 falha (universo vazio, banco ou índice ilegível) ou nenhuma
+  confirmação nova, nem da watchlist; 3 trava ocupada; 4 falha do script.
+
+**Registrar** (PowerShell do Windows, sem administrador; só com a autorização do Marcos):
+
+```powershell
+$repositorioWsl = "/caminho/absoluto/para/Sentinela_B3"
+$acao = New-ScheduledTaskAction -Execute "C:\Windows\System32\wsl.exe" `
+  -Argument "-d Ubuntu -- `"$repositorioWsl/scripts/proventos-wsl.sh`""
+$gatilhos = @((New-ScheduledTaskTrigger -Daily -At 14:00), (New-ScheduledTaskTrigger -Daily -At 20:00))
+$config = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
+  -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
+Register-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Coleta de proventos" `
+  -Action $acao -Trigger $gatilhos -Settings $config -Principal $principal `
+  -Description "Sentinela B3: coleta separada de proventos (F4-P06, docs/operacao.md)"
+```
+
+**Conferir, rodar à mão e remover:**
+
+```powershell
+Get-ScheduledTaskInfo -TaskPath "\Sentinela\" -TaskName "Coleta de proventos"
+Start-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Coleta de proventos"
+Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Coleta de proventos" -Confirm:$false
+```
+
+**Limite conhecido:** o horário não resolve os emissores que a B3 responde e o coletor recusa
+por identidade não comprovada. Nas coletas de 12 e 13/12/2026, 95 das 179 tentativas
+terminaram assim ou por cadastro incompleto, e 5 por timeout. Enquanto essa regra valer, a
+cobertura pode ficar abaixo dos 75% que encerram o incidente.
+
+**Saúde da watchlist:** o fechamento mede a fonte `proventos_watchlist` só pelas coletas dos
+fechamentos. Uma watchlist confirmada às 14h ou às 20h que falhe às 08h ainda acumula atraso e
+pode abrir incidente; os dados coletados valem para a análise mesmo assim. Sem o arquivo da
+watchlist, essa fonte não vence.
 
 ## Backup diário (F4-5)
 

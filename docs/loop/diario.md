@@ -3001,3 +3001,19 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Revisão local:** sem novo bloqueio. A watchlist conserva a prioridade e partilha o orçamento. A falha persistente nos primeiros itens da watchlist continua capaz de esgotar o limite dessa execução.
 - **Mutação:** 42/61 variantes mortas. Após excluir 18 equivalentes de caixa em SQL, 42/43 (97,67%) nas funções medidas.
 - **Ensaio local de implantação:** snapshot do banco real pela API SQLite e aplicação das migrações 018 e 019 somente na cópia. `foreign_key_check` sem violações e `quick_check = ok`. Fila de 339 emissores, 79 confirmados na janela de 14 dias. O retroativo de 14/12 abriu uma segunda cópia migrada e chegou à seleção real de 763 listagens. A suíte passou com 6.566 aprovados, um skip e um xfail. Ruff sem novos apontamentos e golden preservado.
+
+### F4-P06 — coleta de proventos separada do fechamento
+
+- **Executor:** claude-code
+- **Decisão:** Marcos, 17/12/2026, BUG-4-99. Em 15, 16 e 17/12 a fila parou em `ReadTimeout` às 08h. Os 79 emissores confirmados vêm das execuções de 12 e 13/12, iniciadas depois das 10h50.
+- **Diagnóstico de rede (Marcos, 17/12, 14h47):** `curl -4` ao `GetDetail` do código CVM 20494 respondeu HTTP 200 em 0,30 s (DNS 0,16 s). `curl -6` falhou sem resolver, porque a B3 não tem registro AAAA. Não há problema de IPv6 nem da rede do WSL: os timeouts são de horário, do lado da B3. O cliente não força IPv4. Conferência do executor às 14h48 com o cliente Python real: três cadastros que deram timeout às 08h responderam em cerca de 0,3 s.
+- **Entrega:** comando `proventos` da CLI e `scripts/proventos-wsl.sh`, só com a `Fila` (watchlist, universo, orçamento, corte de três timeouts e checkpoints), sem análise. A trava `<banco>.proventos.lock` separa coleta e fechamento: a coleta sai com 3 se estiver ocupada, e o fechamento espera até 20 min para não perder o dia quando as duas tarefas disparam no logon. O arquivo da trava entrou no `.gitignore`, senão a versão executada sairia nula.
+- **Saídas da coleta:** 0 com alguma confirmação nova; 2 sem nenhuma confirmação, universo vazio ou banco ou índice ilegível; 3 com a trava ocupada. Falha de alguns emissores não reprova.
+- **D27:** dez regressões xfail estritas antes do código, aprovadas depois. Os casos do script, do `.gitignore`, do banco padrão e da sobreposição imediata vieram com o código. Cobrem a coleta sem fechamento, o corte de timeouts com retomada, a prioridade da watchlist, o corte ponto-no-tempo (D abstém, D+1 usa) e a exclusão nos dois sentidos.
+- **Revisão:** a primeira reprovou o item. Com watchlist de três ou mais emissores em timeout, o universo não era tentado e a coleta saía com 0. Corrigido com regressão que falhava antes; o critério passou a ser a existência de confirmação nova. Erro de banco ou de índice também passou a sair com 2 e motivo.
+- **`tests/test_cli.py`:** testes novos comparam os argumentos completos e a ajuda de cada comando, porque `main` foi tocada.
+- **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py` antes da revisão. Golden igual e nenhum teste existente alterado.
+- **Mutação:** 611 de 623 variantes mortas (98,1%) nas funções tocadas, com os testes dirigidos. O mutmut não muta `trava_da_coleta`, que é decorada: 12 de 12 quebras manuais detectadas.
+- **Limite declarado:** nas coletas de 12 e 13/12, 95 das 179 tentativas falharam por identidade não comprovada ou cadastro incompleto, e só 5 por timeout. O novo horário não resolve essa parte, e a cobertura pode ficar abaixo de 75%.
+- **Limite da watchlist:** a saúde de `proventos_watchlist` ainda é medida só pelas coletas do fechamento. Hoje não há arquivo de watchlist, e a fonte não vence.
+- **Pendente:** registro da tarefa no Agendador, depois da autorização do Marcos (comando em `docs/operacao.md`). Banco real, Agendador e `piloto-bloco2.json` intactos.
