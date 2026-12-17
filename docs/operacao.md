@@ -185,17 +185,28 @@ watchlist, essa fonte não vence.
 ## Backup diário (F4-5)
 
 Decisão do Marcos de 17/12/2026 (F4-P07): o backup não depende mais de horário fixo. O
-`scripts/fechamento-wsl.sh` chama o `scripts/backup-wsl.sh` logo que o fechamento termina com
-saída 0 ou 2, e o backup confere no banco se o estado de D é apto. Com saída 3 (outro fechamento
+`scripts/fechamento-wsl.sh` chama o `scripts/backup-wsl.sh --apos-fechamento` logo que o
+fechamento termina com saída 0 ou 2, e o backup confere no banco se o estado de D é apto. Esse
+backup encadeado, se encontrar a trava de outro backup (a repescagem, por exemplo), espera até
+20 min por ela, com a linha `backup: trava ocupada, aguardando até 20 min` no log do backup, e só
+depois sai com 3 (BUG-4-102, auditoria Codex 14). Limite: se a repescagem já estiver copiando D
+(cerca de 25 min, ou até 1h44 aos domingos), o encadeado desiste antes e o log do fechamento
+termina com `backup_codigo_saida=3`, embora a cópia de D saia pela repescagem; confira
+`outputs/backup/<D>.json`. Com saída 3 (outro fechamento
 ativo) ou falha do intérprete, ele não é chamado. A saída do lançador continua a do
 fechamento; a do backup fica em `outputs/backup/logs/` e em `outputs/backup/<D>.json`. Se o
 backup sair com outro código que não 0, o log do fechamento termina com `backup_codigo_saida=`.
 
 A tarefa `\Sentinela\Backup diario`, às 12h00, fica só como repescagem, para o fechamento que
 não disparou o backup. Ela não duplica a cópia: um dia já verificado sai com 0 sem copiar, e
-com o backup em curso ela sai com 3. Com o fechamento ainda rodando, grava `nao_executado`, e
-o backup chamado no fim do fechamento troca esse estado. A tarefa própria vem da decisão de
-09/12/2026.
+com o backup em curso ela sai com 3. Com o fechamento de D ainda `iniciado`, ela sai com 0 sem
+gravar estado (`adiado` só na saída da linha de comando) e deixa a cópia para o backup
+encadeado; antes, gravava `nao_executado` e podia fazer o encadeado sair com 3 sem cópia
+(BUG-4-102). Se esse fechamento tiver morrido, o dia fica sem estado de backup e sem aviso de
+backup: o fechamento seguinte marca D como `interrompido`, que não é apto, e o sinal é o incidente
+de fechamento interrompido. Se a repescagem chegar antes de o fechamento criar a linha de D, ela
+ainda grava `nao_executado` («sem registro»), e o backup encadeado substitui esse estado. A tarefa
+própria vem da decisão de 09/12/2026.
 
 - **Com o fechamento de D `concluido` ou `concluido_com_falhas`** (D2 de 16/12/2026).
   Sem fechamento apto, grava o aviso em `outputs/backup/<D>.json`
@@ -231,7 +242,7 @@ o backup chamado no fim do fechamento troca esse estado. A tarefa própria vem d
   - **sem sobreposição:** duas travas, `outputs/backup/.trava` (o estado) e
     `/mnt/e/sentinela-backups/diario/.trava` (o destino), liberadas também se o processo
     morrer, impedem dois backups ao mesmo tempo, por exemplo a tarefa e uma execução manual,
-    mesmo rodada fora da raiz ou com outro `--saida`. O segundo sai com 3, sem gravar estado nem tocar nas cópias. Um destino que não pode ser criado ou
+    mesmo rodada fora da raiz ou com outro `--saida`. O segundo sai com 3, sem gravar estado nem tocar nas cópias; o encadeado ao fechamento antes espera até 20 min. Um destino que não pode ser criado ou
     travado (disco E ausente, por exemplo) vira `falhou`, com Bloqueio no fechamento seguinte;
   - enquanto não houver backup verificado depois do backup que falhou, o Bloqueio se repete
     a cada fechamento: não há backup verificado desde então. Ele some com o primeiro backup
@@ -240,8 +251,8 @@ o backup chamado no fim do fechamento troca esse estado. A tarefa própria vem d
 - **Disco local:** o snapshot ocupa o tamanho do banco na pasta local (cerca de 33 GB hoje);
   aos domingos, a restauração de teste ocupa outro tanto ao mesmo tempo (cerca de 67 GB no
   total, no disco do WSL). Os dois saem ao fim.
-- **Códigos do script:** 0 backup verificado ou dispensado; 2 falha do backup; 3 outro
-  backup em curso; 4 falha do próprio script antes do backup, sem log. Logs em `outputs/backup/logs/`.
+- **Códigos do script:** 0 backup verificado, dispensado ou adiado pela repescagem; 2 falha do
+  backup; 3 outro backup em curso (no encadeado, depois de 20 min de espera); 4 falha do próprio script antes do backup, sem log. Logs em `outputs/backup/logs/`.
 - **Medição (09/12/2026, banco real de 33,4 GB, com restauração completa, o pior caso):**
   1:44:31 no total. A cópia no `/mnt/e` ficou pronta em cerca de 25 min; o resto foi a
   releitura do SHA-256 e a restauração de teste. Pico de memória de 124 MB. A medição rodou
@@ -299,7 +310,7 @@ Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" -Conf
 
 **PC ligado depois das 12h00:**
 - as duas tarefas disparam no logon (`StartWhenAvailable`), quase ao mesmo tempo;
-- a repescagem encontra o fechamento de D ainda `iniciado`, grava `nao_executado` e sai;
+- a repescagem encontra o fechamento de D ainda `iniciado` e sai com 0, sem gravar estado;
 - o backup roda quando o fechamento terminar, chamado pelo lançador, e vira `concluido`;
 - **limite:** o backup usa o dia em que começa. Se o fechamento passar da meia-noite, o backup
   de D não roda, e o fechamento seguinte avisa. A cópia do dia seguinte contém o banco inteiro.

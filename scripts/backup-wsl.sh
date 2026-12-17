@@ -1,7 +1,10 @@
 #!/bin/sh
 # Backup diário (F4-5; docs/operacao.md), chamado por scripts/fechamento-wsl.sh assim que o
-# fechamento termina (F4-P07). A tarefa das 12h00 do Agendador do Windows é só repescagem: um
-# dia com cópia verificada não é repetido, e com o backup em curso ela sai com 3.
+# fechamento termina (F4-P07), com --apos-fechamento: esse backup encadeado espera até 20 min a
+# trava de outro backup em curso, em vez de sair com 3 (BUG-4-102). A tarefa das 12h00 do
+# Agendador do Windows, sem argumento, é só repescagem: um dia com cópia verificada não é
+# repetido, com o backup em curso ela sai com 3, e com o fechamento de D ainda `iniciado` ela sai
+# com 0 sem gravar estado, deixando a cópia para o encadeado.
 #
 # Roda da raiz do projeto, grava um log por execução em $SENTINELA_LOGS e termina com o código
 # do backup: 0 backup verificado ou sem backup porque o fechamento do dia não está apto
@@ -32,7 +35,11 @@ INICIO=$(date '+%Y-%m-%dT%H:%M:%S%z')
 LOG="$LOGS/backup-$(date '+%Y%m%dT%H%M%S')-$$.log"
 touch "$LOG" || exit 4
 
-set -- backup --destino "$DESTINO"
+if [ "${1:-}" = --apos-fechamento ]; then
+    set -- backup --destino "$DESTINO" --apos-fechamento
+else
+    set -- backup --destino "$DESTINO"
+fi
 
 {
     echo "inicio=$INICIO"

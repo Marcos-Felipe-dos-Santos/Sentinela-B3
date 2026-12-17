@@ -25,6 +25,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import time
 from collections.abc import Callable
 from contextlib import closing
 from datetime import date, datetime
@@ -33,6 +34,7 @@ from typing import Any
 
 from sentinela.data.store import backup
 from sentinela.services.fechamento import ESTADOS_APTOS_BACKUP, dia_local
+from sentinela.services.fechamento import INICIADO as FECHAMENTO_INICIADO
 
 PASTA_DIARIA = "diario"
 MANIFESTO = "manifesto.json"
@@ -48,11 +50,15 @@ INICIADO = "iniciado"
 CONCLUIDO = "concluido"
 FALHOU = "falhou"
 NAO_EXECUTADO = "nao_executado"
+ADIADO = "adiado"  # só no retorno: a repescagem não grava estado (BUG-4-102)
 
 SAIDA_OK = 0
 SAIDA_FALHA = 2
 SAIDA_SOBREPOSICAO = 3
 TRAVA = ".trava"
+# O backup encadeado ao fechamento espera a trava, em vez de sair com 3 (BUG-4-102).
+ESPERA_ENCADEADO = 20 * 60
+INTERVALO_ESPERA = 5
 # O snapshot e a restauração nunca no /tmp, que no WSL é tmpfs (DD-46). Constante do
 # módulo para os testes a apontarem para uma pasta deles: o CI roda o pytest no /tmp.
 PASTA_PROIBIDA_PADRAO = Path("/tmp")
@@ -218,6 +224,10 @@ def executar(
     agora: datetime,
     relogio_fim: Callable[[], datetime] | None = None,
     restauracao_completa: bool | None = None,
+    espera_trava: float = 0,
+    relogio_espera: Callable[[], float] = time.monotonic,
+    dormir: Callable[[float], None] = time.sleep,
+    ao_esperar: Callable[[], None] = lambda: None,
 ) -> tuple[int, dict]:
     """O backup diário de D = dia local de `agora`; devolve o código de saída e o estado.
 
@@ -227,21 +237,33 @@ def executar(
     deixa a pasta marcada para a execução seguinte apagar. Com outro backup diário em curso
     (a tarefa e uma execução manual), sai com 3, sem tocar em nada. Tudo, inclusive o aviso
     sem backup, roda sob a trava.
+
+    `espera_trava` zero é a repescagem (tarefa das 12h00 ou execução manual): não espera a
+    trava e, com o fechamento de D ainda `iniciado`, sai com 0 sem gravar estado, deixando a
+    cópia para o backup encadeado (BUG-4-102). O encadeado ao fim do fechamento passa
+    `ESPERA_ENCADEADO`: espera as travas até esse limite, chamando `ao_esperar` na primeira
+    vez que as encontra ocupadas, e só então sai com 3.
     """
     banco, raiz, estados, local = Path(banco), Path(raiz), Path(estados), Path(local)
     dia = dia_local(agora)
     relogio_fim = relogio_fim or (lambda: agora)
     registro: dict[str, Any] = {"dia": dia.isoformat(), "inicio": agora.isoformat()}
     estados.mkdir(parents=True, exist_ok=True)
+    limite = relogio_espera() + espera_trava
+    avisar = _uma_vez(ao_esperar)
+
+    def travar(arquivo) -> bool:
+        return _travar(arquivo, limite, relogio_espera, dormir, avisar)
+
     # trava local: o estado lido pelo fechamento
     with (estados / TRAVA).open("a") as trava_estados:
-        try:
-            fcntl.flock(trava_estados, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return _em_curso(registro)
+        if not travar(trava_estados):
+            return _em_curso(registro, espera_trava)
         # antes do destino: o dia verificado nunca é sobrescrito, e o fechamento não
         # concluído só avisa, mesmo com o disco E ausente
-        preliminar = _preliminar(banco, estados, dia, registro, relogio_fim)
+        preliminar = _preliminar(
+            banco, estados, dia, registro, relogio_fim, adiar=espera_trava == 0
+        )
         if preliminar is not None:
             return preliminar
         diaria = raiz / PASTA_DIARIA
@@ -258,14 +280,47 @@ def executar(
             return _falhar(estados, dia, registro, motivo, relogio_fim)
         with trava_destino:
             try:
-                fcntl.flock(trava_destino, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                return _em_curso(registro)
+                if not travar(trava_destino):
+                    return _em_curso(registro, espera_trava)
             except OSError as erro:  # trava sem suporte no drvfs, por exemplo
                 motivo = f"destino indisponível: {type(erro).__name__}: {erro}"
                 return _falhar(estados, dia, registro, motivo, relogio_fim)
             return _executar_travado(banco, raiz, estados, local, dia, agora, relogio_fim,
                                      restauracao_completa, registro)  # fmt: skip
+
+
+def _uma_vez(funcao: Callable[[], None]) -> Callable[[], None]:
+    chamada = False
+
+    def chamar() -> None:
+        nonlocal chamada
+        if not chamada:
+            chamada = True
+            funcao()
+
+    return chamar
+
+
+def _travar(
+    arquivo,
+    limite: float,
+    relogio: Callable[[], float],
+    dormir: Callable[[float], None],
+    ao_esperar: Callable[[], None],
+) -> bool:
+    """Trava exclusiva sem bloquear; ocupada, tenta de novo a cada `INTERVALO_ESPERA`
+    até o `limite` do relógio. `False` se o limite passou com a trava ocupada."""
+    while True:
+        try:
+            fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            restante = limite - relogio()
+            if restante <= 0:
+                return False
+            ao_esperar()
+            dormir(min(INTERVALO_ESPERA, restante))
+        else:
+            return True
 
 
 def _preliminar(
@@ -274,9 +329,12 @@ def _preliminar(
     dia: date,
     registro: dict[str, Any],
     relogio_fim: Callable[[], datetime],
+    *,
+    adiar: bool,
 ) -> tuple[int, dict] | None:
     """Sob a trava local: o dia já verificado, o banco ilegível e o fechamento não
-    concluído saem aqui, sem tocar no destino. `None` segue para o backup."""
+    concluído saem aqui, sem tocar no destino. `None` segue para o backup. Com `adiar`
+    (repescagem), o fechamento de D ainda `iniciado` sai sem estado: o encadeado copia."""
     anterior = estado_do_dia(estados, dia)
     if anterior is not None and anterior.get("estado") == CONCLUIDO:
         return SAIDA_OK, anterior  # backup verificado de D: nada o sobrescreve
@@ -285,6 +343,11 @@ def _preliminar(
     except sqlite3.DatabaseError as erro:
         motivo = f"banco ilegível: {type(erro).__name__}: {erro}"
         return _falhar(estados, dia, registro, motivo, relogio_fim)
+    if adiar and fechamento == FECHAMENTO_INICIADO:
+        return SAIDA_OK, registro | {
+            "estado": ADIADO,
+            "motivo": f"fechamento de {dia} iniciado: a cópia fica para o backup encadeado",
+        }  # fmt: skip
     if fechamento not in ESTADOS_APTOS_BACKUP:
         registro |= {
             "estado": NAO_EXECUTADO,
@@ -297,11 +360,12 @@ def _preliminar(
     return None
 
 
-def _em_curso(registro: dict[str, Any]) -> tuple[int, dict]:
+def _em_curso(registro: dict[str, Any], espera: float = 0) -> tuple[int, dict]:
     """Outro backup diário em curso: não grava estado nem toca nas cópias."""
-    return SAIDA_SOBREPOSICAO, registro | {
-        "estado": "em_curso", "motivo": "outro backup diário em curso",
-    }  # fmt: skip
+    motivo = "outro backup diário em curso"
+    if espera:
+        motivo += f" depois de {espera:g} s de espera"
+    return SAIDA_SOBREPOSICAO, registro | {"estado": "em_curso", "motivo": motivo}
 
 
 def _no_tmp(caminho: Path) -> bool:

@@ -146,7 +146,9 @@ def test_repescagem_com_fechamento_rodando_nao_impede_o_backup_do_fim(tmp_path):
     """17/12/2026: a tarefa das 12h00 encontrou o fechamento `iniciado`, que acabou às 12h11."""
     banco, env, ler = _com_banco_real(tmp_path, "iniciado")
     assert _repescar(env, tmp_path) == 0
-    assert ler()["estado"] == backup_diario.NAO_EXECUTADO
+    # sem estado: a cópia fica para o backup encadeado (BUG-4-102)
+    with pytest.raises(FileNotFoundError):
+        ler()
     with closing(sqlite3.connect(banco)) as conn, conn:
         conn.execute("UPDATE fechamentos SET estado = 'concluido_com_falhas'")
     assert _rodar(SCRIPT, env, tmp_path) == 0

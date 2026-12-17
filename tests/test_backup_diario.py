@@ -59,8 +59,9 @@ def _pastas(tmp_path):
 
 
 def test_fechamento_iniciado_so_avisa_sem_backup(tmp_path):
+    """No encadeado; a repescagem com o fechamento `iniciado` não grava (BUG-4-102)."""
     banco = _banco(tmp_path, TERCA.date(), estado="iniciado")
-    codigo, registro = _rodar(tmp_path, banco)
+    codigo, registro = _rodar(tmp_path, banco, espera_trava=1)
     assert codigo == backup_diario.SAIDA_OK
     assert registro["estado"] == backup_diario.NAO_EXECUTADO
     assert registro["nivel"] == "aviso"
@@ -680,5 +681,5 @@ def test_destino_indisponivel_nao_sobrescreve_backup_concluido(tmp_path):
 def test_destino_indisponivel_sem_fechamento_concluido_so_avisa(tmp_path):
     banco = _banco(tmp_path, TERCA.date(), estado="iniciado")
     (tmp_path / "destino").write_text("disco ausente")
-    codigo, registro = _rodar(tmp_path, banco)
+    codigo, registro = _rodar(tmp_path, banco, espera_trava=1)
     assert (codigo, registro["estado"]) == (backup_diario.SAIDA_OK, "nao_executado")

@@ -234,10 +234,17 @@ def _backup(args: argparse.Namespace) -> int:
     from sentinela.services import backup_diario
 
     banco = (args.banco or Path(unico.caminho_padrao())).resolve()
+    espera = backup_diario.ESPERA_ENCADEADO if args.apos_fechamento else 0
+
+    def ao_esperar() -> None:
+        minutos = backup_diario.ESPERA_ENCADEADO // 60
+        print(f"backup: trava ocupada, aguardando até {minutos} min", file=sys.stderr)
+
     codigo, registro = backup_diario.executar(
         banco, raiz=args.destino, estados=args.saida / "backup", local=args.local,
         agora=datetime.now(FUSO_SP), relogio_fim=lambda: datetime.now(FUSO_SP),
         restauracao_completa=True if args.restauracao_completa else None,
+        espera_trava=espera, ao_esperar=ao_esperar,
     )  # fmt: skip
     print(json.dumps(registro, ensure_ascii=False, default=str))
     return codigo
@@ -429,6 +436,10 @@ def main(argv: list[str] | None = None) -> int:
     copia.add_argument(
         "--restauracao-completa", action="store_true",
         help="faz a restauração completa de teste mesmo fora do domingo",
+    )  # fmt: skip
+    copia.add_argument(
+        "--apos-fechamento", action="store_true",
+        help="backup encadeado ao fechamento: espera até 20 min a trava de outro backup",
     )  # fmt: skip
     relatorio = comandos.add_parser(
         "relatorio",

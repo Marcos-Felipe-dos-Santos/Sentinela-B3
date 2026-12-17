@@ -462,6 +462,7 @@ _PADROES = {
     "backup": _BASE | {
         "destino": Path("/mnt/e/sentinela-backups"),
         "local": Path.home() / ".cache" / "sentinela-backup", "restauracao_completa": False,
+        "apos_fechamento": False,
     },
     "relatorio": _BASE | {"ate": None},
     "risco": _BASE | {"ate": None},
@@ -489,8 +490,9 @@ _COLETA_LIDA = {
         ),
         (
             "backup",
-            "--destino d --local l --restauracao-completa",
-            {"destino": Path("d"), "local": Path("l"), "restauracao_completa": True},
+            "--destino d --local l --restauracao-completa --apos-fechamento",
+            {"destino": Path("d"), "local": Path("l"), "restauracao_completa": True,
+             "apos_fechamento": True},
         ),
         ("relatorio", "--ate 2026-12-08", {"ate": "2026-12-08"}),
         ("risco", "--ate 2026-12-08", {"ate": "2026-12-08"}),
@@ -547,6 +549,7 @@ def test_argumentos_e_destino_de_cada_comando(
                 "raiz dos backups; o diário fica em <destino>/diario",
                 "snapshot e restauração de teste, no disco do WSL (nunca o /tmp)",
                 "faz a restauração completa de teste mesmo fora do domingo",
+                "backup encadeado ao fechamento: espera até 20 min a trava de outro backup",
             ),
         ),
         (

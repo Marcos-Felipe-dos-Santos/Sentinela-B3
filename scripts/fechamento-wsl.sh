@@ -10,9 +10,10 @@
 # A sobreposição é tratada pelo próprio fechamento (trava em D, tentativa registrada) e,
 # no Windows, pela política «não iniciar nova instância».
 #
-# Terminado o fechamento (0 ou 2), chama scripts/backup-wsl.sh (F4-P07): o backup confere o
-# estado no banco e só copia um dia `concluido` ou `concluido_com_falhas` ainda sem cópia
-# verificada. O código de saída continua o do fechamento. O backup tem log próprio e estado em
+# Terminado o fechamento (0 ou 2), chama scripts/backup-wsl.sh --apos-fechamento (F4-P07): o
+# backup confere o estado no banco e só copia um dia `concluido` ou `concluido_com_falhas` ainda
+# sem cópia verificada; com a repescagem em curso, espera até 20 min (BUG-4-102). O código de
+# saída continua o do fechamento. O backup tem log próprio e estado em
 # outputs/backup/<D>.json; se ele sair com outro código que não 0, este log termina com
 # `backup_codigo_saida=`.
 #
@@ -62,7 +63,7 @@ CODIGO=$?
 case $CODIGO in
     0 | 2)
         SENTINELA_LOGS=${SENTINELA_LOGS_BACKUP:-"$RAIZ/outputs/backup/logs"} \
-            /bin/sh "$RAIZ/scripts/backup-wsl.sh" 2>> "$LOG" ||
+            /bin/sh "$RAIZ/scripts/backup-wsl.sh" --apos-fechamento 2>> "$LOG" ||
             echo "backup_codigo_saida=$?" >> "$LOG"
         ;;
 esac

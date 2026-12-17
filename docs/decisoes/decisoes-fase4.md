@@ -609,3 +609,12 @@ O commit deste registro é o novo aceite do piloto pela D4.
   lente abstém com o motivo. O rejeitado volta ao fim da fila, pela última tentativa, e é
   reconsultado normalmente. O digest e a saúde mostram confirmados e rejeitados separadamente.
   Faixas de 75% e 90% inalteradas. Detalhes de aplicação na ficha do fechamento, §11.
+
+## Decisões do Marcos de 17/12/2026 (noite) — auditoria Codex 14
+
+Correções dos bloqueios e das ressalvas da auditoria Codex 14 sobre `ed6c702..e727f9d`, cada
+uma num item `fix:` próprio, com regressão (F4-P10 em diante):
+
+- **Backup (BUG-4-102).** A repescagem nunca grava `nao_executado` enquanto o fechamento de D
+  estiver `iniciado`: sai sem registrar estado e deixa a cópia para o backup encadeado. O
+  encadeado, ao encontrar a trava ocupada, espera até 20 min em vez de sair com 3.

@@ -490,6 +490,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-99 | A cobertura de proventos só avançava no fechamento das 08h, quando a B3 não responde ao cadastro | Fechamentos de 15 a 17/12/2026 | Coleta separada só da fila, com trava própria e espera do fechamento | `test_bug_4_99_coleta_proventos_separada.py` | F4-P06 | corrigido |
 | BUG-4-100 | O backup de horário fixo era pulado quando o fechamento passava das 12h | Backups de 12, 13, 15 e 17/12/2026 | Backup chamado pelo lançador ao fim do fechamento; tarefa das 12h00 como repescagem | `test_bug_4_100_backup_apos_fechamento.py` | F4-P07 | corrigido |
 | BUG-4-101 | A saúde dos proventos ignorava as rejeições definitivas da B3 e punha o rejeitado à frente dos confirmados na fila | Coletas de 12 e 13/12/2026 (95 rejeições e 5 timeouts em 179 tentativas) | D5 de 17/12/2026: rejeição com motivo e data em `proventos_fila`, contada na cobertura | `test_bug_4_101_rejeicao_definitiva_na_saude.py` | F4-P09 | corrigido |
+| BUG-4-102 | A repescagem concorrente gravava `nao_executado` e fazia o backup encadeado sair com 3, deixando D sem cópia | Auditoria Codex 14, 17/12/2026 (ordem reproduzida com `flock` real) | Repescagem sem estado com o fechamento `iniciado`; encadeado espera a trava até 20 min | `test_bug_4_102_backup_sem_copia_na_repescagem.py` | F4-P10 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 
