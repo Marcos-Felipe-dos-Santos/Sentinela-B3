@@ -19,7 +19,7 @@ gate, e não do horário de término (o dia 16/12 ficou com `no_prazo = 1`).
 |---|---|
 | Agendador do Windows, tarefa `\Sentinela\Fechamento diario` | dispara às 08h00; se o PC estava desligado ou sem sessão, deve disparar assim que possível (não provado; ver «Registro e provas»); não inicia uma segunda instância (provado no ensaio) |
 | `wsl.exe -d Ubuntu -u marcos -- …/scripts/fechamento-wsl.sh` | entra no WSL e roda o script |
-| `scripts/fechamento-wsl.sh` | vai para a raiz do projeto, usa a `venv/`, grava um log por execução e devolve o código de saída do fechamento |
+| `scripts/fechamento-wsl.sh` | vai para a raiz do projeto, usa a `venv/`, grava um log por execução, chama o backup quando o fechamento termina (F4-P07) e devolve o código de saída do fechamento |
 | `python -m sentinela.cli fechamento` | coleta, análise offline em D, digest, incidentes e estado no banco (`fechamentos`) |
 
 A tarefa roda só com o Marcos conectado (logon interativo): o WSL precisa da sessão do
@@ -179,14 +179,23 @@ watchlist, essa fonte não vence.
 
 ## Backup diário (F4-5)
 
-Decisão do Marcos de 09/12/2026: uma tarefa própria, hoje às 12h00 (registrada às 10h00), `\Sentinela\Backup diario`,
-roda `scripts/backup-wsl.sh`, que chama `python -m sentinela.cli backup`.
+Decisão do Marcos de 17/12/2026 (F4-P07): o backup não depende mais de horário fixo. O
+`scripts/fechamento-wsl.sh` chama o `scripts/backup-wsl.sh` logo que o fechamento termina com
+saída 0 ou 2, e o backup confere no banco se o estado de D é apto. Com saída 3 (outro fechamento
+ativo) ou falha do intérprete, ele não é chamado. A saída do lançador continua a do
+fechamento; a do backup fica em `outputs/backup/logs/` e em `outputs/backup/<D>.json`. Se o
+backup sair com outro código que não 0, o log do fechamento termina com `backup_codigo_saida=`.
+
+A tarefa `\Sentinela\Backup diario`, às 12h00, fica só como repescagem, para o fechamento que
+não disparou o backup. Ela não duplica a cópia: um dia já verificado sai com 0 sem copiar, e
+com o backup em curso ela sai com 3. Com o fechamento ainda rodando, grava `nao_executado`, e
+o backup chamado no fim do fechamento troca esse estado. A tarefa própria vem da decisão de
+09/12/2026.
 
 - **Com o fechamento de D `concluido` ou `concluido_com_falhas`** (D2 de 16/12/2026).
   Sem fechamento apto, grava o aviso em `outputs/backup/<D>.json`
-  (`nao_executado`) e sai com 0, sem backup. Se o fechamento de D terminar depois das 12h00,
-  rode o backup à mão no mesmo dia (`scripts/backup-wsl.sh` ou `python -m sentinela.cli
-  backup`).
+  (`nao_executado`) e sai com 0, sem backup. À mão, no mesmo dia: `scripts/backup-wsl.sh`
+  ou `python -m sentinela.cli backup`.
 - **Diário leve:**
   - um snapshot consistente (API de backup do SQLite) no disco local (`--local`, padrão
     `~/.cache/sentinela-backup`; uma pasta no `/tmp`, que é tmpfs, faz o backup falhar), com `PRAGMA quick_check` e contagens por tabela;
@@ -213,7 +222,7 @@ roda `scripts/backup-wsl.sh`, que chama `python -m sentinela.cli backup`.
     `iniciado`, ou com estado que o backup não grava) vira Bloqueio (primeira linha do
     digest e saída 2), sem tirar o fechamento
     de D de `concluido`: assim o backup de D roda e o Bloqueio não se repete. O backup
-    ausente, ou dispensado às 12h00 num dia que depois ficou apto, vira aviso;
+    ausente, ou dispensado num dia que depois ficou apto, vira aviso;
   - **sem sobreposição:** duas travas, `outputs/backup/.trava` (o estado) e
     `/mnt/e/sentinela-backups/diario/.trava` (o destino), liberadas também se o processo
     morrer, impedem dois backups ao mesmo tempo, por exemplo a tarefa e uma execução manual,
@@ -266,7 +275,8 @@ Get-ScheduledTaskInfo -TaskPath "\Sentinela\" -TaskName "Backup diario"    # Las
 Start-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario"      # roda agora (até 1h44 aos domingos)
 ```
 
-**Desativar** (a tarefa fica registrada, mas não dispara; para pausar o backup):
+**Desativar a repescagem** (a tarefa fica registrada, mas não dispara). Isso não pausa o backup:
+o lançador do fechamento continua a chamá-lo, e não há opção para desligar só essa chamada:
 
 ```powershell
 Disable-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario"
@@ -274,9 +284,9 @@ Enable-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario"     # rea
 ```
 
 Como no fechamento, uma tarefa desativada não recupera o horário perdido. O fechamento
-seguinte acusa o dia `concluido` sem backup com um aviso (backup ausente).
+seguinte acusa um dia apto sem backup com um aviso (backup ausente).
 
-**Remover** (apaga a tarefa; para voltar, registre de novo pelo comando acima):
+**Remover a repescagem** (apaga a tarefa, não o backup chamado pelo fechamento; para voltar, registre de novo pelo comando acima):
 
 ```powershell
 Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" -Confirm:$false
@@ -284,9 +294,21 @@ Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" -Conf
 
 **PC ligado depois das 12h00:**
 - as duas tarefas disparam no logon (`StartWhenAvailable`), quase ao mesmo tempo;
-- o backup encontra o fechamento de D ainda `iniciado`, grava `nao_executado` com aviso e sai: o backup do dia fica pulado;
-- o fechamento seguinte mostra o aviso «não executado: o fechamento não estava concluído na hora do backup»;
-- para não perder o dia, rode o backup à mão depois que o fechamento terminar (`scripts/backup-wsl.sh`).
+- a repescagem encontra o fechamento de D ainda `iniciado`, grava `nao_executado` e sai;
+- o backup roda quando o fechamento terminar, chamado pelo lançador, e vira `concluido`;
+- **limite:** o backup usa o dia em que começa. Se o fechamento passar da meia-noite, o backup
+  de D não roda, e o fechamento seguinte avisa. A cópia do dia seguinte contém o banco inteiro.
+
+**Limite de tempo da tarefa do fechamento:** ela agora inclui o backup. O registro atual para em
+6 h. O fechamento mais longo medido levou 5h05 (15/12/2026) e o backup mais longo, 1h44, o que
+soma 6h49. Se o Windows encerrar a tarefa no meio, o backup fica `iniciado` e vira Bloqueio no
+fechamento seguinte. Para ampliar o limite a 9 h (só com a autorização do Marcos):
+
+```powershell
+$tarefa = Get-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Fechamento diario"
+$tarefa.Settings.ExecutionTimeLimit = "PT9H"
+Set-ScheduledTask -InputObject $tarefa
+```
 
 ## Registro e provas (09/12/2026)
 
@@ -312,9 +334,9 @@ Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" -Conf
   (`StartWhenAvailable`) não pôde ser simulada daqui. Ela é conferida na primeira perda
   real, pelo `LastRunTime` e pelo estado do dia.
 
-Pelo WSL, o fechamento manual é o mesmo comando:
-`scripts/fechamento-wsl.sh; echo $?`, ou `python -m sentinela.cli fechamento` com a
-`venv/` ativa.
+Pelo WSL, o fechamento manual é o mesmo comando, com o backup no fim:
+`scripts/fechamento-wsl.sh; echo $?`. Com `python -m sentinela.cli fechamento` (`venv/` ativa),
+o backup não é chamado: rode `scripts/backup-wsl.sh` depois.
 
 ## Início oficial do piloto do bloco 2
 

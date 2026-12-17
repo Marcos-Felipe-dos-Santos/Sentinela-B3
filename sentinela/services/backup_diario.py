@@ -1,8 +1,9 @@
 """Backup diário verificado do banco único, depois do fechamento (F4-5).
 
-Desenho do Marcos de 09/12/2026 (`docs/decisoes/decisoes-fase4.md`): tarefa própria às
-10h00, que só faz backup se o fechamento do dia estiver `concluido` (senão, aviso no estado,
-sem backup); diário leve com snapshot consistente, manifesto e checksum; restauração
+Desenho do Marcos de 09/12/2026, com as mudanças de 16 e 17/12 (`docs/decisoes/decisoes-fase4.md`):
+chamado pelo lançador ao fim do fechamento, com uma tarefa às 12h00 só de repescagem; só faz
+backup se o fechamento do dia estiver `concluido` ou `concluido_com_falhas` (senão, aviso no
+estado, sem backup); diário leve com snapshot consistente, manifesto e checksum; restauração
 completa de teste aos domingos; retenção dos três backups verificados mais recentes; a
 falha vira Bloqueio no fechamento seguinte (ficha `docs/metodologia/fechamento.md`, §4).
 

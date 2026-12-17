@@ -1,8 +1,10 @@
 #!/bin/sh
-# Backup diário chamado pelo Agendador do Windows via wsl.exe às 10h00 (F4-5; docs/operacao.md).
+# Backup diário (F4-5; docs/operacao.md), chamado por scripts/fechamento-wsl.sh assim que o
+# fechamento termina (F4-P07). A tarefa das 12h00 do Agendador do Windows é só repescagem: um
+# dia com cópia verificada não é repetido, e com o backup em curso ela sai com 3.
 #
 # Roda da raiz do projeto, grava um log por execução em $SENTINELA_LOGS e termina com o código
-# do backup: 0 backup verificado ou sem backup porque o fechamento do dia não está concluído
+# do backup: 0 backup verificado ou sem backup porque o fechamento do dia não está apto
 # (aviso no estado), 2 falha do backup (Bloqueio no fechamento seguinte), 3 outro backup
 # diário em curso (nada é tocado). Falha do próprio
 # script antes do backup (raiz, pasta de log/TMPDIR ou log sem escrita) sai com 4, sem log.

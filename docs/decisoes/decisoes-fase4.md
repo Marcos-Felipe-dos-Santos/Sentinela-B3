@@ -594,3 +594,6 @@ O commit deste registro é o novo aceite do piloto pela D4.
   por falta de registro AAAA) afasta IPv6 e a rede do WSL, e o cliente não força IPv4. A
   correção é uma coleta separada do fechamento, só da fila, às 14h00 e às 20h00, com o mesmo
   orçamento, corte de timeouts e checkpoints. O corte ponto-no-tempo não muda.
+- **Backup.** Deixa de ter horário fixo: o lançador do fechamento chama o backup assim que o
+  fechamento termina em estado apto. A tarefa das 12h00 fica como repescagem, sem duplicar o
+  backup do mesmo dia.

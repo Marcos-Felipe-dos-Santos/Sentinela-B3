@@ -3017,3 +3017,17 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Limite declarado:** nas coletas de 12 e 13/12, 95 das 179 tentativas falharam por identidade não comprovada ou cadastro incompleto, e só 5 por timeout. O novo horário não resolve essa parte, e a cobertura pode ficar abaixo de 75%.
 - **Limite da watchlist:** a saúde de `proventos_watchlist` ainda é medida só pelas coletas do fechamento. Hoje não há arquivo de watchlist, e a fonte não vence.
 - **Pendente:** registro da tarefa no Agendador, depois da autorização do Marcos (comando em `docs/operacao.md`). Banco real, Agendador e `piloto-bloco2.json` intactos.
+
+### F4-P07 — backup chamado ao fim do fechamento
+
+- **Executor:** claude-code
+- **Decisão:** Marcos, 17/12/2026, BUG-4-100. O backup de horário fixo foi pulado em 12, 13, 15 e 17/12, dias em que o fechamento terminou depois das 12h.
+- **Entrega:** `scripts/fechamento-wsl.sh` chama `scripts/backup-wsl.sh` quando o fechamento sai com 0 ou 2. O serviço de backup, sem mudança, confere no banco se o estado é apto e se o dia já tem cópia verificada. Com saída 3 ou falha do intérprete, o backup não é chamado. A saída do lançador continua a do fechamento. A tarefa das 12h00 fica como repescagem.
+- **D27:** seis casos xfail estritos falharam com o lançador anterior e passaram com o novo. Outros dois (saídas 3 e 127) são controles que já passavam. Quatro casos usam o backup real por linha de comando, num banco temporário: uma só cópia depois da repescagem, nenhuma para um fechamento `falhou` e o cenário de 17/12 (repescagem com o fechamento rodando, backup no fim). Este último e o do backup sem pasta de log vieram com a revisão.
+- **Teste existente:** o intérprete falso de `tests/test_fechamento.py` ignora a chamada do backup e recebe uma pasta própria para o log dele. Nenhuma asserção mudou.
+- **Revisão:** aprovada com ajustes, feitos antes do commit. A chamada do backup tinha ficado dentro do bloco de log do fechamento; saiu dele. Um backup que falhe antes de criar o próprio log deixa agora `backup_codigo_saida=` no log do fechamento. A ficha do fechamento, a docstring do backup e as instruções de desativar a tarefa foram alinhadas.
+- **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py` depois dos ajustes. Golden igual.
+- **Mutação:** o item só altera shell e uma docstring, fora do alcance do mutmut. 8 de 8 quebras manuais do lançador detectadas.
+- **Limites declarados em `docs/operacao.md`:** fechamento que passa da meia-noite fica sem backup de D; o limite de 6 h da tarefa do fechamento agora inclui o backup, e a soma dos piores casos medidos é 6h49. O comando para 9 h está documentado e depende da autorização do Marcos.
+- **Sobre o F4-P06 (`453ca9a`):** o gate e a mutação citados naquela seção são do código final, depois da correção da revisão: 6602 aprovados, um skip e um xfail, golden igual. Limite não declarado lá: uma coleta que só confirme depois da meia-noite sai com 2, embora os dados fiquem gravados.
+- **Pendente:** Agendador intacto. Banco real e `piloto-bloco2.json` intactos.

@@ -2070,6 +2070,7 @@ def _rodar_script(tmp_path, codigo=0, *, watchlist=False, python=None, tmpdir=No
         python = tmp_path / "python-falso"
         python.write_text(
             "#!/bin/sh\n"
+            '[ "$3" = backup ] && exit 0\n'  # o lançador chama o backup depois (F4-P07)
             'printf "%s\\n" "$PWD" "$TMPDIR" "$@" > "$REGISTRO"\n'
             "echo 'saída do fechamento'\n"
             "echo 'erro do fechamento' >&2\n"
@@ -2087,6 +2088,7 @@ def _rodar_script(tmp_path, codigo=0, *, watchlist=False, python=None, tmpdir=No
         "REGISTRO": str(registro),
         "SENTINELA_PYTHON": str(python),
         "SENTINELA_LOGS": str(tmp_path / "logs"),
+        "SENTINELA_LOGS_BACKUP": str(tmp_path / "logs-backup"),
     }
     if tmpdir is not None:
         env["TMPDIR"] = tmpdir
