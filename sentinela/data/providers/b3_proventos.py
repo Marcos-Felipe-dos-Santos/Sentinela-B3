@@ -93,6 +93,14 @@ def obter_json(endereco: str) -> tuple[Any, dict]:
     }
 
 
+class RejeicaoDefinitiva(ValueError):
+    """A B3 respondeu, e a guarda concluiu que a relação não serve (D5, 17/12/2026).
+
+    Só para identidade não comprovada e cadastro incompleto. Timeout, erro de rede ou HTTP e
+    resposta fora do leiaute não dizem nada do emissor e ficam com as próprias exceções.
+    """
+
+
 @dataclass(frozen=True)
 class Relacao:
     nome_pregao: str
@@ -109,6 +117,8 @@ class Relacao:
     obtida_em: str | None = field(default=None, compare=False)
     paginacao_completa: bool = field(default=False, compare=False)
     codigo_confere: bool = field(default=False, compare=False)
+    # Resposta com forma inesperada: a recusa dela não é rejeição definitiva (D5).
+    leiaute: str | None = field(default=None, compare=False)
 
 
 _COLETAS: CacheCopia[Relacao] = CacheCopia()
@@ -139,6 +149,40 @@ def coletar(
     return relacao
 
 
+def _cadastro_no_leiaute(detalhe: dict) -> bool:
+    """`{}` é como a B3 responde ao cadastro que não tem; fora disso, campo nulo ou texto."""
+    return not detalhe or all(
+        campo in detalhe and isinstance(detalhe[campo], str | None)
+        for campo in ("tradingName", "issuingCompany")
+    )
+
+
+def _desvio_de_leiaute(
+    detalhe: dict, registros: list, complemento: list
+) -> str | None:
+    """Campo usado na conferência de identidade que veio com forma inesperada (D5)."""
+    if not str(detalhe.get("codeCVM", "0")).strip().isdecimal():
+        return "código CVM do GetDetail fora do leiaute"
+    if "otherCodes" not in detalhe or (detalhe["otherCodes"] and not _isins(detalhe)):
+        return "ISINs do GetDetail fora do leiaute"
+    if not all(
+        isinstance(r, dict)
+        and isinstance(r.get("typeStock"), str)
+        and proventos_b3.ler_data(r.get("lastDatePriorEx")) is not None
+        and proventos_b3._decimal(r.get("valueCash")) is not None
+        for r in registros
+    ):
+        return "relação de proventos da B3 fora do leiaute"
+    if not all(
+        isinstance(c, dict)
+        and proventos_b3.ler_data(c.get("lastDatePrior")) is not None
+        and proventos_b3._decimal(c.get("rate")) is not None
+        for c in complemento
+    ):
+        return "complemento da B3 fora do leiaute"
+    return None
+
+
 def _coletar_sem_cache(
     cd_cvm: int | str,
     agora: datetime,
@@ -146,16 +190,21 @@ def _coletar_sem_cache(
 ) -> Relacao:
     """Todas as páginas de proventos em dinheiro e os eventos em ações do emissor.
 
-    Cadastro sem nome de pregão ou emissor, ou complemento fora do leiaute: `ValueError`;
-    página da relação que não é objeto com a lista `results`: `TypeError`.
+    Cadastro sem nome de pregão ou emissor: `RejeicaoDefinitiva`; resposta que não é um
+    cadastro ou complemento fora do leiaute: `ValueError`; página da relação que não é objeto
+    com a lista `results`: `TypeError`.
     """
     detalhe, fonte = obter(
         url("GetDetail", {"codeCVM": str(cd_cvm), "language": "pt-br"})
     )
-    nome = detalhe.get("tradingName") if isinstance(detalhe, dict) else None
-    emissor = detalhe.get("issuingCompany") if isinstance(detalhe, dict) else None
+    if not isinstance(detalhe, dict):
+        raise ValueError("cadastro da B3 fora do leiaute")  # noqa: TRY004
+    nome = detalhe.get("tradingName")
+    emissor = detalhe.get("issuingCompany")
     if not nome or not emissor or not isinstance(nome, str):
-        raise ValueError("cadastro da B3 sem nome de pregão ou código do emissor")
+        if not _cadastro_no_leiaute(detalhe):
+            raise ValueError("cadastro da B3 fora do leiaute")
+        raise RejeicaoDefinitiva("cadastro da B3 sem nome de pregão ou código do emissor")
     nome = nome_de_consulta(nome)
     isins = _isins(detalhe)
     fontes, registros, total = [fonte], [], None
@@ -222,6 +271,9 @@ def _coletar_sem_cache(
         ),
         identidade=proventos_b3.conferir_emissor(
             registros, complemento[0]["cashDividends"], isins
+        ),
+        leiaute=_desvio_de_leiaute(
+            detalhe, registros, complemento[0]["cashDividends"]
         ),
     )
 

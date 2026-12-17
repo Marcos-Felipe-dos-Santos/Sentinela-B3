@@ -1,6 +1,7 @@
 # Proposta de baixa de incidentes antigos (F4-P08)
 
-**Estado: proposta, nada aplicado.** A baixa é do Marcos (ficha `docs/metodologia/fechamento.md`,
+**Estado: aplicada em 17/12/2026, com a autorização do Marcos (grupos A e B, 54 incidentes).** O
+texto abaixo é o da proposta, anterior à aplicação. A baixa é do Marcos (ficha `docs/metodologia/fechamento.md`,
 seção de incidentes: ele marca `resolvido`). `outputs/fechamento/incidentes.jsonl` não foi
 alterado. Leitura de 17/12/2026, com 80 incidentes abertos.
 

@@ -3040,3 +3040,34 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Entrega:** [proposta](auditorias/proposta-baixa-incidentes-2026-12-17.md), com justificativa por grupo. Lista nominal dos 54 (53 e o bloqueio) em `outputs/`, fora do git.
 - **Nada aplicado:** `incidentes.jsonl`, banco, Agendador e `piloto-bloco2.json` intactos. A baixa depende da autorização do Marcos.
 - **Pendência baixada:** a de 09/12/2026 em `docs/loop/pendencias.md` (backup pulado com o PC ligado tarde), resolvida pelo F4-P07.
+
+### F4-P09 — saúde dos proventos por resposta definitiva (D5)
+
+- **Executor:** claude-code
+- **Bug:** BUG-4-101. A cobertura contava só confirmações. Em 12 e 13/12, 179 tentativas deram 79 confirmações, 95 rejeições (88 de identidade, 7 de cadastro) e 5 timeouts: 44,1%. Além disso, o rejeitado nunca confirmado passava à frente dos confirmados na fila.
+- **Decisão:** D5 do Marcos de 17/12/2026, em `docs/decisoes/decisoes-fase4.md` e na ficha do fechamento, §11.
+- **O que foi feito:**
+  - `RejeicaoDefinitiva` separa a recusa da guarda dos erros de transporte, de leiaute e de paginação. O `GetDetail` dos cadastros incompletos responde `{}` com HTTP 200 (conferido em dois emissores).
+  - Recusa com campo fora do leiaute (cadastro, código CVM, ISINs, espécie, data com ou valor, ausente ou ilegível) conta como falha; o código CVM ausente não é conferido e não muda a classificação. Sem isso, um campo renomeado pela B3 levaria a cobertura a 100% sem alarme.
+  - Migração 020: `rejeicao` e `rejeitado_em` em `proventos_fila`, sempre juntas. Uma confirmação nova apaga as duas.
+  - Cobertura = confirmados + rejeitados na janela de 14 dias, cada emissor uma vez. A saúde, o digest e o resumo da coleta mostram os dois números.
+  - Na fila, a prioridade passa a ser de quem nunca teve resposta definitiva.
+  - A coleta separada só sai com 2 se não houver confirmação nem rejeição nova.
+- **Interpretações minhas, para a auditoria conferir:** código CVM divergente no `GetDetail` conta como identidade não comprovada; emissor confirmado e depois rejeitado na mesma janela aparece como confirmado; rejeição sozinha não gera aviso na saúde do universo, nem com todos rejeitados.
+- **Efeito na watchlist:** a falha dela já era aviso com 75% de cobertura (D1), e a conta agora inclui os rejeitados. Há teste.
+- **Revisão:** a primeira rodada aprovou com ressalvas (leiaute, watchlist e cabeçalho do `scripts/proventos-wsl.sh`); a segunda reprovou, porque valor ilegível e código CVM não numérico ainda contavam como rejeição. Tudo tratado antes do commit, com 19 casos que falhavam no código revisado.
+- **Conferência na B3:** 26 emissores recusados em 12 e 13/12, de todos os grupos de motivo, reconsultados sem gravar: os 26 seguiam como rejeição definitiva. Isso foi antes do ajuste de valor ilegível; esse critério foi conferido nos 19.420 proventos e 1.258 complementos gravados, todos no leiaute.
+- **Rede:** às 18h10 de 17/12 o `GetDetail` voltou a dar `ReadTimeout` de 30 s em dois emissores que respondiam pouco antes das 18h. Os timeouts não são só das 08h, e as coletas das 14h00 e 20h00 também podem encontrá-los.
+- **A análise não muda:** o rejeitado não ganha linha em `proventos_coletas`, e a lente abstém como antes.
+- **D27:** 28 casos xfail estritos antes da correção; o principal falhava com 44,13% contra 97,21% esperados.
+- **Testes existentes ajustados:** sete arquivos com expectativa exata (lista de migrações, campos do resumo e nome do erro). Nenhuma asserção foi retirada.
+- **Mutação:** 666/722 (92,2%) nas quinze funções da coleta, da fila, da saúde e da divisão no digest; 153/158 (96,8%) em `markdown`; 733/822 (89,2%) em `fontes_padrao`. Três funções da fila ficam abaixo de 80% no número bruto (`_pendentes` 13/22, `_tentar` 36/49 e `cobertura` 16/22): todos os sobreviventes delas só trocam maiúsculas e minúsculas do SQL, o que o SQLite ignora. Por isso, 20 quebras manuais da semântica do SQL, da classificação e das ligações, com 20 detectadas.
+- **Banco:** cópia de antes da migração em `/mnt/e/sentinela-backups/diario/20261217T174747100283Z/`, com o SHA-256 do manifesto reconferido. Comparada por inteiro com o banco (34.047.508.480 bytes): só 5 bytes diferem, os contadores de versão do cabeçalho do SQLite. O código foi desenvolvido num clone, e a migração 020 só entrou no checkout do Agendador depois dessa conferência.
+- **Autorizações do Marcos aplicadas em 17/12/2026:**
+  - Tarefa «Coleta de proventos» registrada no Agendador às 14h00 e 20h00, conferida depois do registro.
+  - Limite da tarefa «Fechamento diario» ampliado de 6 h para 9 h.
+  - 54 incidentes marcados como `resolvido` em `outputs/fechamento/incidentes.jsonl`, cada um com o grupo e a justificativa no campo `resolucao`. Cópia anterior em `outputs/fechamento/incidentes-antes-da-baixa-20261217.jsonl`.
+    - **Grupo A (1):** o bloqueio de 14/12. A linha está `concluido_com_falhas` desde 16/12, às 02h04, e o motivo não existe mais.
+    - **Grupo B (53):** divergências só de 14/12, restritas a hash e data de coleta dos ZIPs; valor, preço, premissas e motivo iguais em todos os pares gravados.
+    - **Abertos (26):** as 19 divergências que envolvem 08/12 e 7 de fonte.
+- **Limite:** as rejeições anteriores à migração não têm registro na fila e não contam até a reconsulta. Cobertura alta não significa proventos disponíveis.

@@ -597,3 +597,15 @@ O commit deste registro é o novo aceite do piloto pela D4.
 - **Backup.** Deixa de ter horário fixo: o lançador do fechamento chama o backup assim que o
   fechamento termina em estado apto. A tarefa das 12h00 fica como repescagem, sem duplicar o
   backup do mesmo dia.
+- **Autorizações do fim do dia.** Registrar a tarefa «Coleta de proventos» às 14h00 e 20h00,
+  ampliar para 9 h o limite da tarefa «Fechamento diario» e dar baixa nos 54 incidentes da
+  [proposta](../loop/auditorias/proposta-baixa-incidentes-2026-12-17.md). As 19 divergências que
+  envolvem 08/12 ficam abertas.
+- **D5 · Saúde dos proventos por resposta definitiva.** A saúde de `proventos_universo` mede
+  respostas definitivas recentes, não só confirmações. Conta na cobertura de 14 dias o emissor com
+  confirmação ou com rejeição definitiva gravada (a B3 respondeu e a guarda concluiu identidade
+  não comprovada ou cadastro incompleto), com o motivo e a data em `proventos_fila`. Timeout, erro
+  de rede e erro HTTP não contam. A análise não muda: emissor rejeitado segue sem proventos, e a
+  lente abstém com o motivo. O rejeitado volta ao fim da fila, pela última tentativa, e é
+  reconsultado normalmente. O digest e a saúde mostram confirmados e rejeitados separadamente.
+  Faixas de 75% e 90% inalteradas. Detalhes de aplicação na ficha do fechamento, §11.

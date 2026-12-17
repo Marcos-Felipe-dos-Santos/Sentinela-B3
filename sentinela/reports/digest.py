@@ -367,6 +367,17 @@ def _linhas_de_risco(risco: Mapping) -> list[str]:
     return linhas
 
 
+def _divisao_dos_emissores(registro: Mapping) -> str:
+    """Confirmados e rejeitados separados, na fonte que mede os dois (D5 de 17/12/2026)."""
+    resumo = registro.get("resumo") or {}
+    if "rejeitados_recentes" not in resumo:
+        return ""
+    return (
+        f" · confirmados {resumo['confirmados_recentes']} · "
+        f"rejeitados {resumo['rejeitados_recentes']} · emissores {resumo['emissores']}"
+    )
+
+
 def markdown(conteudo: Mapping) -> str:
     """O digest em Markdown: bloqueios e incidentes, saúde, transições, risco e contagens."""
     linhas = [f"# Fechamento de {conteudo['dia']}", ""]
@@ -391,6 +402,7 @@ def markdown(conteudo: Mapping) -> str:
         linhas.append(
             f"- {nome}: {r['estado']} · coberta até {r['ultima_data_coberta']} · "
             f"esperada {r['esperada']} · atraso {r['atraso']} (tolerância {r['tolerancia']})"
+            + _divisao_dos_emissores(r)
         )
     linhas += [
         f"- aviso: {a['tipo']} · {a['origem']} · {a['motivo']}"

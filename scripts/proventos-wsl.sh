@@ -3,8 +3,8 @@
 # e às 20h00 (F4-P06; docs/operacao.md).
 #
 # Roda da raiz do projeto, grava um log por execução em $SENTINELA_LOGS e termina com o código
-# da coleta: 0 ok, 2 falha ou nenhuma confirmação (a B3 não respondeu), 3 fechamento ou outra
-# coleta em curso (nada é tocado). Falha do próprio script antes da coleta (raiz, pasta de
+# da coleta: 0 ok, 2 falha ou nenhuma resposta definitiva (a B3 não respondeu), 3 fechamento ou
+# outra coleta em curso (nada é tocado). Falha do próprio script antes da coleta (raiz, pasta de
 # log/TMPDIR ou log sem escrita) sai com 4, sem log.
 #
 # Variáveis (opcionais, para testes e operação):

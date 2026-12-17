@@ -178,7 +178,9 @@ def _validar(relacao: b3.Relacao) -> None:
         and any(especie_do_isin(isin) for isin in relacao.isins)
     )
     if not relacao.codigo_confere or (relacao.identidade is not None and not vazio_comprovado):
-        raise ValueError(relacao.identidade or "código CVM divergente no GetDetail")
+        if relacao.leiaute is not None:
+            raise ValueError(relacao.leiaute)
+        raise b3.RejeicaoDefinitiva(relacao.identidade or "código CVM divergente no GetDetail")
 
 
 def _coletar_relacao(
@@ -194,6 +196,17 @@ def _coletar_relacao(
 def _gravar_relacao(conn: Connection, codigo: int, relacao: b3.Relacao) -> None:
     b3.gravar_eventos(conn, relacao, codigo)
     b3.gravar_proventos(conn, relacao, codigo)
+
+
+def _motivo(erro: Exception) -> str:
+    return f"{type(erro).__name__}: {erro}"
+
+
+def _janela(dia: date) -> tuple[str, str]:
+    """Os 14 dias até `dia`, inclusive: [início, fim) na meia-noite de São Paulo."""
+    inicio = datetime.combine(dia - timedelta(days=DIAS_CONFIRMACAO), time.min, FUSO)
+    fim = datetime.combine(dia + timedelta(days=1), time.min, FUSO)
+    return inicio.isoformat(), fim.isoformat()
 
 
 @dataclass
@@ -244,7 +257,7 @@ class Fila:
             codigo
             for (codigo,) in self.conn.execute(
                 "SELECT u.value FROM json_each(?) u LEFT JOIN proventos_fila f ON f.cd_cvm = u.value "
-                "ORDER BY f.coleta IS NOT NULL, "
+                "ORDER BY f.coleta IS NOT NULL OR f.rejeitado_em IS NOT NULL, "
                 "COALESCE(MAX(julianday(f.coleta), julianday(f.ultima_tentativa)), "
                 "julianday(f.coleta), julianday(f.ultima_tentativa)), "
                 "COALESCE(f.tentativas, 0), u.value",
@@ -255,7 +268,7 @@ class Fila:
 
     def _tentar(
         self, codigo: int, obter: Callable[[str], tuple[Any, dict]]
-    ) -> str | None:
+    ) -> Exception | None:
         with self.conn:
             self.conn.execute(
                 "INSERT INTO proventos_fila (cd_cvm, tentativas, ultima_tentativa) VALUES (?, 1, ?) "
@@ -266,11 +279,19 @@ class Fila:
         try:
             relacao = _coletar_relacao(codigo, self.inicio, obter, self.relogio)
             _validar(relacao)
+        except b3.RejeicaoDefinitiva as erro:
+            with self.conn:
+                self.conn.execute(
+                    "UPDATE proventos_fila SET rejeicao = ?, rejeitado_em = ? WHERE cd_cvm = ?",
+                    (_motivo(erro), self.relogio().isoformat(), codigo),
+                )
+            return erro
         except Exception as erro:  # noqa: BLE001 - o erro do emissor fica no resumo da fonte
-            return f"{type(erro).__name__}: {erro}"
+            return erro
         with self.conn:
             self.conn.execute(
-                "UPDATE proventos_fila SET emissor = ?, coleta = ? WHERE cd_cvm = ? "
+                "UPDATE proventos_fila SET emissor = ?, coleta = ?, rejeicao = NULL, "
+                "rejeitado_em = NULL WHERE cd_cvm = ? "
                 "AND (coleta IS NULL OR julianday(coleta) <= julianday(?))",
                 (relacao.emissor, relacao.coleta, codigo, relacao.coleta),
             )
@@ -289,10 +310,10 @@ class Fila:
             if self.orcamento.encerrado():
                 falhas[str(codigo)] = "limite da coleta de proventos atingido"
                 continue
-            motivo = self._tentar(codigo, self.orcamento.obter)
+            erro = self._tentar(codigo, self.orcamento.obter)
             self._priorizados.add(codigo)
-            if motivo is not None:
-                falhas[str(codigo)] = motivo
+            if erro is not None:
+                falhas[str(codigo)] = _motivo(erro)
         if falhas:
             raise RuntimeError(f"{len(falhas)} de {len(codigos)} emissores: {falhas}")
         return {"emissores": len(codigos)}
@@ -300,36 +321,57 @@ class Fila:
     def coletar(self) -> dict:
         orcamento = self.orcamento
         falhas = {}
+        rejeitados = {}
         confirmados = 0
         for codigo in self._pendentes():
             if orcamento.encerrado():
                 break
-            motivo = self._tentar(codigo, orcamento.obter)
-            if motivo is None:
+            erro = self._tentar(codigo, orcamento.obter)
+            if erro is None:
                 confirmados += 1
+            elif isinstance(erro, b3.RejeicaoDefinitiva):
+                rejeitados[str(codigo)] = _motivo(erro)
             else:
-                falhas[str(codigo)] = motivo
+                falhas[str(codigo)] = _motivo(erro)
         return {
             "confirmados_na_fila": confirmados,
             "requisicoes": orcamento.requisicoes,
+            "rejeitados": rejeitados,
             "falhas": falhas,
         }
 
     def cobertura(self, dia: date) -> tuple[int, int, str | None]:
         """Mede confirmações dos emissores atuais no calendário de São Paulo."""
-        inicio = datetime.combine(
-            dia - timedelta(days=DIAS_CONFIRMACAO), time.min, FUSO
-        )
-        fim = datetime.combine(dia + timedelta(days=1), time.min, FUSO)
+        inicio, fim = _janela(dia)
         total, confirmados, ultima = self.conn.execute(
             "SELECT count(*), count(f.coleta) FILTER (WHERE julianday(f.coleta) >= julianday(?)), "
             "max(strftime('%Y-%m-%dT%H:%M:%fZ', f.coleta)) "
             "FROM json_each(?) u LEFT JOIN proventos_fila f "
             "ON f.cd_cvm = u.value AND julianday(f.coleta) < julianday(?)",
             (
-                inicio.isoformat(),
+                inicio,
                 json.dumps(sorted(set(self.universo))),
-                fim.isoformat(),
+                fim,
             ),
         ).fetchone()
         return confirmados, total, ultima
+
+    def rejeitados(self, dia: date) -> tuple[int, str | None]:
+        """Emissores atuais com rejeição definitiva e sem confirmação na janela (D5).
+
+        Devolve também o instante da última rejeição, com ou sem confirmação na janela.
+        """
+        inicio, fim = _janela(dia)
+        return self.conn.execute(
+            "SELECT count(*) FILTER (WHERE julianday(f.rejeitado_em) >= julianday(:inicio) "
+            "AND NOT COALESCE(julianday(f.coleta) >= julianday(:inicio) "
+            "AND julianday(f.coleta) < julianday(:fim), 0)), "
+            "max(strftime('%Y-%m-%dT%H:%M:%fZ', f.rejeitado_em)) "
+            "FROM json_each(:universo) u JOIN proventos_fila f "
+            "ON f.cd_cvm = u.value AND julianday(f.rejeitado_em) < julianday(:fim)",
+            {
+                "inicio": inicio,
+                "fim": fim,
+                "universo": json.dumps(sorted(set(self.universo))),
+            },
+        ).fetchone()

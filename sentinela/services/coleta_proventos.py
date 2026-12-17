@@ -51,9 +51,9 @@ def executar(
 ) -> tuple[int, dict[str, Any]]:
     """Roda a watchlist e depois o universo da fila; devolve o código de saída e o resumo.
 
-    Falha de alguns emissores não reprova a coleta. Sem nenhuma confirmação nova, nem da
-    watchlist nem do universo (a B3 fora do ar, por exemplo), o estado é `sem_confirmacao` e a
-    saída é 2.
+    Falha de alguns emissores não reprova a coleta. Sem nenhuma resposta definitiva nova
+    (confirmação ou rejeição, D5), nem da watchlist nem do universo (a B3 fora do ar, por
+    exemplo), o estado é `sem_confirmacao` e a saída é 2.
     """
     por_nome = {fonte.nome: fonte for fonte in fontes}
     watchlist, universo = (
@@ -61,10 +61,12 @@ def executar(
         por_nome["proventos_universo"],
     )
     dia = dia_local(agora)
-    medir = universo.cobertura_emissores
+    medir, medir_rejeitados = universo.cobertura_emissores, universo.rejeitados_emissores
     assert medir is not None
+    assert medir_rejeitados is not None
     registro: dict[str, Any] = {"dia": dia.isoformat(), "inicio": agora.isoformat()}
     _, total, ultima_anterior = medir(dia)
+    _, rejeicao_anterior = medir_rejeitados(dia)
     if total == 0:
         return falhou(agora, "universo de emissores vazio", relogio_fim())
     if watchlist.vence(dia):
@@ -74,14 +76,17 @@ def executar(
             registro["falha_watchlist"] = str(erro)
     resumo = universo.coletar()
     confirmados, total, ultima = medir(dia)
-    sem_confirmacao = ultima == ultima_anterior
+    rejeitados, ultima_rejeicao = medir_rejeitados(dia)
+    sem_confirmacao = (ultima, ultima_rejeicao) == (ultima_anterior, rejeicao_anterior)
     registro |= resumo
     registro |= {
         "estado": "sem_confirmacao" if sem_confirmacao else "concluida",
         "confirmados_recentes": confirmados,
+        "rejeitados_recentes": rejeitados,
         "emissores": total,
-        "cobertura_pct": 100 * confirmados / total,
+        "cobertura_pct": 100 * (confirmados + rejeitados) / total,
         "ultima_confirmacao": ultima,
+        "ultima_rejeicao": ultima_rejeicao,
         "fim": relogio_fim().isoformat(),
     }
     return SAIDA_FALHA if sem_confirmacao else SAIDA_OK, registro

@@ -78,11 +78,14 @@ def test_coleta_separada_confirma_sem_fechamento_nem_analise(
         "estado": "concluida",
         "confirmados_na_fila": 5,
         "requisicoes": 15,
+        "rejeitados": {},
         "falhas": {},
         "confirmados_recentes": 5,
+        "rejeitados_recentes": 0,
         "emissores": 5,
         "cobertura_pct": 100.0,
         "ultima_confirmacao": saida["ultima_confirmacao"],
+        "ultima_rejeicao": None,
     }
     assert saida["ultima_confirmacao"] is not None
     banco = ambiente[0]

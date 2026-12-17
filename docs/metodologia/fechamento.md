@@ -23,7 +23,7 @@ O corte da análise é sempre o da regra de publicação: só entra o que foi pu
 |---|---|---|---|---|
 | COTAHIST (B3): no mês de D, o arquivo diário `COTAHIST_D{ddmmaaaa}` de cada pregão até o esperado que falta no banco; mês já fechado, o arquivo mensal `COTAHIST_M{mmaaaa}` (BUG-4-69, decisão de 08/12/2026) | `b3_cotahist.carregar` | arquivo diário a cada pregão, à noite; o mensal só depois do fim do mês (em 08/12/2026, `COTAHIST_M122026` dava 404 e `COTAHIST_D07122026` existia) | diária, em dia seguinte a pregão | 1 pregão |
 | Ibovespa (B3) | `b3_indices.coletar` e `gravar_ibovespa` | diária, antes da meia-noite do próprio pregão (§2.1) | diária, em dia seguinte a pregão | 1 pregão |
-| Proventos e eventos em ações (B3, por companhia) | `b3_proventos.coletar`, `gravar_eventos` e `gravar_proventos` | por anúncio | diária, com prioridade para a watchlist, seguida da fila rotativa do universo | confirmação de até 14 dias para pelo menos 75% do universo, 1 dia na watchlist |
+| Proventos e eventos em ações (B3, por companhia) | `b3_proventos.coletar`, `gravar_eventos` e `gravar_proventos` | por anúncio | diária, com prioridade para a watchlist, seguida da fila rotativa do universo | confirmação ou rejeição definitiva de até 14 dias para pelo menos 75% do universo (D5, §11), 1 dia na watchlist |
 | Eventos de cota de FII (B3, complemento do fundo) | nenhuma hoje: `b3_fundos.coletar` só consulta a fonte corrente | por anúncio | Fase 5: diária para os FIIs do universo | 1 dia |
 | DFP, ITR, FCA e FRE (CVM, arquivos do ano corrente) | `carga_cvm` | arquivos do ano reescritos sem frequência diária: em 09/12/2026, última alteração no domingo 06/12 (DFP, ITR, FCA e FRE) | diária, com reaproveitamento pelo hash | 3 dias |
 | Informe Mensal de FII (CVM) | `carga_cvm` (`FII_INFORME`) | idem | diária, com reaproveitamento pelo hash | 3 dias |
@@ -191,7 +191,7 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
   emissores nunca confirmados. Dentro de cada grupo, ordena pelo mais antigo
   entre os instantes efetivos de prioridade. Para cada emissor, esse instante
   é o mais recente entre a confirmação e a última tentativa. A contagem de
-  tentativas desempata. A saúde usa somente confirmações. O progresso sobrevive
+  tentativas desempata. A saúde usa somente confirmações (mudado pela D5, §11). O progresso sobrevive
   à virada da semana. A migração reaproveita as tentativas e confirmações dos
   ciclos de 07/12 e 14/12. O instante da última tentativa histórica fica vazio
   porque os ciclos guardavam apenas a contagem. A saúde usa a fração do universo
@@ -210,3 +210,25 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
   sua própria data. O retroativo manual continua disponível.
 - **D4.** A primeira conclusão automática `concluido`, após o novo aceite
   independente e com SHA igual ou descendente, habilita o início do piloto.
+
+## 11. Decisão do Marcos (17/12/2026)
+
+- **D5.** A saúde de `proventos_universo` mede respostas definitivas recentes, e não só
+  confirmações. Na cobertura de 14 dias conta o emissor com confirmação ou com rejeição
+  definitiva gravada: a B3 respondeu, e a guarda concluiu identidade não comprovada ou cadastro
+  incompleto. O motivo e a data ficam em `proventos_fila` (`rejeicao` e `rejeitado_em`).
+  Timeout, erro de rede e erro HTTP não contam. As faixas de 75% e 90% não mudam.
+  - A análise não muda: o emissor rejeitado segue sem proventos, e a lente abstém com o motivo.
+  - O rejeitado volta ao fim da fila, pela última tentativa, e é reconsultado normalmente. A
+    prioridade da D1 passa a ser de quem nunca teve resposta definitiva.
+  - O digest e a saúde mostram confirmados e rejeitados separadamente. O emissor com as duas
+    respostas na janela conta uma vez, como confirmado; uma confirmação nova apaga a rejeição.
+  - Código CVM divergente no `GetDetail` é falta de identidade e conta como rejeição. Paginação
+    incompleta e recusa com campo fora do leiaute (cadastro, código CVM, ISINs, espécie, data com
+    ou valor, ausente ou ilegível) não provam nada do emissor e contam como falha: uma mudança de
+    formato nesses campos não vira cobertura. O código CVM só entra aí quando ilegível: ausente,
+    não é conferido e não muda a classificação. Cadastro vazio (`{}`) conta como incompleto; se a B3
+    o devolvesse para todos, a cobertura subiria sem aviso.
+  - Rejeição sozinha não gera aviso na saúde do universo, nem quando todos são rejeitados.
+  - A falha da watchlist continua a ser aviso com cobertura de 75% ou mais (D1), agora com os
+    rejeitados na conta. Um emissor da watchlist sempre rejeitado fica, então, como aviso.

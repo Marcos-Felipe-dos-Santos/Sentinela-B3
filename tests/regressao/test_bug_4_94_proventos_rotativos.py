@@ -136,7 +136,12 @@ def test_ordem_prioridade_orcamento_e_corte(conn):
         relogio=lambda: _as_of(hoje),
     )
     assert fila.watchlist([3]) == {"emissores": 1}
-    assert fila.coletar() == {"confirmados_na_fila": 2, "requisicoes": 9, "falhas": {}}
+    assert fila.coletar() == {
+        "confirmados_na_fila": 2,
+        "requisicoes": 9,
+        "rejeitados": {},
+        "falhas": {},
+    }
     assert b3.codigos == [3, 1, 2]
     assert b3_proventos.proventos_ate(conn, "TES1", hoje)["abstencao"] == (
         b3_proventos.MOTIVO_PROVENTO_SEM_COLETA
@@ -225,6 +230,7 @@ def test_confirma_velhice_e_nao_ultrapassa_prazo(conn, monkeypatch):
     assert fila.coletar() == {
         "confirmados_na_fila": 0,
         "requisicoes": 1,
+        "rejeitados": {},
         "falhas": {"4": "TimeoutError: orçamento de proventos esgotado"},
     }
 

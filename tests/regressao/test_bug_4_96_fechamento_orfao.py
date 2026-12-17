@@ -149,6 +149,6 @@ def test_migracao_preserva_historico_do_fechamento(tmp_path):
         )
         banco.commit()
         antes = banco.execute("SELECT * FROM fechamentos").fetchall()
-        assert migracoes.aplicar(banco) == [19]
+        assert migracoes.aplicar(banco) == [19, 20]
         assert banco.execute("SELECT * FROM fechamentos").fetchall() == antes
         assert banco.execute("PRAGMA quick_check").fetchone() == ("ok",)

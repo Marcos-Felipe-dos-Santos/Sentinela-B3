@@ -110,7 +110,7 @@ def _copiar_base_pre_piloto(pasta):
         with closing(sqlite3.connect(caminho)) as copia:
             origem.backup(copia)
             assert copia.execute("PRAGMA quick_check").fetchone() == ("ok",)
-            assert migracoes.aplicar(copia) == [18, 19]
+            assert migracoes.aplicar(copia) == [18, 19, 20]
             assert copia.execute("PRAGMA foreign_key_check").fetchall() == []
     return caminho
 

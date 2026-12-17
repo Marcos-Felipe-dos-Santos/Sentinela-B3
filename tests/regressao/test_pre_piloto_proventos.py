@@ -184,7 +184,7 @@ def test_codigo_divergente_no_getdetail_recusa_ciclo(conn):
         return corpo, fonte
 
     ciclo = _ciclo(conn, date(2026, 12, 7), obter, universo=(1,))
-    with pytest.raises(RuntimeError, match=r"1.*ValueError: identidade.*'\}$"):
+    with pytest.raises(RuntimeError, match=r"1.*RejeicaoDefinitiva: identidade.*'\}$"):
         ciclo.coletar()
     assert ciclo.concluido() is None
 

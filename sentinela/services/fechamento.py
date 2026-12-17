@@ -96,6 +96,8 @@ class Fonte:
     medir_pela_coleta: bool = False
     ultima_coleta_persistida: Callable[[], tuple[str, date] | None] | None = None
     cobertura_emissores: Callable[[date], tuple[int, int, str | None]] | None = None
+    # Rejeição definitiva recente também conta na cobertura (D5 de 17/12/2026).
+    rejeitados_emissores: Callable[[date], tuple[int, str | None]] | None = None
 
 
 @dataclass
@@ -601,8 +603,12 @@ def _saude_proventos(
     medir = fonte.cobertura_emissores
     assert medir is not None
     confirmados, total, ultima = medir(dia)
-    pct = 100 * confirmados / total if total else 0
+    rejeitados = 0
     resumo = registro.setdefault("resumo", {})
+    if fonte.rejeitados_emissores is not None:
+        rejeitados, _ = fonte.rejeitados_emissores(dia)
+        resumo["rejeitados_recentes"] = rejeitados
+    pct = 100 * (confirmados + rejeitados) / total if total else 0
     resumo.update(confirmados_recentes=confirmados, emissores=total, cobertura_pct=pct)
     nivel = None
     estado = OK
@@ -613,7 +619,11 @@ def _saude_proventos(
     detalhe = registro.get("motivo")
     if resumo.get("falhas"):
         detalhe = f"{len(resumo['falhas'])} emissores com falha de coleta"
-    motivo = f"{confirmados}/{total} emissores confirmados nos últimos {fonte.tolerancia} dias"
+    divisao = f" e {rejeitados}/{total} rejeitados" if rejeitados else ""
+    motivo = (
+        f"{confirmados}/{total} emissores confirmados{divisao} nos últimos "
+        f"{fonte.tolerancia} dias"
+    )
     if detalhe:
         motivo = f"{motivo}. {detalhe}"
         nivel = nivel or AVISO
@@ -1536,6 +1546,7 @@ def fontes_padrao(
                 "proventos_universo", fila_proventos.coletar, _todo_dia,
                 _cobertura_proventos(universo_cvm), _no_dia, DIAS_CONFIRMACAO,
                 cobertura_emissores=fila_proventos.cobertura,
+                rejeitados_emissores=fila_proventos.rejeitados,
             ),
         ]
     entregas = {

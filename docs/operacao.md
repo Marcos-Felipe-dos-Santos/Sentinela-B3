@@ -140,11 +140,12 @@ A tarefa `\Sentinela\Coleta de proventos` roda `scripts/proventos-wsl.sh` às 14
   fechamento à mão no mesmo dia, depois de conferir se há uma coleta presa
   (`pgrep -af "sentinela.cli proventos"`).
 - **Log e saída:** um log por execução em `outputs/proventos/logs/`, com o resumo em JSON
-  (confirmados, requisições, falhas por emissor e cobertura). Códigos: 0 ok, mesmo com falha
-  de alguns emissores; 2 falha (universo vazio, banco ou índice ilegível) ou nenhuma
-  confirmação nova, nem da watchlist; 3 trava ocupada; 4 falha do script.
+  (confirmados, rejeitados, requisições, falhas por emissor e cobertura). Códigos: 0 ok, mesmo
+  com falha de alguns emissores; 2 falha (universo vazio, banco ou índice ilegível) ou nenhuma
+  resposta definitiva nova (confirmação ou rejeição), nem da watchlist; 3 trava ocupada; 4 falha do script.
 
-**Registrar** (PowerShell do Windows, sem administrador; só com a autorização do Marcos):
+**Registrar** (PowerShell do Windows, sem administrador; só com a autorização do Marcos). A tarefa
+foi registrada em 17/12/2026, com a autorização dele:
 
 ```powershell
 $repositorioWsl = "/caminho/absoluto/para/Sentinela_B3"
@@ -167,10 +168,14 @@ Start-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Coleta de proventos"
 Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Coleta de proventos" -Confirm:$false
 ```
 
-**Limite conhecido:** o horário não resolve os emissores que a B3 responde e o coletor recusa
-por identidade não comprovada. Nas coletas de 12 e 13/12/2026, 95 das 179 tentativas
-terminaram assim ou por cadastro incompleto, e 5 por timeout. Enquanto essa regra valer, a
-cobertura pode ficar abaixo dos 75% que encerram o incidente.
+**Rejeitados contam na cobertura (D5, F4-P09).** Nas coletas de 12 e 13/12/2026, 95 das 179
+tentativas terminaram com resposta da B3 e recusa do coletor (identidade não comprovada ou
+cadastro incompleto), e 5 por timeout. A recusa é resposta definitiva: fica em `proventos_fila`
+(`rejeicao` e `rejeitado_em`), conta na cobertura de 14 dias e leva o emissor ao fim da fila.
+Timeout, erro de rede e erro HTTP não contam. Cobertura alta não quer dizer proventos
+disponíveis: o emissor rejeitado segue sem eles, e a lente abstém. O digest e a saúde mostram
+confirmados e rejeitados separados. As rejeições anteriores à migração 020 não foram trazidas
+para a fila: entram na reconsulta.
 
 **Saúde da watchlist:** o fechamento mede a fonte `proventos_watchlist` só pelas coletas dos
 fechamentos. Uma watchlist confirmada às 14h ou às 20h que falhe às 08h ainda acumula atraso e
@@ -299,10 +304,10 @@ Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" -Conf
 - **limite:** o backup usa o dia em que começa. Se o fechamento passar da meia-noite, o backup
   de D não roda, e o fechamento seguinte avisa. A cópia do dia seguinte contém o banco inteiro.
 
-**Limite de tempo da tarefa do fechamento:** ela agora inclui o backup. O registro atual para em
-6 h. O fechamento mais longo medido levou 5h05 (15/12/2026) e o backup mais longo, 1h44, o que
-soma 6h49. Se o Windows encerrar a tarefa no meio, o backup fica `iniciado` e vira Bloqueio no
-fechamento seguinte. Para ampliar o limite a 9 h (só com a autorização do Marcos):
+**Limite de tempo da tarefa do fechamento:** ela agora inclui o backup. O limite passou de
+6 h para 9 h em 17/12/2026, com a autorização do Marcos. O fechamento mais longo medido levou
+5h05 (15/12/2026) e o backup mais longo, 1h44, o que soma 6h49. Se o Windows encerrar a tarefa no meio, o backup fica `iniciado` e vira Bloqueio no
+fechamento seguinte. Comando usado:
 
 ```powershell
 $tarefa = Get-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Fechamento diario"
