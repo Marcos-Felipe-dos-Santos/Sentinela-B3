@@ -3031,3 +3031,12 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Limites declarados em `docs/operacao.md`:** fechamento que passa da meia-noite fica sem backup de D; o limite de 6 h da tarefa do fechamento agora inclui o backup, e a soma dos piores casos medidos é 6h49. O comando para 9 h está documentado e depende da autorização do Marcos.
 - **Sobre o F4-P06 (`453ca9a`):** o gate e a mutação citados naquela seção são do código final, depois da correção da revisão: 6602 aprovados, um skip e um xfail, golden igual. Limite não declarado lá: uma coleta que só confirme depois da meia-noite sai com 2, embora os dados fiquem gravados.
 - **Pendente:** Agendador intacto. Banco real e `piloto-bloco2.json` intactos.
+
+### F4-P08 — proposta de baixa de incidentes antigos
+
+- **Executor:** claude-code
+- **Pedido:** Marcos, 17/12/2026: propor a baixa do bloqueio de 14/12 e das divergências comprovadamente restritas a hash e data de coleta dos ZIPs, com a lista antes de aplicar.
+- **Conferência:** comparação campo a campo de todos os pares de resultados gravados por chave e dia, com o banco aberto só para leitura. Dos 72 incidentes de divergência, 53 atendem ao critério. Os outros 19 envolvem 08/12, quando mudaram também preço, janela ou o texto da abstenção por liquidez, e ficam fora.
+- **Entrega:** [proposta](auditorias/proposta-baixa-incidentes-2026-12-17.md), com justificativa por grupo. Lista nominal dos 54 (53 e o bloqueio) em `outputs/`, fora do git.
+- **Nada aplicado:** `incidentes.jsonl`, banco, Agendador e `piloto-bloco2.json` intactos. A baixa depende da autorização do Marcos.
+- **Pendência baixada:** a de 09/12/2026 em `docs/loop/pendencias.md` (backup pulado com o PC ligado tarde), resolvida pelo F4-P07.
