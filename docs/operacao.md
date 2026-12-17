@@ -2,20 +2,28 @@
 
 Como o fechamento diário (F4-2, ficha `docs/metodologia/fechamento.md`) roda sozinho no
 Windows com WSL2 (F4-3). Decisão do Marcos de 08/12/2026: tarefa no Agendador do Windows,
-via `wsl.exe`, diária às 06h00, executada assim que possível depois de um horário perdido,
+via `wsl.exe`, diária, executada assim que possível depois de um horário perdido,
 sem execução simultânea.
+
+**Horários reais do Agendador** (conferidos em 16/12/2026 por `Get-ScheduledTask` e
+`Get-ScheduledTaskInfo`): o fechamento dispara às 08h00 e o backup às 12h00, e não às 06h00
+e 10h00 do registro de 09/12. Com disparo às 08h00, a meta da ficha de terminar antes das
+10h00 (§3) não é cumprida: os fechamentos recentes duram cerca de 2h15 (16/12: das 08h00
+às 10h15, por `inicio` e `fim` em `fechamentos`). Isso não afeta o gate do piloto: o
+`no_prazo` depende de a execução não ser retroativa, ter coleta e terminar num estado do
+gate, e não do horário de término (o dia 16/12 ficou com `no_prazo = 1`).
 
 ## Peças
 
 | Peça | Papel |
 |---|---|
-| Agendador do Windows, tarefa `\Sentinela\Fechamento diario` | dispara às 06h00; se o PC estava desligado ou sem sessão, deve disparar assim que possível (não provado; ver «Registro e provas»); não inicia uma segunda instância (provado no ensaio) |
+| Agendador do Windows, tarefa `\Sentinela\Fechamento diario` | dispara às 08h00; se o PC estava desligado ou sem sessão, deve disparar assim que possível (não provado; ver «Registro e provas»); não inicia uma segunda instância (provado no ensaio) |
 | `wsl.exe -d Ubuntu -u marcos -- …/scripts/fechamento-wsl.sh` | entra no WSL e roda o script |
 | `scripts/fechamento-wsl.sh` | vai para a raiz do projeto, usa a `venv/`, grava um log por execução e devolve o código de saída do fechamento |
 | `python -m sentinela.cli fechamento` | coleta, análise offline em D, digest, incidentes e estado no banco (`fechamentos`) |
 
 A tarefa roda só com o Marcos conectado (logon interativo): o WSL precisa da sessão do
-usuário. Com o PC desligado ou sem sessão às 06h00, a opção «executar assim que possível
+usuário. Com o PC desligado ou sem sessão às 08h00, a opção «executar assim que possível
 após horário perdido» (`StartWhenAvailable`) deve disparar a tarefa no logon seguinte
 (não provado em 09/12/2026; ver «Registro e provas»). O
 fechamento grava então o estado «fora da janela» (ficha §3); no mesmo dia, ele conta no
@@ -64,7 +72,7 @@ vai em `SENTINELA_WATCHLIST`. Sem o arquivo, o fechamento analisa só o universo
 $repositorioWsl = "/caminho/absoluto/para/Sentinela_B3"
 $acao = New-ScheduledTaskAction -Execute "C:\Windows\System32\wsl.exe" `
   -Argument "-d Ubuntu -- `"$repositorioWsl/scripts/fechamento-wsl.sh`""
-$gatilho = New-ScheduledTaskTrigger -Daily -At 06:00
+$gatilho = New-ScheduledTaskTrigger -Daily -At 08:00
 $config = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
   -ExecutionTimeLimit (New-TimeSpan -Hours 6) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
@@ -73,7 +81,7 @@ Register-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Fechamento diario" `
   -Description "Sentinela B3: fechamento diario (F4-3, docs/operacao.md)"
 ```
 
-O limite de 6 h é folga sobre o fechamento manual medido em 3:01:06 (09/12/2026, com os downloads da CVM; diário do F4-3). A janela da ficha é das 06h00 às 10h00, e o critério é terminar antes das 10h00. O Windows
+O limite de 6 h é folga sobre o fechamento manual medido em 3:01:06 (09/12/2026, com os downloads da CVM; diário do F4-3). A janela da ficha é das 06h00 às 10h00, e o critério é terminar antes das 10h00; com o disparo real às 08h00, esse critério não é cumprido (ver o início desta página). O Windows
 encerra a tarefa que passar disso (o `wsl.exe`). Não está provado que o processo Python
 dentro do WSL termine junto. Desde a D3 de 16/12, o processo vivo conserva a trava.
 Assim que obtém a trava, o próximo fechamento marca os dias anteriores
@@ -97,7 +105,7 @@ Enable-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Fechamento diario"     #
 ```
 
 Uma tarefa desativada não recupera depois o horário perdido: o `StartWhenAvailable` não
-vale para ela (ensaio de 09/12/2026). Ao reativar, a próxima execução é a das 06h00
+vale para ela (ensaio de 09/12/2026). Ao reativar, a próxima execução é a das 08h00
 seguinte. Os dias sem fechamento viram `nao_executado` (ficha §3).
 
 **Remover** (apaga a tarefa; para voltar, registre de novo pelo comando acima):
@@ -113,12 +121,12 @@ executá-lo, e não registra nada.
 
 ## Backup diário (F4-5)
 
-Decisão do Marcos de 09/12/2026: uma tarefa própria às 10h00, `\Sentinela\Backup diario`,
+Decisão do Marcos de 09/12/2026: uma tarefa própria, hoje às 12h00 (registrada às 10h00), `\Sentinela\Backup diario`,
 roda `scripts/backup-wsl.sh`, que chama `python -m sentinela.cli backup`.
 
 - **Com o fechamento de D `concluido` ou `concluido_com_falhas`** (D2 de 16/12/2026).
   Sem fechamento apto, grava o aviso em `outputs/backup/<D>.json`
-  (`nao_executado`) e sai com 0, sem backup. Se o fechamento de D terminar depois das 10h00,
+  (`nao_executado`) e sai com 0, sem backup. Se o fechamento de D terminar depois das 12h00,
   rode o backup à mão no mesmo dia (`scripts/backup-wsl.sh` ou `python -m sentinela.cli
   backup`).
 - **Diário leve:**
@@ -147,7 +155,7 @@ roda `scripts/backup-wsl.sh`, que chama `python -m sentinela.cli backup`.
     `iniciado`, ou com estado que o backup não grava) vira Bloqueio (primeira linha do
     digest e saída 2), sem tirar o fechamento
     de D de `concluido`: assim o backup de D roda e o Bloqueio não se repete. O backup
-    ausente, ou dispensado às 10h00 num dia que depois ficou apto, vira aviso;
+    ausente, ou dispensado às 12h00 num dia que depois ficou apto, vira aviso;
   - **sem sobreposição:** duas travas, `outputs/backup/.trava` (o estado) e
     `/mnt/e/sentinela-backups/diario/.trava` (o destino), liberadas também se o processo
     morrer, impedem dois backups ao mesmo tempo, por exemplo a tarefa e uma execução manual,
@@ -173,7 +181,7 @@ Registrar a tarefa (PowerShell do Windows, sem administrador):
 $repositorioWsl = "/caminho/absoluto/para/Sentinela_B3"
 $acao = New-ScheduledTaskAction -Execute "C:\Windows\System32\wsl.exe" `
   -Argument "-d Ubuntu -- `"$repositorioWsl/scripts/backup-wsl.sh`""
-$gatilho = New-ScheduledTaskTrigger -Daily -At 10:00
+$gatilho = New-ScheduledTaskTrigger -Daily -At 12:00
 $config = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
   -ExecutionTimeLimit (New-TimeSpan -Hours 4) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
@@ -189,6 +197,8 @@ com `Get-ScheduledTask` e `Get-ScheduledTaskInfo` deu:
 - estado `Ready`, gatilho diário às 10h00 e `StartWhenAvailable`;
 - `IgnoreNew`, limite `PT4H` e logon `Interactive`;
 - próxima execução em 10/12/2026 às 10h00, e `LastTaskResult` 267011 («ainda não rodou»).
+
+Em 16/12/2026 o gatilho estava às 12h00 (ver o início desta página).
 
 Conferir e rodar à mão:
 
@@ -214,7 +224,7 @@ seguinte acusa o dia `concluido` sem backup com um aviso (backup ausente).
 Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" -Confirm:$false
 ```
 
-**PC ligado depois das 10h00:**
+**PC ligado depois das 12h00:**
 - as duas tarefas disparam no logon (`StartWhenAvailable`), quase ao mesmo tempo;
 - o backup encontra o fechamento de D ainda `iniciado`, grava `nao_executado` com aviso e sai: o backup do dia fica pulado;
 - o fechamento seguinte mostra o aviso «não executado: o fechamento não estava concluído na hora do backup»;
@@ -225,7 +235,8 @@ Unregister-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Backup diario" -Conf
 - **Registro:** a tarefa foi registrada em 09/12/2026, com autorização do Marcos. O
   `Get-ScheduledTask` confere a ação, o gatilho diário às 06h00, `StartWhenAvailable`,
   `IgnoreNew`, o limite de 6 h, as baterias e o logon `Interactive`. O `Get-ScheduledTaskInfo`
-  mostra a próxima execução em 10/12/2026, às 06h00.
+  mostra a próxima execução em 10/12/2026, às 06h00. Em 16/12/2026 o gatilho estava às
+  08h00 (ver o início desta página).
 - **Provas,** com uma tarefa de ensaio à parte (`\Sentinela\Ensaio F4-3`, removida depois),
   mesmas configurações e intérpretes falsos (`SENTINELA_PYTHON`):
   - **falha:** intérprete que sai com 2. O log registra `codigo_saida=2`, e o Agendador
