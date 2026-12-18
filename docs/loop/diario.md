@@ -3090,3 +3090,19 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Limite:** se o fechamento `iniciado` tiver morrido, a repescagem não grava nada e não há aviso de backup: o fechamento seguinte marca D como `interrompido`, que não é apto, e o sinal é o incidente de interrupção. Se a repescagem chegar antes de o fechamento criar a linha de D (as duas tarefas no logon), ela ainda grava `nao_executado` com «sem registro»; sai na hora, solta a trava, e o encadeado substitui o estado. Fechamento que passa da meia-noite segue sem backup de D (limite já declarado no F4-P07).
 - **Mutação:** 682/697 (97,8%) nas funções tocadas, com os testes dirigidos: `executar` 125/133, `_travar` 17/17, `_preliminar` 57/57, `_em_curso` 12/13, `_uma_vez` 4/5, `cli._backup` 49/50 e `cli.main` 418/422. Os sobreviventes de `executar` são das linhas antigas da unidade E; o de `_uma_vez` troca `False` por `None`, equivalente. A primeira rodada deixou `cli._backup` em 40/53, o que levou aos testes do relógio, do banco padrão e da saída JSON.
 - **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Banco real, Agendador e `piloto-bloco2.json` intactos.
+
+
+### F4-P11 — leiaute da B3 conferido de modo estrito antes da rejeição
+
+- **Executor:** claude-code
+- **Bug:** BUG-4-103, bloqueio da auditoria Codex 14 sobre o F4-P09. `issuingCompany` como objeto, espécie vazia e lista de ISINs mista (um item válido e outro fora do leiaute) eram classificados como rejeição definitiva; cada cenário de um emissor terminava com 100% de cobertura, saúde `ok` e nenhum aviso. A conferência do cadastro só rodava quando faltava nome ou emissor, a da espécie aceitava qualquer texto e a dos ISINs aceitava a lista quando sobrava um item aproveitável.
+- **Decisão:** Marcos, 17/12/2026 (noite), em `docs/decisoes/decisoes-fase4.md` e na ficha do fechamento, §11.
+- **Entrega (`sentinela/data/providers/b3_proventos.py`):**
+  - O cadastro é conferido antes de qualquer classificação: nome de pregão e emissor só podem ser texto ou nulo, ou o cadastro inteiro vazio (`{}`). Fora disso, `ValueError` («cadastro da B3 fora do leiaute») e nenhuma requisição seguinte.
+  - `otherCodes` precisa ser nulo ou lista em que todo item traz um ISIN na forma (duas letras, nove letras ou dígitos e um dígito final; o verificador não é calculado). Um único item fora disso já é desvio, mesmo com outro ISIN aproveitável.
+  - A espécie (`typeStock`) precisa ser texto não vazio.
+- **Conferência nos dados reais, só leitura:** as 19.420 linhas de `proventos` têm espécie preenchida (11 espécies, de ON a PNH). O formato de `otherCodes` não fica gravado; se a B3 devolver algum item sem ISIN, o emissor passa a falha com motivo, sem rejeição: o lado da abstenção.
+- **D27:** 15 casos xfail estritos falharam no código anterior: 12 de formato (cadastro, espécie e ISINs) e os três cenários da auditoria pela saúde do fechamento, com cobertura zero e estado `falha` exigidos. Cinco controles já passavam: nome de pregão numérico (já era falha) e quatro respostas no leiaute que continuam rejeição.
+- **Revisão:** aprovada. Ajustes antes do commit: o texto do ISIN dizia «dígito verificador», que o código não calcula; o teste da saúde passou a exigir o estado exato. A revisão lembrou que, com o F4-P12, um item de `otherCodes` fora da forma também derruba uma confirmação; a amostra real fica para aquele item.
+- **Mutação:** 316/334 (94,6%) nas funções tocadas, com os testes dirigidos: `_isins_no_leiaute` 10/10, `_cadastro_no_leiaute` 11/11, `_desvio_de_leiaute` 68/68 e `_coletar_sem_cache` 227/245. Os sobreviventes desta última ficam em linhas que o item não mudou (paginação, conferência do código CVM e textos de erro).
+- **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Nenhum teste existente mudou. Banco real (só leitura), Agendador e `piloto-bloco2.json` intactos.

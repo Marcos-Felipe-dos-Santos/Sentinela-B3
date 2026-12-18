@@ -54,6 +54,9 @@ TIMEOUT = 30
 # Decisão 30: "S/A", "S.A." e "S.A" isolados viram "SA"; o resto do nome não muda.
 _SOCIEDADE_ANONIMA = re.compile(r"(?<![A-Z0-9])S[/.]A\.?(?![A-Z0-9])")
 TAMANHO_ISIN = 12
+# ISIN: país, nove caracteres alfanuméricos e um dígito final (forma do ISO 6166; o verificador
+# não é calculado).
+_ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 
 
 def url(metodo: str, parametros: dict) -> str:
@@ -157,17 +160,31 @@ def _cadastro_no_leiaute(detalhe: dict) -> bool:
     )
 
 
+def _isins_no_leiaute(codigos: object) -> bool:
+    """`otherCodes` nulo, ou lista em que todo item traz um ISIN na forma (BUG-4-103)."""
+    return codigos is None or (
+        isinstance(codigos, list)
+        and all(
+            isinstance(c, dict)
+            and isinstance(c.get("isin"), str)
+            and _ISIN.fullmatch(c["isin"]) is not None
+            for c in codigos
+        )
+    )
+
+
 def _desvio_de_leiaute(
     detalhe: dict, registros: list, complemento: list
 ) -> str | None:
     """Campo usado na conferência de identidade que veio com forma inesperada (D5)."""
     if not str(detalhe.get("codeCVM", "0")).strip().isdecimal():
         return "código CVM do GetDetail fora do leiaute"
-    if "otherCodes" not in detalhe or (detalhe["otherCodes"] and not _isins(detalhe)):
+    if "otherCodes" not in detalhe or not _isins_no_leiaute(detalhe["otherCodes"]):
         return "ISINs do GetDetail fora do leiaute"
     if not all(
         isinstance(r, dict)
         and isinstance(r.get("typeStock"), str)
+        and r["typeStock"].strip()
         and proventos_b3.ler_data(r.get("lastDatePriorEx")) is not None
         and proventos_b3._decimal(r.get("valueCash")) is not None
         for r in registros
@@ -191,19 +208,18 @@ def _coletar_sem_cache(
     """Todas as páginas de proventos em dinheiro e os eventos em ações do emissor.
 
     Cadastro sem nome de pregão ou emissor: `RejeicaoDefinitiva`; resposta que não é um
-    cadastro ou complemento fora do leiaute: `ValueError`; página da relação que não é objeto
+    cadastro, nome ou emissor que não é texto (conferido antes de classificar, BUG-4-103) ou
+    complemento fora do leiaute: `ValueError`; página da relação que não é objeto
     com a lista `results`: `TypeError`.
     """
     detalhe, fonte = obter(
         url("GetDetail", {"codeCVM": str(cd_cvm), "language": "pt-br"})
     )
-    if not isinstance(detalhe, dict):
-        raise ValueError("cadastro da B3 fora do leiaute")  # noqa: TRY004
+    if not isinstance(detalhe, dict) or not _cadastro_no_leiaute(detalhe):
+        raise ValueError("cadastro da B3 fora do leiaute")
     nome = detalhe.get("tradingName")
     emissor = detalhe.get("issuingCompany")
-    if not nome or not emissor or not isinstance(nome, str):
-        if not _cadastro_no_leiaute(detalhe):
-            raise ValueError("cadastro da B3 fora do leiaute")
+    if not nome or not emissor:
         raise RejeicaoDefinitiva("cadastro da B3 sem nome de pregão ou código do emissor")
     nome = nome_de_consulta(nome)
     isins = _isins(detalhe)

@@ -226,7 +226,11 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
   - Código CVM divergente no `GetDetail` é falta de identidade e conta como rejeição. Paginação
     incompleta e recusa com campo fora do leiaute (cadastro, código CVM, ISINs, espécie, data com
     ou valor, ausente ou ilegível) não provam nada do emissor e contam como falha: uma mudança de
-    formato nesses campos não vira cobertura. O código CVM só entra aí quando ilegível: ausente,
+    formato nesses campos não vira cobertura. O formato é conferido de modo estrito antes de
+    classificar a recusa (decisão de 17/12/2026, noite, BUG-4-103): nome de pregão ou emissor
+    que não é texto nem nulo, espécie vazia, `otherCodes` que não é nulo nem lista, ou lista com
+    qualquer item sem ISIN na forma (duas letras, nove letras ou dígitos e um dígito final; o
+    verificador não é calculado), são falha, mesmo com outro ISIN aproveitável. O código CVM só entra aí quando ilegível: ausente,
     não é conferido e não muda a classificação. Cadastro vazio (`{}`) conta como incompleto; se a B3
     o devolvesse para todos, a cobertura subiria sem aviso.
   - Rejeição sozinha não gera aviso na saúde do universo, nem quando todos são rejeitados.

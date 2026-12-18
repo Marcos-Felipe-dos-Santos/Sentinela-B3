@@ -618,3 +618,7 @@ uma num item `fix:` próprio, com regressão (F4-P10 em diante):
 - **Backup (BUG-4-102).** A repescagem nunca grava `nao_executado` enquanto o fechamento de D
   estiver `iniciado`: sai sem registrar estado e deixa a cópia para o backup encadeado. O
   encadeado, ao encontrar a trava ocupada, espera até 20 min em vez de sair com 3.
+- **Leiaute estrito (BUG-4-103).** O formato é validado de modo estrito antes de classificar
+  uma recusa como rejeição: `issuingCompany` que não é texto, espécie vazia e lista de ISINs com
+  qualquer item fora do leiaute são falha de coleta com motivo, sem rejeição gravada e sem
+  contribuição à cobertura.
