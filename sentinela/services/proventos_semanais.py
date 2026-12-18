@@ -32,6 +32,8 @@ LIMITE_TIMEOUTS_ENDPOINT = 3
 # rodadas das últimas 24 h. O cálculo da cobertura (D5) não muda.
 LIMITE_REJEICAO_RODADA = 0.8
 JANELA_RODADAS = timedelta(hours=24)
+# D13 de 18/12/2026: esta rejeição só é definitiva com o complemento completo.
+MOTIVO_COMPLEMENTO_VAZIO = "complemento sem proventos para conferir"
 SUFIXO_RODADAS = ".proventos.rodadas"
 
 
@@ -52,6 +54,13 @@ def _validar(relacao: b3.Relacao) -> None:
         relacao.total == 0 and not relacao.dinheiro_complemento
         and any(especie_do_isin(isin) for isin in relacao.isins)
     )
+    if (
+        relacao.codigo_confere
+        and not vazio_comprovado
+        and (relacao.identidade or "").endswith(MOTIVO_COMPLEMENTO_VAZIO)
+        and not relacao.complemento_completo
+    ):
+        raise ValueError("complemento da B3 incompleto: vazio sem a identificação do emissor")
     if not relacao.codigo_confere or (relacao.identidade is not None and not vazio_comprovado):
         raise b3.RejeicaoDefinitiva(relacao.identidade or "código CVM divergente no GetDetail")
 

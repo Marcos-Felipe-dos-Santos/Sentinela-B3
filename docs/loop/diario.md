@@ -3319,3 +3319,22 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Resíduos:** `outputs/F4-P25/`, fora do git.
 - **Decisões que ficaram para o Marcos:** nenhuma nova.
 - **Para o Marcos revisar:** a recusa de leiaute marca a última requisição do emissor, que pode não ser a do campo defeituoso; a requisição barrada pelo orçamento não sai e não entra no registro; o resultado `conexao`, fora da lista da D12; e o tamanho da linha da rodada (~90 bytes por requisição, até ~27 KB com 300 requisições).
+
+### F4-P26 — complemento vazio e degradado é falha de coleta, não rejeição (BUG-4-113)
+
+- **Executor:** claude-code
+- **Status:** sucesso
+- **Bug:** BUG-4-113. Na rodada das 14h00 de 18/12/2026, 6 dos 9 rejeitados saíram por «complemento sem proventos para conferir», com o complemento lento, perto do timeout. Qualquer complemento com as duas listas vazias virava rejeição definitiva e contava na cobertura, mesmo sem a identificação do emissor.
+- **Decisão:** Marcos, 18/12/2026 (D13).
+- **O que foi feito:**
+  - `b3_proventos`: `_complemento_completo` confere `code` igual ao emissor do `GetDetail`, `codeCVM` igual ao código consultado (zeros à esquerda ignorados), `tradingName` preenchido e as listas `cashDividends`, `stockDividends` e `subscriptions`. O resultado vai para `Relacao.complemento_completo`, com padrão `True` para quem monta a relação direto.
+  - `proventos_semanais._validar`: com o código CVM conferido e sem o vazio comprovado, a rejeição por complemento sem proventos e com o complemento incompleto vira `ValueError("complemento da B3 incompleto: ...")`. É falha de coleta: sem rejeição gravada, sem cobertura, e o emissor volta na próxima rodada. As outras rejeições e o vazio comprovado não mudam.
+  - O complemento truncado já era falha, porque o JSON não abre no `obter_json`.
+  - `docs/operacao.md`, a ficha (§13, com a leitura de «completo») e `tests/regressao/README.md`.
+- **D27:** os 7 casos degradados (sem identificação, `code` nulo ou de outro emissor, `codeCVM` de outro código, nome vazio, sem `subscriptions` ou com ela nula) falharam em xfail estrito no código anterior: viravam rejeição. Os 3 controles completos, inclusive o `codeCVM` com zeros à esquerda e inteiro, já passavam e seguem rejeição. Marcas retiradas depois da correção.
+- **Verificação ao vivo (sem gravar, 16h20 a 16h34):** a reconsulta dos 6 rejeitados das 14h não chegou ao complemento, porque o `GetDetail` deu timeout para os seis. Dos 5 emissores da fila, 4 deram timeout no `GetDetail`; a VAMO respondeu e o complemento levou 89,6 s, completo, com 17 chaves (`code`, `codeCVM`, `tradingName` e as três listas). Nenhum HTTP 429 ou bloqueio.
+- **Testes:** suíte pelo `scripts/gate.py`; 14 casos novos na regressão.
+- **Mutação** (`outputs/F4-P26/mutar.py`, testes dirigidos): 72/84 (85,7%) → 74/84 (88,1%) com o código terminado em zero e a mensagem exata. `_complemento_completo` 37/43 e `_validar` 37/41. Sobreviventes equivalentes: o padrão do `get("codeCVM")` (`None`, `"XXXX"` ou nenhum, que não igualam um código), `lstrip(None)` e `lstrip("XX0XX")` em códigos só de dígitos sem espaço, e o `"XXXX"` no lugar da identidade nula. As do `_validar` na paginação são anteriores ao item.
+- **Resíduos:** `outputs/F4-P26/`, fora do git; o roteiro da verificação ao vivo ficou na pasta de rascunho da sessão.
+- **Decisões que ficaram para o Marcos:** o critério de «completo» é leitura do executor (pendência registrada).
+- **Para o Marcos revisar:** não há amostra real de complemento degradado; o critério vem do formato do complemento completo.

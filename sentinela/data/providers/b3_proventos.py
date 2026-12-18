@@ -140,6 +140,8 @@ class Relacao:
     codigo_confere: bool = field(default=False, compare=False)
     # Resposta com forma inesperada: a recusa dela não é rejeição definitiva (D5).
     leiaute: str | None = field(default=None, compare=False)
+    # D13: o complemento veio com a identificação do emissor e as três listas.
+    complemento_completo: bool = field(default=True, compare=False)
 
 
 _COLETAS: CacheCopia[Relacao] = CacheCopia()
@@ -198,6 +200,23 @@ def _desvio_do_cadastro(detalhe: dict) -> str | None:
     if "otherCodes" not in detalhe or not _isins_no_leiaute(detalhe["otherCodes"]):
         return "ISINs do GetDetail fora do leiaute"
     return None
+
+
+def _complemento_completo(complemento: dict, emissor: str, cd_cvm: int | str) -> bool:
+    """O complemento traz o emissor e o código CVM consultados, o nome e as três listas (D13)."""
+    nome = complemento.get("tradingName")
+    codigo = str(complemento.get("codeCVM", "")).strip().lstrip("0")
+    return (
+        complemento.get("code") == emissor
+        and isinstance(nome, str)
+        and bool(nome.strip())
+        and bool(codigo)
+        and codigo == str(cd_cvm).lstrip("0")
+        and all(
+            isinstance(complemento.get(lista), list)
+            for lista in ("cashDividends", "stockDividends", "subscriptions")
+        )
+    )
 
 
 def _desvio_de_leiaute(
@@ -322,6 +341,7 @@ def _coletar_sem_cache(
         leiaute=_desvio_de_leiaute(
             detalhe, registros, complemento[0]["cashDividends"]
         ),
+        complemento_completo=_complemento_completo(complemento[0], emissor, cd_cvm),
     )
 
 

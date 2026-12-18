@@ -284,3 +284,8 @@ contava o `GetDetail`, e cada rodada acabava pelo prazo com quase nenhuma confir
   emissor, a duração e o resultado (sucesso, timeout, HTTP, leiaute).
 - **D13.** A rejeição por «complemento sem proventos para conferir» só é definitiva com o
   complemento completo e dentro do leiaute; resposta degradada ou truncada é falha de coleta.
+  Completo (leitura do executor, a confirmar pelo Marcos): `code` igual ao emissor do
+  `GetDetail`, `codeCVM` igual ao código consultado, `tradingName` preenchido e as três listas
+  (`cashDividends`, `stockDividends`, `subscriptions`), como o complemento real consultado ao
+  vivo em 18/12/2026. A regra só atua nessa rejeição; o vazio comprovado (relação e complemento
+  vazios, com ISIN da companhia) segue confirmado como antes.

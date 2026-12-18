@@ -197,6 +197,14 @@ disponíveis: o emissor rejeitado segue sem eles, e a lente abstém. O digest e 
 confirmados e rejeitados separados. As rejeições anteriores à migração 020 não foram trazidas
 para a fila: entram na reconsulta.
 
+**Complemento vazio só rejeita completo (D13, 18/12/2026).** A rejeição por «complemento sem
+proventos para conferir» só é definitiva quando o complemento veio completo: `code` igual ao
+emissor do `GetDetail`, `codeCVM` igual ao código consultado (zeros à esquerda ignorados),
+`tradingName` preenchido e as listas `cashDividends`, `stockDividends` e `subscriptions`. Sem
+isso, é falha de coleta («complemento da B3 incompleto»), sem rejeição gravada e sem cobertura;
+o emissor volta na próxima rodada (BUG-4-113). Complemento truncado já era falha, porque o JSON
+não abre.
+
 **Rejeição em massa numa rodada (D6, F4-P17).** Cada execução da fila (no fechamento ou às 14h00
 e 20h00) grava uma linha em `sentinela_store.db.proventos.rodadas`, na raiz do projeto e fora do
 git: início, confirmados e rejeitados. Se mais de 80% das respostas definitivas de uma rodada
