@@ -3135,3 +3135,16 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Revisão:** aprovada. Antes do commit, o registro das decisões deixou de afirmar no presente as ressalvas (b) a (d), ainda sem código, e o teste da função nova passou a rodar numa pasta temporária.
 - **Mutação:** 67/70 (95,7%) nas funções tocadas, com os testes dirigidos: `caminho_sem_abrir` 14/14, `caminho_padrao` 6/6 e `cli._proventos` 47/50. Os sobreviventes ficam em linhas que o item não mudou (o `timeout` da conexão e o `ensure_ascii` da saída).
 - **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Banco real, Agendador e `piloto-bloco2.json` intactos.
+
+
+### F4-P14 — índice com estrutura inválida na coleta sai com 2 e motivo
+
+- **Executor:** claude-code
+- **Bug:** BUG-4-106, ressalva (b) da auditoria Codex 14 sobre o F4-P06. Com raiz `[]`, `registros` como lista ou registro nulo, a CLI de coleta caía em `AttributeError`, sem o resumo JSON. O teste existente só cobria JSON truncado.
+- **Decisão:** Marcos, 17/12/2026 (noite), ressalva com o mesmo rito.
+- **Entrega:** `cli._conferir_indice` lê o índice salvo e levanta `ValueError` com o motivo («índice fora do formato: …») quando a raiz, `registros` ou algum registro não é objeto, ou quando um código CVM não é nulo, inteiro ou texto só com dígitos. A coleta (`cli._proventos`) a chama antes de abrir o banco, já com a trava, e o `ValueError` vira o resumo `falhou` com saída 2, sem consulta à B3. Índice ausente, vazio ou sem `registros` passa, e a coleta segue saindo como universo vazio.
+- **Escopo:** só a coleta separada, como pede a ressalva. A montagem das fontes (`_fontes_reais`) não mudou; no fechamento, um índice assim continua interrompendo o comando, como já acontece com o JSON truncado. A primeira versão validava dentro de `_fontes_reais`, mas a função, quase toda feita de ligações sem teste rápido, ficaria com 58% de mutação; a conferência foi para a coleta.
+- **D27:** 5 casos xfail estritos falharam no código anterior, com `AttributeError`: raiz lista, raiz texto, `registros` lista, registro nulo e um registro lista ao lado de um válido. Quatro controles passam antes e depois: índice `{}`, ausente ou vazio (universo vazio) e índice válido, que segue para a coleta.
+- **Revisão:** aprovada. Antes do commit entrou, como ela sugeriu, a conferência do código CVM: lista, objeto e infinito escapavam do resumo (`TypeError`, `OverflowError`); booleano e fracionário passavam calados (`true` virava o emissor 1, `1.5` o 1); texto não numérico já saía com 2, mas com o motivo genérico do `int`. Sete casos novos, que falham no código anterior, e quatro controles (inteiro, texto com dígitos e nulo). Zero ou inteiro negativo passam, como antes: `int` os lê sem perda. No índice real, os 2.552 registros têm código inteiro ou nulo.
+- **Mutação:** 85/88 (96,6%) nas funções tocadas, com os testes dirigidos: `_conferir_indice` 37/37 e `cli._proventos` 48/51. Os sobreviventes ficam em linhas que o item não mudou (o `timeout` da conexão e o `ensure_ascii` da saída).
+- **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Nenhum teste existente mudou. Banco real, Agendador e `piloto-bloco2.json` intactos.

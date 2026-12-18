@@ -210,6 +210,7 @@ def _proventos(args: argparse.Namespace) -> int:
     with fechamento.trava_da_coleta(banco) as livre:
         if livre:
             try:
+                _conferir_indice(args.indice)  # antes do banco e da B3 (BUG-4-106)
                 with closing(sqlite3.connect(banco, timeout=60)) as conn:
                     migracoes.aplicar(conn)
                     codigo, registro = coleta_proventos.executar(
@@ -310,6 +311,31 @@ def _risco(args: argparse.Namespace) -> int:
                       "motivo": relatorio["concentracao"].get("motivo")},
                      ensure_ascii=False))  # fmt: skip
     return 0
+
+
+def _conferir_indice(caminho: Path) -> None:
+    """JSON válido com outra estrutura no índice salvo é `ValueError`, com o motivo (BUG-4-106).
+
+    Índice ausente ou sem `registros` passa: a coleta sai como universo vazio. O código CVM é
+    nulo, inteiro ou texto só com dígitos, o que `int` lê sem perda.
+    """
+    dados = caminho.read_bytes() if caminho.is_file() else b""
+    indice = json.loads(dados) if dados else {}
+    if not isinstance(indice, dict):
+        raise ValueError("índice fora do formato: a raiz não é um objeto")  # noqa: TRY004
+    registros = indice.get("registros", {})
+    if not isinstance(registros, dict):
+        raise ValueError("índice fora do formato: `registros` não é um objeto")  # noqa: TRY004
+    for ticker, registro in registros.items():
+        if not isinstance(registro, dict):
+            raise ValueError(f"índice fora do formato: o registro {ticker} não é um objeto")  # noqa: TRY004
+        codigo = registro.get("cd_cvm")
+        if not (
+            codigo is None
+            or type(codigo) is int
+            or (isinstance(codigo, str) and codigo.strip().isdecimal())
+        ):
+            raise ValueError(f"índice fora do formato: o código CVM de {ticker} não é inteiro")
 
 
 def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str]):

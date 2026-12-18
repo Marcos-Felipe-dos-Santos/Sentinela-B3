@@ -628,6 +628,6 @@ uma num item `fix:` próprio, com regressão (F4-P10 em diante):
 - **Ressalvas, com o mesmo rito, cada uma no seu item.** (a) A CLI de coleta deve obter a trava
   antes de abrir ou migrar o banco padrão e, com ela ocupada, sair com 3 sem abri-lo (F4-P13,
   BUG-4-105). (b) Índice com JSON válido e estrutura inválida deve sair com 2 e resumo, sem
-  consultar a B3. (c) Resposta definitiva de emissor da watchlist fora do universo deve sair com
+  consultar a B3 (F4-P14, BUG-4-106). (c) Resposta definitiva de emissor da watchlist fora do universo deve sair com
   0, sem mudar o denominador. (d) A proposta de baixa dos incidentes deve datar o «JSONL intacto»
   como estado da proposta.
