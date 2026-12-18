@@ -3160,5 +3160,15 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - A fonte da watchlist ganhou `ultimas_respostas`, ligada em `fontes_padrao`.
   - `coleta_proventos.executar` compara, antes e depois, as respostas do universo e também as da watchlist. A cobertura e o denominador continuam só do universo.
 - **D27:** 3 casos xfail estritos falharam no código anterior: confirmação só da watchlist, rejeição só da watchlist e uma segunda coleta sem resposta, que não pode contar de novo a resposta antiga. Um controle já passava: sem resposta nenhuma, a coleta continua saindo com 2.
-- **Mutação:** 95/99 (96%) no que o item mudou, com os testes dirigidos: `coleta_proventos.executar` 76/78, `Fila.ultimas_respostas` 14/16 e os 5 mutantes de `fontes_padrao` na linha nova, 5/5. Os sobreviventes de `ultimas_respostas` só trocam maiúsculas e minúsculas do SQL. Os de `executar` são equivalentes: a troca da tupla vazia por `None` vale dos dois lados da comparação, e o argumento de `vence` é ignorado pela watchlist da fila. O resto de `fontes_padrao` não mudou desde a medição completa do F4-P09 (733/822); com a linha nova, 738/827 (89,2%). Rodar a função inteira de novo levaria mais de 90 min.
+- **Mutação:** 95/99 (96%) no que o item mudou, com os testes dirigidos: `coleta_proventos.executar` 76/78, `Fila.ultimas_respostas` 14/16 e os 5 mutantes de `fontes_padrao` na linha nova, 5/5. Os sobreviventes de `ultimas_respostas` só trocam maiúsculas e minúsculas do SQL. Os de `executar` são equivalentes: a troca de `(None, None)` por `None` vale dos dois lados da comparação, e o argumento de `vence` é ignorado pela watchlist da fila. O resto de `fontes_padrao` não mudou desde a medição completa do F4-P09 (733/822); com a linha nova, 738/827 (89,2%). Rodar a função inteira de novo levaria mais de 90 min.
 - **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Nenhum teste existente mudou. Banco real, Agendador e `piloto-bloco2.json` intactos.
+
+
+### F4-P16 — proposta de baixa com o estado do JSONL datado
+
+- **Executor:** claude-code
+- **Pedido:** ressalva documental (d) da auditoria Codex 14 sobre o F4-P08. O cabeçalho da proposta dizia que ela foi aplicada e, no mesmo parágrafo, que `incidentes.jsonl` não foi alterado.
+- **Decisão:** Marcos, 17/12/2026 (noite).
+- **Entrega:** o cabeçalho de `docs/loop/auditorias/proposta-baixa-incidentes-2026-12-17.md` diz que o arquivo estava intacto quando a proposta foi escrita (commit `c9b3a84`, 80 incidentes abertos) e que a baixa autorizada foi aplicada depois, no mesmo dia: 54 `resolvido` com a justificativa do grupo e 26 abertos. Contagem reconferida em `outputs/fechamento/incidentes.jsonl` antes do commit.
+- **Sem código:** banco, Agendador, `incidentes.jsonl` e `piloto-bloco2.json` intactos.
+- **Errata do F4-P15:** no diário do F4-P15, «tupla vazia» passou a «`(None, None)`», como apontou a revisão (o valor padrão de `ultimas_respostas`).

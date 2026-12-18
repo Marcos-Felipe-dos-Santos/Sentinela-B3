@@ -2,8 +2,10 @@
 
 **Estado: aplicada em 17/12/2026, com a autorização do Marcos (grupos A e B, 54 incidentes).** O
 texto abaixo é o da proposta, anterior à aplicação. A baixa é do Marcos (ficha `docs/metodologia/fechamento.md`,
-seção de incidentes: ele marca `resolvido`). `outputs/fechamento/incidentes.jsonl` não foi
-alterado. Leitura de 17/12/2026, com 80 incidentes abertos.
+seção de incidentes: ele marca `resolvido`). Quando a proposta foi escrita (commit `c9b3a84`),
+`outputs/fechamento/incidentes.jsonl` estava intacto, com 80 incidentes abertos na leitura de
+17/12/2026. A baixa autorizada foi aplicada depois, no mesmo dia, nesse arquivo: 54 incidentes
+`resolvido`, cada um com a justificativa do grupo, e 26 abertos (diário, F4-P09).
 
 ## Como foi conferido
 
