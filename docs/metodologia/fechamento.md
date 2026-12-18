@@ -266,3 +266,21 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
   fechamentos concluídos antes dele são ensaio. A D8 substitui, para essa contagem, o aceite a
   que a D4 se referia; o registro versionado `docs/loop/auditorias/piloto-bloco2.json` é
   atualizado pelo Marcos.
+
+## 13. Decisões do Marcos (18/12/2026), pelo diagnóstico da coleta de proventos
+
+O `GetListedSupplementCompany` estoura os 30 s a qualquer hora; o corte de três timeouts só
+contava o `GetDetail`, e cada rodada acabava pelo prazo com quase nenhuma confirmação
+(`decisoes-fase4.md`, seção de 18/12/2026).
+
+- **D9.** Timeout de leitura por endpoint: `GetDetail` e `GetListedCashDividends` 30 s;
+  `GetListedSupplementCompany` 120 s.
+- **D10.** Três `ReadTimeout` consecutivos do mesmo endpoint encerram a rodada, para os três
+  endpoints; o sucesso de um endpoint zera só o contador dele.
+- **D11.** Coletas separadas (14h00 e 20h00) com 1500 s e 300 requisições; o fechamento mantém
+  900 s. O limite da tarefa de coleta no Agendador passa a 40 min, só com a autorização do
+  Marcos.
+- **D12.** Cada rodada registra em `<banco>.proventos.rodadas`, por requisição, o endpoint, o
+  emissor, a duração e o resultado (sucesso, timeout, HTTP, leiaute).
+- **D13.** A rejeição por «complemento sem proventos para conferir» só é definitiva com o
+  complemento completo e dentro do leiaute; resposta degradada ou truncada é falha de coleta.

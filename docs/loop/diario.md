@@ -3249,3 +3249,14 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - O texto do aceite está em `docs/decisoes/decisoes-fase4.md` e numa seção nova de `docs/operacao.md`. O commit deste registro é o aceite da D8: o piloto começa no primeiro fechamento automático `concluido` com SHA igual ou descendente dele, e os concluídos antes são ensaio. A seção «Início oficial do piloto» passou a citar a D8 no lugar da D4.
   - As ressalvas da auditoria Codex 16 foram para `docs/loop/pendencias.md`, sem nova rodada de correção. No bloco 2: forma do `codeCVM`, rito do `xfail` do BUG-4-108, evidência independente não reproduzida, gate de dez pregões, BUG-4-91/92 concentrados na `Fila` e BUG-4-48 aberto. No F4-D16: rodada inteira de `{}` com 100% de cobertura, só com o aviso da D6.
 - **Agendador:** consultado só para leitura (`schtasks /query`). «Fechamento diario» e «Coleta de proventos» rodam os scripts de `/home/marcos/projetos/Sentinela_B3`, este checkout. Nada alterado; `piloto-bloco2.json` intacto.
+
+### F4-P22 — registro das decisões D9 a D13 sobre a coleta de proventos
+
+- **Executor:** claude-code
+- **Status:** sucesso
+- **Decisão:** Marcos, 18/12/2026, pelo diagnóstico do dia (só leitura e uma consulta ao vivo por endpoint): o `GetListedSupplementCompany` estoura os 30 s a qualquer hora; o corte de três timeouts só contava o `GetDetail`; as rodadas acabavam pelo prazo com 0, 0 e 6 confirmações (20h00 de 17/12, 08h00 e 14h00 de 18/12).
+- **O que foi feito:** D9 a D13 em `decisoes-fase4.md` (seção nova de 18/12/2026) e na ficha do fechamento (§13), antes do código; itens F4-P22 a F4-P26 na fila, antes do checkpoint do bloco 2. Nenhum código mudou.
+- **Testes:** sem mudança de código; gate pelo `scripts/gate.py`.
+- **Resíduos:** nenhum.
+- **Decisões que ficaram para o Marcos:** a alteração do limite da tarefa de coleta no Agendador (D11) espera a autorização dele.
+- **Para o Marcos revisar:** o texto das cinco decisões.

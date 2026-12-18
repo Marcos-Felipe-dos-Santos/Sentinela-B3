@@ -667,3 +667,29 @@ uma num item `fix:` próprio, com regressão (F4-P10 em diante):
   dele; os concluídos anteriores são ensaio. As ressalvas da auditoria Codex 16 vão para
   `docs/loop/pendencias.md`, sem nova rodada de correção. `piloto-bloco2.json` fica com o
   Marcos.
+
+## Decisões do Marcos de 18/12/2026 — coleta de proventos pelo diagnóstico do dia
+
+Diagnóstico de 18/12/2026, só leitura e uma consulta ao vivo por endpoint: o
+`GetListedSupplementCompany` estoura os 30 s a qualquer hora (às 08h00, 14h00, 16h00 e
+20h00), enquanto o `GetDetail` e o `GetListedCashDividends` respondem em menos de 6 s. O corte
+de três timeouts só contava o `GetDetail`, que respondia e zerava o contador; cada emissor
+gastava cerca de 36 s, e a rodada acabava pelo prazo de 900 s com 72 a 77 requisições e quase
+nenhuma confirmação (0 às 08h00 de 18/12 e às 20h00 de 17/12; 6 às 14h00 de 18/12).
+
+- **D9 · Timeout de leitura por endpoint.** `GetDetail` e `GetListedCashDividends`: 30 s.
+  `GetListedSupplementCompany`: 120 s.
+- **D10 · Corte por endpoint.** Três `ReadTimeout` consecutivos do mesmo endpoint encerram a
+  rodada. Vale para os três endpoints; o sucesso de um endpoint zera só o contador dele.
+- **D11 · Orçamento.** As coletas separadas (14h00 e 20h00) têm 1500 s e 300 requisições; o
+  fechamento mantém 900 s. O limite da tarefa `\Sentinela\Coleta de proventos` no Agendador
+  passa a 40 min, alterado só com a autorização do Marcos (o executor mostra o comando e para).
+- **D12 · Registro por requisição.** Cada rodada grava em `<banco>.proventos.rodadas`, por
+  requisição, o endpoint, o emissor, a duração e o resultado (sucesso, timeout, HTTP, leiaute),
+  para diagnóstico.
+- **D13 · Complemento sem proventos.** A rejeição por «complemento sem proventos para
+  conferir» só é definitiva quando o complemento respondeu completo e dentro do leiaute.
+  Resposta degradada ou truncada é falha de coleta, não rejeição.
+
+Implementação: um `fix:` por decisão (D9 e D10 juntos), cada um com a regressão D27 (F4-P23 a
+F4-P26).
