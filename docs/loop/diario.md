@@ -3239,3 +3239,13 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
   - o controle de rejeição legítima é o cadastro inteiro vazio `{}`; `otherCodes: {}` num cadastro completo é falha de leiaute (BUG-4-103);
   - a espécie fica fora da conferência antecipada porque vem na relação, e segue conferida depois.
 - **Sem código:** o comportamento e os testes do F4-P18 já seguiam essas leituras. Banco, Agendador e `piloto-bloco2.json` intactos.
+
+
+### F4-P21 — novo aceite do piloto (D8)
+
+- **Executor:** claude-code
+- **Decisão:** Marcos, 18/12/2026. Aceite independente de `e727f9d..81a040a` (correções das auditorias Codex 14, 15 e 16: backup sem disputa, leiaute estrito, BUG-4-108, retirada do Ciclo legado, D6 a D8), pela auditoria Codex 16 de 18/12/2026, com ressalvas.
+- **Entrega:**
+  - O texto do aceite está em `docs/decisoes/decisoes-fase4.md` e numa seção nova de `docs/operacao.md`. O commit deste registro é o aceite da D8: o piloto começa no primeiro fechamento automático `concluido` com SHA igual ou descendente dele, e os concluídos antes são ensaio. A seção «Início oficial do piloto» passou a citar a D8 no lugar da D4.
+  - As ressalvas da auditoria Codex 16 foram para `docs/loop/pendencias.md`, sem nova rodada de correção. No bloco 2: forma do `codeCVM`, rito do `xfail` do BUG-4-108, evidência independente não reproduzida, gate de dez pregões, BUG-4-91/92 concentrados na `Fila` e BUG-4-48 aberto. No F4-D16: rodada inteira de `{}` com 100% de cobertura, só com o aviso da D6.
+- **Agendador:** consultado só para leitura (`schtasks /query`). «Fechamento diario» e «Coleta de proventos» rodam os scripts de `/home/marcos/projetos/Sentinela_B3`, este checkout. Nada alterado; `piloto-bloco2.json` intacto.

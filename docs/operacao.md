@@ -369,8 +369,9 @@ o backup não é chamado: rode `scripts/backup-wsl.sh` depois.
 
 ## Início oficial do piloto do bloco 2
 
-O piloto começa na primeira conclusão automática depois do novo commit de aceite
-da reauditoria independente (D4 de 16/12/2026). O fechamento registra o instante de conclusão por SHA em
+O piloto começa no primeiro fechamento automático `concluido` com SHA igual ou descendente
+do commit de aceite vigente (D8 de 17/12/2026, que substitui a D4 nessa contagem; o aceite
+vigente está na seção de 18/12/2026, abaixo). O fechamento registra o instante de conclusão por SHA em
 `contagens_json.conclusoes_automaticas` apenas quando termina com estado
 `concluido` e a versão é identificável em uma árvore Git limpa. As reexecuções
 preservam essa evidência. Um dia civil sem pregão pode marcar o início, mas só
@@ -387,6 +388,17 @@ da primeira conclusão, o gate permanece zerado.
 sqlite3 -readonly "$BANCO" 'SELECT f.dia, a.key AS versao, a.value AS fim FROM fechamentos f, json_each(f.contagens_json, "$.conclusoes_automaticas") a ORDER BY f.dia, a.value;'
 ```
 
+
+## Aceite de 18/12/2026 (D8)
+
+Aceite independente de e727f9d..81a040a (correções das auditorias Codex 14, 15 e 16: backup sem disputa, leiaute estrito, BUG-4-108, retirada do Ciclo legado, D6 a D8), pela auditoria Codex 16 de 18/12/2026, com ressalvas.
+
+O commit deste registro é o novo aceite do piloto pela D8: o piloto começa no primeiro
+fechamento automático `concluido` com SHA igual ou descendente dele. Os fechamentos
+concluídos antes são ensaio. As ressalvas da auditoria Codex 16 estão em
+`docs/loop/pendencias.md` (bloco 2 e F4-D16), sem nova rodada de correção. O registro
+`docs/loop/auditorias/piloto-bloco2.json` é atualizado pelo Marcos depois da primeira
+conclusão, como descrito acima.
 
 ## Implantação das decisões de 16/12/2026
 

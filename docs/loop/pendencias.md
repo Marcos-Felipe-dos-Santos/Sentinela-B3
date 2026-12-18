@@ -547,3 +547,37 @@ Ressalvas da quarta rodada da R2 para o bloco 2, sem reabrir o F4-C14.
   do Tesouro mantém a regra vigente. O calendário interbancário foi aplicado
   separadamente ao SGS 12.
   [Evidência e fontes oficiais](auditorias/bloco2-r2-mutacao-g4.md).
+
+### Bloco 2 · ressalvas da auditoria Codex 16 (18/12/2026), no aceite do piloto
+
+Aceite de `e727f9d..81a040a` com ressalvas, sem nova rodada de correção (decisão do Marcos de
+18/12/2026). [Relatório](../../outputs/auditorias/auditoria-fase-4-codex-16-relatorio.md),
+fora do git.
+
+- **Forma válida de `codeCVM` (pergunta ao Marcos).** A guarda de leiaute aceita dígitos
+  Unicode e espaços nas pontas (`str.strip().isdecimal()`), mas a comparação de identidade
+  usa o texto sem essa normalização: `«١»` e `« 1 »` em cadastro incompleto viram rejeição
+  definitiva. As respostas arquivadas usam dígitos ASCII sem espaços. Decidir entre exigir a
+  forma canônica ou normalizar antes de validar e comparar; o dado que separa as opções é uma
+  especificação da B3 ou uma resposta oficial arquivada com uma dessas variantes
+  (`b3_proventos.py:176` e `:298`).
+- **Rito de regressão do BUG-4-108.** O teste entrou já no commit `fix:`, sem a etapa
+  intermediária com `xfail` estrito no histórico. O vermelho no código pai foi reproduzido
+  pela auditoria e no diário (D27 com 6 falhas), mas falta vincular a evidência da execução
+  ao diário (`docs/loop/ciclo-de-fase.md:114`).
+- **Evidência independente ainda não reproduzida.** Suíte completa, CLI com índice e banco
+  em disco, execução completa do golden e os números de mutação do diário ficaram fora da
+  reprodução da auditoria (o cache externo do pytest não foi criado no sandbox).
+- **Gate operacional de dez pregões.** Depende da evidência operacional depois do aceite
+  (primeira conclusão automática e contagem).
+- **BUG-4-91 e BUG-4-92.** Com os testes do `Ciclo` retirados, a proteção desses
+  comportamentos fica concentrada nos cenários da `Fila` (`test_bug_4_94…` e
+  `test_bug_4_98…`).
+- **BUG-4-48.** Segue aberto com `xfail` estrito, previsto como F4-20 entre os itens que
+  podem ir para a Fase 5.
+
+### F4-D16 · limitação declarada da auditoria Codex 16
+
+- **Rodada inteira de cadastros `{}`.** Se a B3 devolvesse `{}` para todos os emissores, a
+  cobertura operacional da D5 chegaria a 100%, sinalizada só pelo aviso de rejeição em massa
+  da D6. A cobertura mede respostas operacionais, não proventos disponíveis.

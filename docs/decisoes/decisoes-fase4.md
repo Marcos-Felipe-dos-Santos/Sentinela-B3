@@ -662,3 +662,8 @@ uma num item `fix:` próprio, com regressão (F4-P10 em diante):
   watchlist do ciclo gravava leiaute inválido) cai com ele. As tabelas antigas do banco
   (`proventos_ciclos`, `proventos_ciclo_emissores`) não são tocadas; os testes de migração
   geram as mesmas linhas legadas sem o `Ciclo`.
+- **Novo aceite do piloto (D8).** Aceite independente de e727f9d..81a040a (correções das auditorias Codex 14, 15 e 16: backup sem disputa, leiaute estrito, BUG-4-108, retirada do Ciclo legado, D6 a D8), pela auditoria Codex 16 de 18/12/2026, com ressalvas. O commit deste registro (F4-P21) é o aceite da D8:
+  o piloto começa no primeiro fechamento automático `concluido` com SHA igual ou descendente
+  dele; os concluídos anteriores são ensaio. As ressalvas da auditoria Codex 16 vão para
+  `docs/loop/pendencias.md`, sem nova rodada de correção. `piloto-bloco2.json` fica com o
+  Marcos.
