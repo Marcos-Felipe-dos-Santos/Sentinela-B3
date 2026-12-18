@@ -203,7 +203,9 @@ def test_universo_vazio_e_falha(ambiente, monkeypatch, capsys):
 def test_sem_banco_informado_usa_o_banco_unico(ambiente, monkeypatch):
     banco, indice, tmp = ambiente
     _ligar(monkeypatch, B3())
-    monkeypatch.setattr(unico, "caminho_padrao", lambda: str(banco))
+    monkeypatch.chdir(tmp)  # nunca o banco da raiz do projeto
+    # o caminho sem abrir o banco, que só é aberto depois da trava (BUG-4-105)
+    monkeypatch.setattr(unico, "caminho_sem_abrir", lambda: str(banco))
     argumentos = ["proventos", "--indice", str(indice), "--saida", str(tmp / "saida"),
                   "--brutos", str(tmp / "brutos")]  # fmt: skip
     assert cli.main(argumentos) == 0

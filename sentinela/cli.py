@@ -205,7 +205,8 @@ def _proventos(args: argparse.Namespace) -> int:
     from sentinela.services import coleta_proventos, fechamento
 
     agora = datetime.now(FUSO_SP)
-    banco = (args.banco or Path(unico.caminho_padrao())).resolve()
+    # Só o caminho: o banco é aberto e migrado depois da trava (BUG-4-105).
+    banco = (args.banco or Path(unico.caminho_sem_abrir())).resolve()
     with fechamento.trava_da_coleta(banco) as livre:
         if livre:
             try:

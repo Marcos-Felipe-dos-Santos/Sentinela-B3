@@ -260,8 +260,11 @@ def migrar(
         raise
 
 
-def caminho_padrao(diretorio: Path | str = ".") -> str:
-    """Banco das classes sem caminho explícito (ver o docstring do módulo)."""
+def caminho_sem_abrir(diretorio: Path | str = ".") -> str:
+    """O caminho do banco padrão, sem abrir, criar nem migrar o arquivo (BUG-4-105).
+
+    Recusa, como `caminho_padrao`, o diretório que só tem os bancos antigos.
+    """
     base = Path(diretorio)
     unico = base / BANCO_UNICO
     if not unico.is_file():
@@ -272,9 +275,15 @@ def caminho_padrao(diretorio: Path | str = ".") -> str:
                 f"({', '.join(antigos)}): faça o backup e rode "
                 "python -m sentinela.data.store.unico antes"
             )
+    return str(unico)
+
+
+def caminho_padrao(diretorio: Path | str = ".") -> str:
+    """Banco das classes sem caminho explícito (ver o docstring do módulo), já migrado."""
+    unico = caminho_sem_abrir(diretorio)
     with closing(sqlite3.connect(unico)) as conn:
         migracoes.aplicar(conn)
-    return str(unico)
+    return unico
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -3121,3 +3121,17 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Revisão:** aprovada. Antes do commit entraram dois casos de par válido (espécie vazia e `otherCodes` ausente). São controles do alcance: já davam falha no código anterior, porque nesses desvios a identidade também cai; a ficha deixou explícito o alcance, e um auxiliar de teste com nome enganoso foi renomeado.
 - **Mutação:** 27/29 (93,1%) em `_validar`, com os testes dirigidos. Os dois sobreviventes ficam na conferência de paginação, que o item não mudou.
 - **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Banco real, Agendador e `piloto-bloco2.json` intactos.
+
+
+### F4-P13 — coleta trava antes de abrir o banco padrão
+
+- **Executor:** claude-code
+- **Bug:** BUG-4-105, ressalva (a) da auditoria Codex 14 sobre o F4-P06. O lançador chama a CLI de coleta sem `--banco`, e `unico.caminho_padrao()` abria o banco e aplicava as migrações antes de a coleta saber se devia sair com 3. O teste de sobreposição usava banco explícito, e o do banco padrão substituía a função que abre o SQLite.
+- **Decisão:** Marcos, 17/12/2026 (noite), ressalva com o mesmo rito.
+- **Entrega:** `unico.caminho_sem_abrir` devolve o caminho do banco padrão sem abrir, criar nem migrar o arquivo, e recusa como antes a pasta que só tem os bancos antigos. `caminho_padrao` passa a usá-la e só então migra. A coleta (`cli._proventos`) trava pelo caminho sem abrir; a migração continua dentro da trava, como já era com `--banco`. Os demais comandos não mudam.
+- **D27:** 4 casos xfail estritos falharam no código anterior: com a trava ocupada, o banco era criado; um banco existente era migrado (o cabeçalho mudava); `caminho_padrao` e `migracoes.aplicar` eram chamados; e a função nova não existia. Dois controles já passavam: com a trava livre, o banco padrão é aberto e migrado e a coleta confirma; a pasta com só os bancos antigos segue recusada sem criar o banco.
+- **Teste existente ajustado:** `test_sem_banco_informado_usa_o_banco_unico` (BUG-4-99) substituía `caminho_padrao`; agora substitui `caminho_sem_abrir` e roda com a pasta temporária como diretório corrente, para nunca alcançar o banco da raiz. A asserção não mudou. Os testes novos também rodam numa pasta temporária.
+- **Decisões:** o registro de 17/12 (noite) em `docs/decisoes/decisoes-fase4.md` lista as quatro ressalvas e o item de cada uma.
+- **Revisão:** aprovada. Antes do commit, o registro das decisões deixou de afirmar no presente as ressalvas (b) a (d), ainda sem código, e o teste da função nova passou a rodar numa pasta temporária.
+- **Mutação:** 67/70 (95,7%) nas funções tocadas, com os testes dirigidos: `caminho_sem_abrir` 14/14, `caminho_padrao` 6/6 e `cli._proventos` 47/50. Os sobreviventes ficam em linhas que o item não mudou (o `timeout` da conexão e o `ensure_ascii` da saída).
+- **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Banco real, Agendador e `piloto-bloco2.json` intactos.
