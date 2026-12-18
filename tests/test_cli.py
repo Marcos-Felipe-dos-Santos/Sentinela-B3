@@ -455,7 +455,8 @@ _COLETA = {
 }
 _BASE = {"banco": None, "saida": Path("outputs")}
 _PADROES = {
-    "proventos": _BASE | _COLETA | {"watchlist": None},
+    # D11: a coleta separada tem 1500 s; o fechamento mantém 900 s.
+    "proventos": _BASE | _COLETA | {"watchlist": None, "proventos_limite_segundos": 1500},
     "fechamento": _BASE | _COLETA | {
         "watchlist": None, "as_of": None, "sem_coleta": False, "automatico": False,
     },

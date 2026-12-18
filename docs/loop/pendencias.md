@@ -581,3 +581,4 @@ fora do git.
 - **Rodada inteira de cadastros `{}`.** Se a B3 devolvesse `{}` para todos os emissores, a
   cobertura operacional da D5 chegaria a 100%, sinalizada só pelo aviso de rejeição em massa
   da D6. A cobertura mede respostas operacionais, não proventos disponíveis.
+- 2026-12-18 · F4-P24 · A coleta separada pode durar até 1500 s (D11, ~27 min com o último complemento), mas o fechamento espera a trava da coleta só 20 min (fechamento.ESPERA_DA_COLETA = 1200). Com as duas tarefas disparadas juntas no logon, o fechamento pode desistir com 3, sem linha em fechamentos. A D11 não muda essa espera; decisão do Marcos: manter, ou subir a espera (por exemplo, para 30 min).

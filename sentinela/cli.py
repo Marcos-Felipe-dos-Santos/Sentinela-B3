@@ -426,6 +426,7 @@ def main(argv: list[str] | None = None) -> int:
     from sentinela.services.proventos_semanais import (
         LIMITE_REQUISICOES,
         LIMITE_SEGUNDOS,
+        LIMITE_SEGUNDOS_COLETA,
     )
 
     coleta = comandos.add_parser(
@@ -436,12 +437,13 @@ def main(argv: list[str] | None = None) -> int:
     coleta.add_argument(
         "--watchlist", type=Path, help="um ticker por linha, arquivo local"
     )
-    for comando in (fecha, coleta):
+    # D11: a coleta separada tem 1500 s; o fechamento, 900 s.
+    for comando, prazo in ((fecha, LIMITE_SEGUNDOS), (coleta, LIMITE_SEGUNDOS_COLETA)):
         comando.add_argument(
             "--proventos-limite-requisicoes", type=_inteiro_positivo, default=LIMITE_REQUISICOES
         )
         comando.add_argument(
-            "--proventos-limite-segundos", type=_inteiro_positivo, default=LIMITE_SEGUNDOS
+            "--proventos-limite-segundos", type=_inteiro_positivo, default=prazo
         )
         comando.add_argument("--brutos", type=Path, default=Path("data/fontes/backfill"))
         comando.add_argument(

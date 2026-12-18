@@ -22,6 +22,8 @@ FUSO = ZoneInfo("America/Sao_Paulo")
 DIAS_CONFIRMACAO = 14
 LIMITE_REQUISICOES = 300
 LIMITE_SEGUNDOS = 900
+# D11 de 18/12/2026: as coletas separadas (14h00 e 20h00) têm 1500 s; o fechamento, 900 s.
+LIMITE_SEGUNDOS_COLETA = 1500
 # D10 de 18/12/2026: três timeouts de leitura consecutivos do mesmo endpoint encerram a rodada;
 # toleram duas falhas isoladas e limitam a espera numa sequência lenta.
 LIMITE_TIMEOUTS_ENDPOINT = 3

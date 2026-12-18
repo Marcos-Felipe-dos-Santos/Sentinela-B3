@@ -128,8 +128,8 @@ respondeu em 0,30 s. Não é IPv6 (o servidor não tem registro AAAA) nem a rede
 A tarefa `\Sentinela\Coleta de proventos` roda `scripts/proventos-wsl.sh` às 14h00 e às
 20h00, que chama `python -m sentinela.cli proventos`:
 
-- **Só a fila:** watchlist primeiro, depois o universo, com o mesmo orçamento do fechamento
-  (300 requisições e 900 s), o corte por timeouts e os checkpoints por emissor. Sem
+- **Só a fila:** watchlist primeiro, depois o universo, com 300 requisições e 1500 s (D11 de
+  18/12/2026; o fechamento mantém 900 s), o corte por timeouts e os checkpoints por emissor. Sem
   análise, digest ou linha em `fechamentos`. O fechamento das 08h continua tentando a fila.
 - **Timeouts (D9 e D10, 18/12/2026):** leitura de 30 s no `GetDetail` e no
   `GetListedCashDividends`, e de 120 s no `GetListedSupplementCompany`, que estourava os 30 s a
@@ -167,6 +167,17 @@ $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" 
 Register-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Coleta de proventos" `
   -Action $acao -Trigger $gatilhos -Settings $config -Principal $principal `
   -Description "Sentinela B3: coleta separada de proventos (F4-P06, docs/operacao.md)"
+```
+
+**Limite de 40 min (D11 de 18/12/2026).** Com 1500 s de orçamento, o limite de 30 min da tarefa
+fica curto: a rodada pode passar do prazo em até ~2 min pelo complemento de 120 s, mais a
+abertura do banco. O Marcos decidiu passar o limite a 40 min, alterado só com a autorização
+dele. Comando:
+
+```powershell
+$tarefa = Get-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Coleta de proventos"
+$tarefa.Settings.ExecutionTimeLimit = "PT40M"
+Set-ScheduledTask -InputObject $tarefa
 ```
 
 **Conferir, rodar à mão e remover:**

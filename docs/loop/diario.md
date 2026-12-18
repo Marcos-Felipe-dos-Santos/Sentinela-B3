@@ -3278,3 +3278,23 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Resíduos:** `outputs/F4-P23/` (mutar.py, rodar.sh e logs), fora do git.
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** com o complemento em 120 s, um emissor lento pode levar até ~126 s; o corte por três timeouts do complemento limita a sequência a cerca de 6 min e 18 s. O prazo só é conferido antes de cada requisição: um complemento disparado perto do fim pode passar do prazo em até ~120 s (antes, ~30 s), dentro do limite da tarefa no Agendador.
+
+### F4-P24 — orçamento de 1500 s nas coletas separadas de proventos (BUG-4-111)
+
+- **Executor:** claude-code
+- **Status:** sucesso
+- **Bug:** BUG-4-111, diagnóstico de 18/12/2026. A coleta separada (14h00 e 20h00) tinha o mesmo prazo de 900 s do fechamento, curto com o complemento de 120 s (D9).
+- **Decisão:** Marcos, 18/12/2026 (D11).
+- **O que foi feito:**
+  - `proventos_semanais.LIMITE_SEGUNDOS_COLETA = 1500`.
+  - `cli.main`: o padrão de `--proventos-limite-segundos` passa a ser por comando: 1500 s em `proventos` e 900 s em `fechamento`; 300 requisições nos dois. A opção explícita continua valendo nos dois.
+  - `docs/operacao.md`: o orçamento da coleta separada e o comando do Agendador para o limite de 40 min (`PT40M`), **não aplicado**: fica para a autorização do Marcos.
+  - `tests/regressao/README.md`: BUG-4-111.
+- **D27:** `test_coleta_separada_tem_1500_s` falhou no código anterior (a Fila da coleta recebia 900 s); o controle `test_fechamento_mantem_900_s` já passava. Marca retirada depois da correção.
+- **Teste existente ajustado:** `test_argumentos_e_destino_de_cada_comando[proventos--lidas0]` fixava o padrão antigo de 900 s na coleta, que é o comportamento mudado pela D11. O esperado da coleta passou a 1500 s; o do fechamento segue 900 s, e o caso com opções explícitas não mudou.
+- **Dificuldades:** a primeira tentativa passava o prazo por `_fontes_reais`, mas o parser já preenchia `proventos_limite_segundos` com 900 s, que tinha precedência. Desfeita; o padrão por comando no parser é a forma direta.
+- **Testes:** suíte pelo `scripts/gate.py`; 2 testes novos.
+- **Mutação** (`outputs/F4-P24/mutar.py`, `cli.main`, testes dirigidos): 418/422 (99,1%). As 4 sobreviventes estão em linhas anteriores ao item (textos de ajuda e o nome do comando `backfill`). A constante de módulo fica fora do mutmut.
+- **Resíduos:** `outputs/F4-P24/`, fora do git.
+- **Decisões que ficaram para o Marcos:** (1) autorizar o limite de 40 min da tarefa `\Sentinela\Coleta de proventos` (comando em `docs/operacao.md`); (2) a espera de 20 min do fechamento pela trava da coleta (`ESPERA_DA_COLETA`) ficou menor que a coleta de até 1500 s: pendência registrada.
+- **Para o Marcos revisar:** a pendência da espera da trava.
