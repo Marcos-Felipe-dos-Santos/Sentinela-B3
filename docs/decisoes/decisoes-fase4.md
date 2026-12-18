@@ -622,3 +622,6 @@ uma num item `fix:` próprio, com regressão (F4-P10 em diante):
   uma recusa como rejeição: `issuingCompany` que não é texto, espécie vazia e lista de ISINs com
   qualquer item fora do leiaute são falha de coleta com motivo, sem rejeição gravada e sem
   contribuição à cobertura.
+- **Leiaute sempre checado (BUG-4-104).** O sinal de leiaute do provedor é checado sempre,
+  também com par válido: linha com data ilegível ou valor não finito na mesma resposta é falha
+  de coleta, sem confirmação, sem rejeição e sem coleta elegível.

@@ -168,6 +168,13 @@ class Ciclo:
 
 
 def _validar(relacao: b3.Relacao) -> None:
+    """Falha (`ValueError`) ou `RejeicaoDefinitiva`; sem exceção, a relação é confirmada.
+
+    O desvio de leiaute do provedor vem primeiro, sempre: uma linha malformada na resposta
+    recusa a relação mesmo com um par válido comprovando a identidade (BUG-4-104).
+    """
+    if relacao.leiaute is not None:
+        raise ValueError(relacao.leiaute)
     if (
         not relacao.paginacao_completa or type(relacao.total) is not int
         or relacao.total != len(relacao.registros)
@@ -178,8 +185,6 @@ def _validar(relacao: b3.Relacao) -> None:
         and any(especie_do_isin(isin) for isin in relacao.isins)
     )
     if not relacao.codigo_confere or (relacao.identidade is not None and not vazio_comprovado):
-        if relacao.leiaute is not None:
-            raise ValueError(relacao.leiaute)
         raise b3.RejeicaoDefinitiva(relacao.identidade or "código CVM divergente no GetDetail")
 
 

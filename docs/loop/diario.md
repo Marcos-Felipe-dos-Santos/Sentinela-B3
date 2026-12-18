@@ -3106,3 +3106,18 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Revisão:** aprovada. Ajustes antes do commit: o texto do ISIN dizia «dígito verificador», que o código não calcula; o teste da saúde passou a exigir o estado exato. A revisão lembrou que, com o F4-P12, um item de `otherCodes` fora da forma também derruba uma confirmação; a amostra real fica para aquele item.
 - **Mutação:** 316/334 (94,6%) nas funções tocadas, com os testes dirigidos: `_isins_no_leiaute` 10/10, `_cadastro_no_leiaute` 11/11, `_desvio_de_leiaute` 68/68 e `_coletar_sem_cache` 227/245. Os sobreviventes desta última ficam em linhas que o item não mudou (paginação, conferência do código CVM e textos de erro).
 - **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Nenhum teste existente mudou. Banco real (só leitura), Agendador e `piloto-bloco2.json` intactos.
+
+
+### F4-P12 — desvio de leiaute checado sempre, também com par válido
+
+- **Executor:** claude-code
+- **Bug:** BUG-4-104, bloqueio da auditoria Codex 14 sobre o F4-P09. O provedor sinalizava o desvio de leiaute, mas `_validar` só o consultava quando a guarda já tinha recusado a identidade. Uma relação com um par válido e outra linha sem a data com, ou com valor não finito, era confirmada e gravada em `proventos_coletas`.
+- **Decisão:** Marcos, 17/12/2026 (noite), em `docs/decisoes/decisoes-fase4.md` e na ficha do fechamento, §11.
+- **Entrega:** `_validar` (`sentinela/services/proventos_semanais.py`) confere o desvio de leiaute antes da paginação e da identidade. Vale para a fila (coleta separada e fechamento) e para o ciclo semanal, que usam a mesma função. A cascata de análise não passa por `_validar` e não muda.
+- **Efeito:** a confirmação anterior do emissor fica como estava; a resposta malformada só conta como falha. Vale para todo desvio do provedor, não só data e valor: espécie vazia, `otherCodes` ausente ou com item fora da forma também recusam um par válido.
+- **D27:** 6 casos xfail estritos falharam no código anterior: quatro linhas da relação (data ausente, data impossível, valor `NaN` e `Infinity`), a confirmação anterior preservada e o ciclo semanal. Três já passavam: o controle do par válido sozinho e as duas linhas ruins no complemento, em que a linha extra já derrubava a identidade e caía no desvio.
+- **Teste existente invertido:** `test_desvio_de_leiaute_nao_recusa_relacao_comprovada`, do BUG-4-101, exigia a confirmação nesse cenário; virou `test_desvio_de_leiaute_recusa_ate_a_relacao_comprovada`, que exige a falha. É a expectativa que a decisão muda, apontada pela auditoria.
+- **Amostra real, sem gravar:** com o F4-P11, um item de `otherCodes` fora da forma passa a derrubar também uma confirmação. Antes de fechar o item, o `GetDetail` de 20 emissores confirmados, sorteados da fila: 19 responderam, todos com a chave `otherCodes` e na forma (34 itens), e houve 1 timeout.
+- **Revisão:** aprovada. Antes do commit entraram dois casos de par válido (espécie vazia e `otherCodes` ausente). São controles do alcance: já davam falha no código anterior, porque nesses desvios a identidade também cai; a ficha deixou explícito o alcance, e um auxiliar de teste com nome enganoso foi renomeado.
+- **Mutação:** 27/29 (93,1%) em `_validar`, com os testes dirigidos. Os dois sobreviventes ficam na conferência de paginação, que o item não mudou.
+- **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Banco real, Agendador e `piloto-bloco2.json` intactos.

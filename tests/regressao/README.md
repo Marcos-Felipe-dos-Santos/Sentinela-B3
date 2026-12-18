@@ -492,6 +492,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-101 | A saúde dos proventos ignorava as rejeições definitivas da B3 e punha o rejeitado à frente dos confirmados na fila | Coletas de 12 e 13/12/2026 (95 rejeições e 5 timeouts em 179 tentativas) | D5 de 17/12/2026: rejeição com motivo e data em `proventos_fila`, contada na cobertura | `test_bug_4_101_rejeicao_definitiva_na_saude.py` | F4-P09 | corrigido |
 | BUG-4-102 | A repescagem concorrente gravava `nao_executado` e fazia o backup encadeado sair com 3, deixando D sem cópia | Auditoria Codex 14, 17/12/2026 (ordem reproduzida com `flock` real) | Repescagem sem estado com o fechamento `iniciado`; encadeado espera a trava até 20 min | `test_bug_4_102_backup_sem_copia_na_repescagem.py` | F4-P10 | corrigido |
 | BUG-4-103 | Cadastro, espécie ou lista de ISINs malformados viravam rejeição definitiva e inflavam a cobertura | Auditoria Codex 14, 17/12/2026 (três cenários com 100% de cobertura e saúde `ok`) | Formato conferido de modo estrito antes de classificar a recusa | `test_bug_4_103_leiaute_invalido_conta_como_rejeicao.py` | F4-P11 | corrigido |
+| BUG-4-104 | Um par válido mascarava outra linha malformada na mesma resposta, que era confirmada e gravada | Auditoria Codex 14, 17/12/2026 | O desvio de leiaute do provedor é checado antes da identidade, sempre | `test_bug_4_104_par_valido_mascara_linha_malformada.py` | F4-P12 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

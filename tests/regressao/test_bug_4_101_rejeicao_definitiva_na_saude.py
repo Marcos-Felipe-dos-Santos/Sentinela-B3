@@ -260,12 +260,12 @@ def test_recusa_por_mudanca_de_leiaute_e_falha(conn, opcoes, motivo):
     assert fila.rejeitados(DIA) == (0, None)
 
 
-def test_desvio_de_leiaute_nao_recusa_relacao_comprovada(conn):
-    """O desvio só classifica a recusa; a relação com identidade provada segue confirmada."""
+def test_desvio_de_leiaute_recusa_ate_a_relacao_comprovada(conn):
+    """O desvio recusa a relação mesmo com a identidade provada (BUG-4-104, 17/12 à noite)."""
     fila = _fila(conn, [1], B3())
     obter = fila.obter
 
-    def com_isin_estranho(url):
+    def com_linha_sem_data(url):
         corpo, fonte = obter(url)
         if "/GetListedSupplementCompany/" in url:
             corpo[0]["cashDividends"] = [COMPLEMENTO | {"lastDatePrior": "10/12/2026"}]
@@ -276,8 +276,10 @@ def test_desvio_de_leiaute_nao_recusa_relacao_comprovada(conn):
             }
         return corpo, fonte
 
-    fila.obter = com_isin_estranho
-    assert fila.coletar()["confirmados_na_fila"] == 1
+    fila.obter = com_linha_sem_data
+    resumo = fila.coletar()
+    assert resumo["confirmados_na_fila"] == 0
+    assert (resumo["falhas"], resumo["rejeitados"]) == ({"1": RELACAO}, {})
 
 
 @pytest.mark.parametrize(("rejeitados", "nivel"), [(2, "incidente"), (3, "aviso")])
