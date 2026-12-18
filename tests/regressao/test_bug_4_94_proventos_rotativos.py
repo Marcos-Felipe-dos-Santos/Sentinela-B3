@@ -13,7 +13,7 @@ from sentinela.data.providers import b3_proventos
 from sentinela.data.store import migracoes
 from sentinela.services import fechamento, proventos_semanais
 from tests import test_fechamento
-from tests.regressao.test_pre_piloto_proventos import B3, _ciclo
+from tests.regressao.test_pre_piloto_proventos import B3, _legado
 from tests.test_fechamento import _as_of, _executar
 
 conn = test_fechamento.conn
@@ -102,12 +102,8 @@ def test_migra_ambos_os_ciclos_preservando_tentativas_e_confirmacao(tmp_path):
     with closing(sqlite3.connect(":memory:")) as banco:
         banco.execute("PRAGMA foreign_keys = ON")
         migracoes.aplicar(banco, dire)
-        primeira = _ciclo(banco, date(2026, 12, 7), B3(fora=(2,)))
-        segunda = _ciclo(banco, date(2026, 12, 14), B3(fora=(2,)), universo=(1, 2, 3))
-        for ciclo in (primeira, segunda):
-            with pytest.raises(RuntimeError, match="B3 indisponível"):
-                ciclo.coletar()
-        fonte_1 = segunda.relogio().isoformat()
+        _legado(banco, date(2026, 12, 7), B3(fora=(2,)))
+        fonte_1 = _legado(banco, date(2026, 12, 14), B3(fora=(2,)), universo=(1, 2, 3))
         assert 18 in migracoes.aplicar(banco)
         assert banco.execute("PRAGMA foreign_key_check").fetchall() == []
         assert banco.execute(

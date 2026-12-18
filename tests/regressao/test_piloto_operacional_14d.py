@@ -13,7 +13,7 @@ from requests.exceptions import ReadTimeout
 
 from sentinela.data.store import backup, migracoes
 from sentinela.services import backup_diario, fechamento, proventos_semanais
-from tests.regressao.test_pre_piloto_proventos import B3, _ciclo
+from tests.regressao.test_pre_piloto_proventos import B3, _legado
 from tests.test_fechamento import _as_of, _executar
 
 UNIVERSO = range(1, 340)
@@ -97,7 +97,7 @@ def _copiar_base_pre_piloto(pasta):
     with closing(sqlite3.connect(pasta / "base_sintetica.sqlite")) as origem:
         migracoes.aplicar(origem, antigas)
         # Mesma dimensão e mesmo número de confirmações do ciclo anterior.
-        _ciclo(origem, date(2026, 12, 12), B3(), universo=range(1, 80)).coletar()
+        _legado(origem, date(2026, 12, 12), B3(), universo=range(1, 80))
         origem.execute(
             "INSERT INTO proventos_ciclos (segunda, origem, iniciado) VALUES (?, ?, ?)",
             ("2026-12-14", "sintético", _as_of(date(2026, 12, 14)).isoformat()),

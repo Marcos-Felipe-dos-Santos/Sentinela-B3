@@ -21,7 +21,7 @@ from tests.regressao.test_bug_4_101_rejeicao_definitiva_na_saude import (
     _fila,
     _rejeicoes,
 )
-from tests.regressao.test_pre_piloto_proventos import B3, _ciclo
+from tests.regressao.test_pre_piloto_proventos import B3
 
 conn = test_fechamento.conn
 PAR = COMPLEMENTO | {"lastDatePrior": "10/12/2026"}  # confere com o PROVENTO
@@ -115,14 +115,3 @@ def test_confirmacao_anterior_nao_e_trocada_pela_resposta_malformada(conn):
     assert resumo["falhas"] == {"1": RELACAO}
     assert conn.execute("SELECT coleta FROM proventos_fila").fetchall() == antes
     assert _coletas(conn) == 1
-
-
-def test_ciclo_semanal_tambem_recusa(conn):
-    ciclo = _ciclo(
-        conn, DIA, _com_par((PROVENTO, PROVENTO | {"valueCash": "NaN"})), (1,)
-    )
-    with pytest.raises(
-        RuntimeError, match="relação de proventos da B3 fora do leiaute"
-    ):
-        ciclo.coletar()
-    assert _coletas(conn) == 0

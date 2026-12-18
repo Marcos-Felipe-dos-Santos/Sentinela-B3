@@ -651,3 +651,12 @@ uma num item `fix:` próprio, com regressão (F4-P10 em diante):
   (BUG-4-103), e tratá-lo como rejeição reabriria esse bug. A espécie e as datas e valores da
   relação continuam conferidos depois, como desde o BUG-4-103 e o BUG-4-104: sem nome de
   pregão, a relação nem é consultada.
+- **Ciclo semanal legado fora do escopo (F4-P19).** `proventos_semanais.Ciclo`, inclusive
+  `Ciclo.watchlist` e `Ciclo.coletar`, sai do escopo: a coleta de proventos é só a `Fila`. A
+  busca de 18/12/2026 não achou chamador de produção, CLI, script ou lançador; a única
+  referência era o parâmetro opcional `ciclo_proventos` de `fechamento.fontes_padrao`, que a CLI
+  nunca passava. O código saiu num refactor, com o parâmetro e o campo
+  `Fonte.ultima_coleta_persistida`, que só o ciclo preenchia. A ressalva do BUG-4-109 (a
+  watchlist do ciclo gravava leiaute inválido) cai com ele. As tabelas antigas do banco
+  (`proventos_ciclos`, `proventos_ciclo_emissores`) não são tocadas; os testes de migração
+  geram as mesmas linhas legadas sem o `Ciclo`.

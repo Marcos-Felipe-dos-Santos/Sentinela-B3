@@ -3207,3 +3207,25 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Teste existente ajustado:** `test_cadastro_sem_nome_ou_emissor_e_erro`. O caso `{"tradingName": "", "issuingCompany": "X"}`, sem a chave `otherCodes`, era rejeição só porque a rejeição vinha antes da conferência; agora é falha de ISINs. O caso passou a trazer `otherCodes: None`, o leiaute válido, e o propósito do teste ficou igual. A entrada antiga ganhou um teste próprio, que exige a falha de ISINs e não a rejeição.
 - **Mutação:** 298/320 (93,1%) nas funções tocadas: `_desvio_do_cadastro` 26/26, `_desvio_de_leiaute` 44/44 e `_coletar_sem_cache` 228/250. Os 22 sobreviventes estão em código anterior, como a comparação `codigo_confere`; nenhum está nas linhas novas.
 - **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Banco real, Agendador e `piloto-bloco2.json` intactos.
+
+
+### F4-P19 — retirada do ciclo semanal legado
+
+- **Executor:** claude-code
+- **Decisão:** Marcos, 18/12/2026. O ciclo semanal legado (`proventos_semanais.Ciclo`, inclusive `Ciclo.watchlist` e `Ciclo.coletar`) sai do escopo; a coleta de proventos é só a `Fila`.
+- **Busca:** `git grep` em todo o código, scripts e lançadores (`scripts/*.sh`), fora dos testes. A única referência era o parâmetro opcional `ciclo_proventos` de `fechamento.fontes_padrao`, e a CLI (`cli._fontes_reais`) nunca o passa. Nenhum chamador de produção, CLI, script ou lançador. Só os testes usavam o `Ciclo`.
+- **Retirado (refactor, sem mudança de comportamento da `Fila`):**
+  - a classe `Ciclo`;
+  - o parâmetro `ciclo_proventos` e o ramo dele em `fontes_padrao`;
+  - o campo `Fonte.ultima_coleta_persistida` e o bloco `persistida` de `coletar_e_medir`, que só o ciclo preenchia. Com o campo sempre `None`, o bloco não fazia nada.
+- **Testes:**
+  - Saíram os testes que só exercitavam o `Ciclo`: os 13 de `test_pre_piloto_proventos.py`, com os auxiliares `_ciclo` e `_fechar`, e `test_ciclo_semanal_tambem_recusa` (BUG-4-104), 14 ao todo.
+  - Dois deles cobriam a atomicidade da carga com o checkpoint (interrupção dentro de `gravar_proventos` e checkpoint recusado pelo banco), sem equivalente na `Fila`. Foram portados para a `Fila` no mesmo arquivo: a confirmação e a carga entram juntas ou não entram. Testes novos; nenhum existente mudou.
+  - Os da `Fila` não mudaram.
+  - `test_pre_piloto_proventos.py` mantém a B3 simulada, usada por oito arquivos, e ganhou `_legado`, que grava as linhas do ciclo nas tabelas antigas reaproveitando `_coletar_relacao`, `_validar` e `_gravar_relacao` da `Fila`.
+  - Os dois testes de migração que usavam o `Ciclo` só para gerar dados legados (`test_migra_ambos_os_ciclos_…` e o `_copiar_base_pre_piloto` do piloto de 14 dias) passaram a usar `_legado`, com as mesmas asserções. Conferido antes: o dump de todas as tabelas, nas duas montagens e depois da migração, é idêntico byte a byte ao do `Ciclo`.
+- **Regressão:** BUG-4-91 e BUG-4-92 tinham o teste no `Ciclo`. O registro aponta agora para os testes da `Fila` que cobrem o mesmo comportamento (tentativa diária e limite de timeouts com retomada). A ressalva do BUG-4-109 cai com o ciclo, sem teste.
+- **Banco:** as tabelas antigas (`proventos_ciclos`, `proventos_ciclo_emissores`) não foram tocadas, e nenhuma migração.
+- **Comentário:** `LIMITE_TIMEOUTS_CADASTRO` falava nos «900 s do ciclo»; agora, «da rodada».
+- **Mutação:** `coletar_e_medir`, que perdeu o bloco `persistida`, ficou em 216/256 (84,4%): 204 com os quatro arquivos dirigidos, mais 12 dos 52 sobreviventes mortos quando foram rodados de novo com os 100 arquivos de teste que importam o fechamento. `fontes_padrao` só perdeu o ramo do ciclo; o resto não mudou desde a medição do F4-P15 (738/827, 89,2%).
+- **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`: 6774 → 6762 passed (14 saem, 2 entram), 1 skipped e 1 xfailed iguais. Golden igual. `vulture` sem código morto novo.
