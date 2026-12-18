@@ -3260,3 +3260,21 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Resíduos:** nenhum.
 - **Decisões que ficaram para o Marcos:** a alteração do limite da tarefa de coleta no Agendador (D11) espera a autorização dele.
 - **Para o Marcos revisar:** o texto das cinco decisões.
+
+### F4-P23 — timeout de leitura e corte por endpoint na coleta de proventos (BUG-4-110)
+
+- **Executor:** claude-code
+- **Status:** sucesso
+- **Bug:** BUG-4-110, diagnóstico de 18/12/2026. O `GetListedSupplementCompany` estourava os 30 s a qualquer hora; o corte de três timeouts só contava o `GetDetail`, que respondia e zerava o contador. Cada emissor gastava cerca de 36 s, e as rodadas de 17/12 20h00, 18/12 08h00 e 14h00 acabaram pelo prazo de 900 s com 76, 72 e 77 requisições e 0, 0 e 6 confirmações.
+- **Decisão:** Marcos, 18/12/2026 (D9 e D10).
+- **O que foi feito:**
+  - `b3_proventos`: `endpoint(url)` (o primeiro segmento depois da base, porque o base64 dos parâmetros pode conter "/"; achado da revisão) e `timeout_de(url)`; o `obter_json` lê com 30 s no `GetDetail` e no `GetListedCashDividends` e com 120 s no `GetListedSupplementCompany` (`TIMEOUT_COMPLEMENTO`). Vale para todo chamador do `obter_json`, inclusive os scripts.
+  - `proventos_semanais.Orcamento`: o contador virou um por endpoint (`timeouts: dict`). Três `ReadTimeout` consecutivos do mesmo endpoint encerram a rodada (`LIMITE_TIMEOUTS_ENDPOINT`, que substitui `LIMITE_TIMEOUTS_CADASTRO`). Outra resposta do endpoint, sucesso ou outro erro, zera só o contador dele, como o `GetDetail` já fazia.
+  - `docs/operacao.md` (coleta separada) e `tests/regressao/README.md` (BUG-4-110).
+- **D27:** 4 casos em xfail estrito falharam no código anterior: complemento lento (a rodada seguia até o prazo, com 25 emissores), relação lenta, `GetDetail` que responde não zera o contador do complemento, e o timeout de 120 s do complemento. Dois controles já passavam: o corte do `GetDetail` e o sucesso do próprio endpoint que zera o contador. Marcas retiradas depois da correção.
+- **Dificuldades:** o `ruff format` reformatava linhas alheias dos dois módulos (o formatador usa 88 colunas; os módulos seguem 100). Desfeito: o diff de produção traz só as linhas do item; o formato vale nos dois arquivos de teste novos. O teste do piloto de 14 dias roda num subprocesso e não serve na mutação; ficou fora da seleção dirigida.
+- **Testes:** suíte pelo `scripts/gate.py`; 12 testes novos (6 na regressão, 6 em `tests/test_orcamento_proventos.py`, um deles com "/" no base64 do nome de pregão).
+- **Mutação** (`outputs/F4-P23/mutar.py`, testes dirigidos): 45/57 (79%) → 56/58 (96,6%) com `tests/test_orcamento_proventos.py` e o `endpoint` corrigido: `endpoint` 8/10, `timeout_de` 5/5, `obter_json` 15/15, `Orcamento.encerrado` 3/3, `Orcamento.esgotado` 3/3 e `Orcamento.obter` 22/22. As 2 sobreviventes são equivalentes: `split("/")` e `split("/", 2)` dão o mesmo primeiro segmento.
+- **Resíduos:** `outputs/F4-P23/` (mutar.py, rodar.sh e logs), fora do git.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:** com o complemento em 120 s, um emissor lento pode levar até ~126 s; o corte por três timeouts do complemento limita a sequência a cerca de 6 min e 18 s. O prazo só é conferido antes de cada requisição: um complemento disparado perto do fim pode passar do prazo em até ~120 s (antes, ~30 s), dentro do limite da tarefa no Agendador.

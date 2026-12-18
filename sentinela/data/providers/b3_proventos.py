@@ -50,7 +50,10 @@ from sentinela.data.cache_leitura import CacheCopia, IdentidadeLeitor
 URL_BASE = "https://sistemaswebb3-listados.b3.com.br/listedCompaniesProxy/CompanyCall"
 POR_PAGINA = 120
 MAX_PAGINAS = 50
+# D9 de 18/12/2026: leitura de 30 s no cadastro e na relação; o complemento, que estourava os
+# 30 s a qualquer hora, tem 120 s.
 TIMEOUT = 30
+TIMEOUT_COMPLEMENTO = 120
 # Decisão 30: "S/A", "S.A." e "S.A" isolados viram "SA"; o resto do nome não muda.
 _SOCIEDADE_ANONIMA = re.compile(r"(?<![A-Z0-9])S[/.]A\.?(?![A-Z0-9])")
 TAMANHO_ISIN = 12
@@ -84,9 +87,24 @@ def _isins(detalhe: dict) -> tuple[str, ...]:
     )
 
 
+def endpoint(endereco: str) -> str:
+    """Nome do método do serviço na URL (`GetDetail`, `GetListedCashDividends`...).
+
+    O primeiro segmento depois da base: o base64 dos parâmetros pode conter "/".
+    """
+    return endereco.removeprefix(f"{URL_BASE}/").split("/", 1)[0]
+
+
+def timeout_de(endereco: str) -> int:
+    """Timeout de leitura do endpoint da URL (D9)."""
+    if endpoint(endereco) == "GetListedSupplementCompany":
+        return TIMEOUT_COMPLEMENTO
+    return TIMEOUT
+
+
 def obter_json(endereco: str) -> tuple[Any, dict]:
     """Corpo JSON e a fonte (URL, bytes e SHA-256 da resposta)."""
-    resposta = requests.get(endereco, timeout=TIMEOUT)
+    resposta = requests.get(endereco, timeout=timeout_de(endereco))
     resposta.raise_for_status()
     corpo = resposta.content
     return json.loads(corpo), {

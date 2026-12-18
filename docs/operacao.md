@@ -129,8 +129,14 @@ A tarefa `\Sentinela\Coleta de proventos` roda `scripts/proventos-wsl.sh` às 14
 20h00, que chama `python -m sentinela.cli proventos`:
 
 - **Só a fila:** watchlist primeiro, depois o universo, com o mesmo orçamento do fechamento
-  (300 requisições e 900 s), o corte de três timeouts e os checkpoints por emissor. Sem
+  (300 requisições e 900 s), o corte por timeouts e os checkpoints por emissor. Sem
   análise, digest ou linha em `fechamentos`. O fechamento das 08h continua tentando a fila.
+- **Timeouts (D9 e D10, 18/12/2026):** leitura de 30 s no `GetDetail` e no
+  `GetListedCashDividends`, e de 120 s no `GetListedSupplementCompany`, que estourava os 30 s a
+  qualquer hora. Três timeouts de leitura consecutivos do mesmo endpoint encerram a rodada;
+  outra resposta do endpoint zera só o contador dele. Antes, só o `GetDetail` contava: ele
+  respondia, o complemento estourava, e a rodada acabava pelo prazo com quase nenhuma
+  confirmação (BUG-4-110).
 - **Ponto-no-tempo:** nada muda. A análise de D só usa coleta anterior a D, então o que
   entra às 14h ou às 20h de D vale a partir do fechamento de D+1.
 - **Sem sobreposição:** a trava `<banco>.proventos.lock`. Com um fechamento ou outra coleta em

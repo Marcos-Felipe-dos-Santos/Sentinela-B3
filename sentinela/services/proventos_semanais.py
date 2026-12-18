@@ -22,9 +22,9 @@ FUSO = ZoneInfo("America/Sao_Paulo")
 DIAS_CONFIRMACAO = 14
 LIMITE_REQUISICOES = 300
 LIMITE_SEGUNDOS = 900
-# Três cadastros consecutivos toleram duas falhas isoladas e limitam a espera
-# de leitura nessa sequência a cerca de 90 s dos 900 s da rodada.
-LIMITE_TIMEOUTS_CADASTRO = 3
+# D10 de 18/12/2026: três timeouts de leitura consecutivos do mesmo endpoint encerram a rodada;
+# toleram duas falhas isoladas e limitam a espera numa sequência lenta.
+LIMITE_TIMEOUTS_ENDPOINT = 3
 # D6 de 17/12/2026 (noite): aviso quando mais de 80% das respostas definitivas de uma rodada
 # forem rejeições. Cada `Fila.coletar` é uma rodada, gravada ao lado do banco; a saúde olha as
 # rodadas das últimas 24 h. O cálculo da cobertura (D5) não muda.
@@ -100,29 +100,32 @@ class Orcamento:
     prazo: float
     transporte: Callable[[str], tuple[Any, dict]]
     requisicoes: int = 0
-    timeouts: int = 0
+    # Timeouts de leitura consecutivos por endpoint (D10); outra resposta zera só o dele.
+    timeouts: dict[str, int] = field(default_factory=dict)
 
     def esgotado(self) -> bool:
         return self.requisicoes >= self.limite or monotonic() >= self.prazo
 
     def encerrado(self) -> bool:
-        return self.timeouts >= LIMITE_TIMEOUTS_CADASTRO or self.esgotado()
+        return (
+            any(n >= LIMITE_TIMEOUTS_ENDPOINT for n in self.timeouts.values())
+            or self.esgotado()
+        )
 
     def obter(self, url: str) -> tuple[Any, dict]:
         if self.esgotado():
             raise TimeoutError("orçamento de proventos esgotado")
         self.requisicoes += 1
-        if "/GetDetail/" not in url:
-            return self.transporte(url)
+        metodo = b3.endpoint(url)
         try:
             resposta = self.transporte(url)
         except ReadTimeout:
-            self.timeouts += 1
+            self.timeouts[metodo] = self.timeouts.get(metodo, 0) + 1
             raise
         except Exception:
-            self.timeouts = 0
+            self.timeouts[metodo] = 0
             raise
-        self.timeouts = 0
+        self.timeouts[metodo] = 0
         return resposta
 
 
