@@ -66,8 +66,9 @@ BLOQUEIO = "bloqueio"
 
 MOTIVO_SOBREPOSICAO = "outro fechamento em andamento (trava do banco)"
 MOTIVO_COLETA_PRESA = "coleta de proventos em andamento além do prazo de espera"
-# A coleta separada tem orçamento de 900 s; a folga cobre a última requisição e a gravação.
-ESPERA_DA_COLETA = 1200
+# D15 de 18/12/2026 (noite): 45 min, mais que o limite de 40 min da tarefa de coleta (D14),
+# que tem orçamento de 1500 s mais o último complemento de até 120 s (D9, D11).
+ESPERA_DA_COLETA = 2700
 
 
 @dataclass(frozen=True)

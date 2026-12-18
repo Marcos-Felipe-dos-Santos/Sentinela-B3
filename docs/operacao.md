@@ -142,7 +142,8 @@ A tarefa `\Sentinela\Coleta de proventos` roda `scripts/proventos-wsl.sh` às 14
 - **Sem sobreposição:** a trava `<banco>.proventos.lock`. Com um fechamento ou outra coleta em
   curso, a coleta sai com 3 sem consultar a B3 e sem abrir nem migrar o banco: sem `--banco`,
   ela trava pelo caminho do banco padrão e só depois o abre (BUG-4-105). O fechamento que encontra uma coleta em
-  curso espera por ela até 20 min (por exemplo, com as duas tarefas disparadas no logon).
+  curso espera por ela até 45 min (D15 de 18/12/2026, mais que o limite de 40 min da tarefa de
+  coleta; antes, 20 min), por exemplo com as duas tarefas disparadas no logon.
   Passado esse prazo, registra a tentativa e sai com 3, sem linha em `fechamentos`: rode o
   fechamento à mão no mesmo dia, depois de conferir se há uma coleta presa
   (`pgrep -af "sentinela.cli proventos"`).

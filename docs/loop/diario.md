@@ -3353,3 +3353,22 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Resíduos:** nenhum.
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** a coleta das 20h00 de 18/12 já roda com o limite novo e com o código de `b9516a9`.
+
+### F4-P28 — espera de 45 min do fechamento pela trava da coleta (BUG-4-114)
+
+- **Executor:** claude-code
+- **Status:** sucesso
+- **Bug:** BUG-4-114, pendência do F4-P24. O fechamento esperava a trava da coleta de proventos só 20 min (`ESPERA_DA_COLETA = 1200`). A coleta separada pode durar até 1500 s, mais o último complemento de até 120 s, e a tarefa vai até 40 min (D14). Com as duas tarefas disparadas juntas no logon, o fechamento desistia com saída 3, sem linha em `fechamentos`.
+- **Decisão:** Marcos, 18/12/2026 (noite), D15.
+- **O que foi feito:**
+  - `fechamento.ESPERA_DA_COLETA = 2700` (45 min), com o comentário da D15.
+  - `docs/operacao.md` (coleta separada), a ficha (§13, D15) e `tests/regressao/README.md` (BUG-4-114).
+  - `pendencias.md`: linha de resolução da pendência do F4-P24.
+  - `scripts/fechamento-wsl.sh`: o comentário do cabeçalho sobre a saída 3 passou de 20 para 45 min (apontado pela revisão).
+- **D27:** 5 casos em xfail estrito falharam com os 20 min: a coleta que solta a trava aos 21, 27, 40 e 44 min libera o fechamento, e a coleta presa desiste exatamente aos 45 min. Os 2 controles (5 e 19 min) já passavam. Marcas retiradas depois da correção.
+- **Teste existente ajustado:** `test_coleta_presa_alem_do_prazo_vira_tentativa_registrada` (BUG-4-99) roteirizava o relógio com o prazo antigo fixo (`0, 1199, 1200`). Passou a ler `fechamento.ESPERA_DA_COLETA` (`0, prazo - 1, prazo`), com o mesmo propósito e as mesmas asserções.
+- **Testes:** suíte pelo `scripts/gate.py`; 7 casos novos.
+- **Mutação** (`outputs/F4-P28/mutar.py`, testes dirigidos): a mudança é uma constante de módulo, que o mutmut não muta. A regressão a fixa pelo comportamento (44 min libera, 45 min desiste). `_executar_com_trava`, que a usa, ficou em 56/65 (86,2%). As 9 sobreviventes estão no ramo do banco em memória, anterior ao item e fora da seleção dirigida, ou são trocas de caixa no `PRAGMA`. O `trava_da_coleta`, gerador decorado com `@contextmanager`, não gera mutantes.
+- **Resíduos:** `outputs/F4-P28/`, fora do git.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:** com 45 min de espera, um fechamento disparado junto com a coleta pode começar até 45 min depois.

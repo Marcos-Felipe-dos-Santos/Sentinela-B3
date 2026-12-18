@@ -268,7 +268,8 @@ def test_fechamento_espera_a_coleta_terminar(ambiente, monkeypatch):
 
 def test_coleta_presa_alem_do_prazo_vira_tentativa_registrada(ambiente, monkeypatch):
     banco, _, tmp = ambiente
-    relogio = iter((0, 1199, 1200))
+    prazo = fechamento.ESPERA_DA_COLETA
+    relogio = iter((0, prazo - 1, prazo))
     esperas = []
     monkeypatch.setattr(fechamento, "monotonic", lambda: next(relogio), raising=False)
     monkeypatch.setattr(fechamento, "sleep", esperas.append, raising=False)
