@@ -35,8 +35,11 @@ def conn(tmp_path):
 
 
 def _rodadas(tmp_path):
+    """As rodadas como a D6 as lê; o registro por requisição (D12) tem teste próprio."""
     arquivo = tmp_path / "sentinela_store.db.proventos.rodadas"
-    return [json.loads(linha) for linha in arquivo.read_text().splitlines()]
+    linhas = [json.loads(linha) for linha in arquivo.read_text().splitlines()]
+    assert all(isinstance(linha.pop("requisicoes"), list) for linha in linhas)
+    return linhas
 
 
 @pytest.mark.parametrize(

@@ -14,6 +14,7 @@ COMPLEMENTO = b3_proventos.url("GetListedSupplementCompany", {"issuingCompany": 
 def agora(monkeypatch):
     relogio = [0.0]
     monkeypatch.setattr(proventos_semanais, "monotonic", lambda: relogio[0])
+    monkeypatch.setattr(proventos_semanais, "perf_counter", lambda: relogio[0])
     return relogio
 
 
@@ -90,3 +91,44 @@ def test_fonte_traz_a_url_consultada(monkeypatch):
     assert corpo == []
     assert fonte["url"] == COMPLEMENTO
     assert fonte["bytes"] == 2
+
+
+@pytest.mark.parametrize(
+    ("erro", "resultado"),
+    [
+        (ReadTimeout("lento"), "timeout"),
+        (HTTPError("503"), "http"),
+        (ValueError("JSON ilegível"), "leiaute"),
+        (TypeError("corpo"), "leiaute"),
+        (OSError("conexão recusada"), "conexao"),
+    ],
+)
+def test_registro_classifica_a_falha(agora, erro, resultado):
+    def transporte(url):
+        agora[0] += 0.12345
+        raise erro
+
+    orcamento = Orcamento(300, 900, transporte)
+    orcamento.emissor = 7
+    with pytest.raises(type(erro)):
+        orcamento.obter(COMPLEMENTO)
+    assert orcamento.registro == [
+        {
+            "endpoint": "GetListedSupplementCompany",
+            "emissor": 7,
+            "duracao_s": 0.123,
+            "resultado": resultado,
+        }
+    ]
+
+
+def test_recusa_de_leiaute_so_marca_o_proprio_emissor(agora):
+    orcamento = Orcamento(300, 900, lambda url: ({}, {}))
+    orcamento.recusar_leiaute(1)  # sem requisição, nada a marcar
+    assert orcamento.registro == []
+    orcamento.emissor = 1
+    orcamento.obter(COMPLEMENTO)
+    orcamento.recusar_leiaute(2)
+    assert orcamento.registro[-1]["resultado"] == "sucesso"
+    orcamento.recusar_leiaute(1)
+    assert orcamento.registro[-1]["resultado"] == "leiaute"

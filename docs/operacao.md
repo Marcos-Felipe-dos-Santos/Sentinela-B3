@@ -207,6 +207,15 @@ ser apagado sem efeito na análise, e a saúde perde só as rodadas apagadas; il
 o fechamento (linha fora do formato é ignorada). A mesma rodada pode avisar na própria coleta e de
 novo em cada fechamento das 24 h seguintes.
 
+**Registro por requisição (D12, 18/12/2026).** A linha de cada rodada traz também
+`requisicoes`: uma entrada por requisição, com `endpoint`, `emissor` (código CVM), `duracao_s` e
+`resultado` (`sucesso`, `timeout`, `http`, `leiaute` ou `conexao`). Entram as requisições da
+watchlist e as do universo, na ordem em que saíram. A duração inclui a pausa de 2 s entre
+requisições; a requisição barrada pelo orçamento não sai e não entra no registro. Uma resposta
+que chegou, mas foi recusada pelo leiaute na coleta, marca como
+`leiaute` a última requisição do emissor. A leitura da D6 continua só com o início e as
+contagens; o registro serve ao diagnóstico (por exemplo, qual endpoint estourou o tempo).
+
 **Saúde da watchlist:** o fechamento mede a fonte `proventos_watchlist` só pelas coletas dos
 fechamentos. Uma watchlist confirmada às 14h ou às 20h que falhe às 08h ainda acumula atraso e
 pode abrir incidente; os dados coletados valem para a análise mesmo assim. Sem o arquivo da

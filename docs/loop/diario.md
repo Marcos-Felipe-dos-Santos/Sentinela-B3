@@ -3298,3 +3298,24 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Resíduos:** `outputs/F4-P24/`, fora do git.
 - **Decisões que ficaram para o Marcos:** (1) autorizar o limite de 40 min da tarefa `\Sentinela\Coleta de proventos` (comando em `docs/operacao.md`); (2) a espera de 20 min do fechamento pela trava da coleta (`ESPERA_DA_COLETA`) ficou menor que a coleta de até 1500 s: pendência registrada.
 - **Para o Marcos revisar:** a pendência da espera da trava.
+
+### F4-P25 — registro por requisição nas rodadas de proventos (BUG-4-112)
+
+- **Executor:** claude-code
+- **Status:** sucesso
+- **Bug:** BUG-4-112, diagnóstico de 18/12/2026. A rodada não registrava as requisições: o endpoint de cada timeout teve de ser reconstruído pelos intervalos de `ultima_tentativa` entre os emissores.
+- **Decisão:** Marcos, 18/12/2026 (D12).
+- **O que foi feito:**
+  - `proventos_semanais.Orcamento`: cada requisição grava `endpoint`, `emissor` (código CVM em curso), `duracao_s` (3 casas, por um relógio próprio, `perf_counter`, com a pausa de 2 s do transporte) e `resultado`. Os resultados são `sucesso`, `timeout`, `http`, `leiaute` (corpo ilegível no transporte) e `conexao`. O último não estava na lista da D12, mas o erro de rede precisava de um nome.
+  - A recusa de leiaute na coleta (cadastro, relação ou complemento fora do formato) marca como `leiaute` a última requisição do emissor (`recusar_leiaute`, chamado por `Fila._tentar_no_orcamento`). A rejeição definitiva não marca nada.
+  - A linha da rodada em `<banco>.proventos.rodadas` ganhou `requisicoes`, com as requisições da watchlist e do universo na ordem em que saíram.
+  - `rodadas_rejeitadas` (D6) devolve só o início e as contagens, como antes. Sem isso, a lista de requisições iria para a saúde do fechamento.
+  - `docs/operacao.md` e `tests/regressao/README.md` (BUG-4-112).
+- **D27:** `test_rodada_registra_cada_requisicao` falhou no código anterior (`KeyError: 'requisicoes'`) e passou depois da correção.
+- **Teste existente ajustado:** o auxiliar `_rodadas` de `tests/test_rejeicao_em_massa.py` compara a linha inteira do arquivo. Agora tira `requisicoes`, exigindo que seja lista, e compara a visão da D6; o auxiliar ganhou essa conferência de tipo, e as asserções dos testes não mudaram. Os dois testes da saúde (`rodadas_com_rejeicao_em_massa`) passaram sem mudança, com a leitura limitada às três chaves.
+- **Dificuldades:** a primeira versão media a duração com o `monotonic` do prazo, e o teste do BUG-4-94, que roteiriza as leituras desse relógio, quebrou no gate. A duração passou a usar o `perf_counter`; o prazo lê o relógio como antes, e nenhum teste existente mudou por isso.
+- **Testes:** suíte pelo `scripts/gate.py`; 1 regressão e 2 testes novos em `tests/test_orcamento_proventos.py` (6 casos: 5 classificações e a recusa de leiaute).
+- **Mutação** (`outputs/F4-P25/mutar.py`, testes dirigidos): 190/212 (89,6%) → 197/212 (92,9%) com os casos de classificação e de recusa. Por função: `_resultado` 8/8, `Orcamento.obter` 45/45, `_anotar` 15/15, `recusar_leiaute` 20/20, `_tentar_no_orcamento` 9/9, `Fila.coletar` 49/49, `rodadas_rejeitadas` 47/50 e `Fila.watchlist` 4/16. As 15 sobreviventes estão em linhas anteriores ao item: o `decode("utf-8")` das rodadas, equivalente, e as mensagens e chaves da `watchlist`, fora da seleção dirigida.
+- **Resíduos:** `outputs/F4-P25/`, fora do git.
+- **Decisões que ficaram para o Marcos:** nenhuma nova.
+- **Para o Marcos revisar:** a recusa de leiaute marca a última requisição do emissor, que pode não ser a do campo defeituoso; a requisição barrada pelo orçamento não sai e não entra no registro; o resultado `conexao`, fora da lista da D12; e o tamanho da linha da rodada (~90 bytes por requisição, até ~27 KB com 300 requisições).

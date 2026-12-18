@@ -7,11 +7,11 @@ from datetime import UTC, date, datetime, time, timedelta
 from functools import cached_property
 from pathlib import Path
 from sqlite3 import Connection
-from time import monotonic
+from time import monotonic, perf_counter
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from requests.exceptions import ReadTimeout
+from requests.exceptions import HTTPError, ReadTimeout
 
 from sentinela.data.proventos_b3 import especie_do_isin
 from sentinela.data.providers import b3_proventos as b3
@@ -89,6 +89,17 @@ def _motivo(erro: Exception) -> str:
     return f"{type(erro).__name__}: {erro}"
 
 
+def _resultado(erro: Exception) -> str:
+    """Resultado de uma requisição que falhou (D12): timeout, HTTP, leiaute ou conexão."""
+    if isinstance(erro, ReadTimeout):
+        return "timeout"
+    if isinstance(erro, HTTPError):
+        return "http"
+    if isinstance(erro, ValueError | TypeError):
+        return "leiaute"
+    return "conexao"
+
+
 def _janela(dia: date) -> tuple[str, str]:
     """Os 14 dias até `dia`, inclusive: [início, fim) na meia-noite de São Paulo."""
     inicio = datetime.combine(dia - timedelta(days=DIAS_CONFIRMACAO), time.min, FUSO)
@@ -104,6 +115,9 @@ class Orcamento:
     requisicoes: int = 0
     # Timeouts de leitura consecutivos por endpoint (D10); outra resposta zera só o dele.
     timeouts: dict[str, int] = field(default_factory=dict)
+    # D12: uma entrada por requisição, com o emissor em curso.
+    emissor: int | None = None
+    registro: list[dict] = field(default_factory=list)
 
     def esgotado(self) -> bool:
         return self.requisicoes >= self.limite or monotonic() >= self.prazo
@@ -119,16 +133,37 @@ class Orcamento:
             raise TimeoutError("orçamento de proventos esgotado")
         self.requisicoes += 1
         metodo = b3.endpoint(url)
+        inicio = perf_counter()
         try:
             resposta = self.transporte(url)
-        except ReadTimeout:
+        except ReadTimeout as erro:
+            self._anotar(metodo, inicio, _resultado(erro))
             self.timeouts[metodo] = self.timeouts.get(metodo, 0) + 1
             raise
-        except Exception:
+        except Exception as erro:
+            self._anotar(metodo, inicio, _resultado(erro))
             self.timeouts[metodo] = 0
             raise
+        self._anotar(metodo, inicio, "sucesso")
         self.timeouts[metodo] = 0
         return resposta
+
+    def _anotar(self, metodo: str, inicio: float, resultado: str) -> None:
+        """A duração (relógio próprio, fora do prazo) inclui a pausa do transporte."""
+        self.registro.append(
+            {
+                "endpoint": metodo,
+                "emissor": self.emissor,
+                "duracao_s": round(perf_counter() - inicio, 3),
+                "resultado": resultado,
+            }
+        )
+
+    def recusar_leiaute(self, emissor: int) -> None:
+        """A recusa de leiaute da coleta marca a última requisição do emissor (D12)."""
+        ultima = self.registro[-1] if self.registro else {}
+        if ultima.get("emissor") == emissor and ultima["resultado"] == "sucesso":
+            ultima["resultado"] = "leiaute"
 
 
 @dataclass
@@ -188,6 +223,15 @@ class Fila:
             _gravar_relacao(self.conn, codigo, relacao)
         return None
 
+    def _tentar_no_orcamento(self, codigo: int) -> Exception | None:
+        self.orcamento.emissor = codigo
+        erro = self._tentar(codigo, self.orcamento.obter)
+        if isinstance(erro, ValueError | TypeError) and not isinstance(
+            erro, b3.RejeicaoDefinitiva
+        ):
+            self.orcamento.recusar_leiaute(codigo)
+        return erro
+
     @cached_property
     def orcamento(self) -> Orcamento:
         return Orcamento(
@@ -200,7 +244,7 @@ class Fila:
             if self.orcamento.encerrado():
                 falhas[str(codigo)] = "limite da coleta de proventos atingido"
                 continue
-            erro = self._tentar(codigo, self.orcamento.obter)
+            erro = self._tentar_no_orcamento(codigo)
             self._priorizados.add(codigo)
             if erro is not None:
                 falhas[str(codigo)] = _motivo(erro)
@@ -216,7 +260,7 @@ class Fila:
         for codigo in self._pendentes():
             if orcamento.encerrado():
                 break
-            erro = self._tentar(codigo, orcamento.obter)
+            erro = self._tentar_no_orcamento(codigo)
             if erro is None:
                 confirmados += 1
             elif isinstance(erro, b3.RejeicaoDefinitiva):
@@ -233,6 +277,7 @@ class Fila:
             "inicio": self.inicio.isoformat(),
             "confirmados": confirmados,
             "rejeitados": len(rejeitados),
+            "requisicoes": orcamento.registro,
         }
         if rejeicao_em_massa(confirmados, len(rejeitados)):
             resumo["aviso"] = aviso_da_rodada(rodada)
@@ -279,7 +324,11 @@ class Fila:
             if rejeicao_em_massa(*contagens) and (
                 self.inicio - JANELA_RODADAS < inicio <= self.inicio
             ):
-                rodadas.append(rodada)
+                # Só o que a D6 usa; o registro por requisição (D12) fica no arquivo.
+                rodadas.append(
+                    {"inicio": rodada["inicio"], "confirmados": contagens[0],
+                     "rejeitados": contagens[1]}
+                )  # fmt: skip
         return rodadas
 
     def cobertura(self, dia: date) -> tuple[int, int, str | None]:
