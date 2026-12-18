@@ -3229,3 +3229,13 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Comentário:** `LIMITE_TIMEOUTS_CADASTRO` falava nos «900 s do ciclo»; agora, «da rodada».
 - **Mutação:** `coletar_e_medir`, que perdeu o bloco `persistida`, ficou em 216/256 (84,4%): 204 com os quatro arquivos dirigidos, mais 12 dos 52 sobreviventes mortos quando foram rodados de novo com os 100 arquivos de teste que importam o fechamento. `fontes_padrao` só perdeu o ramo do ciclo; o resto não mudou desde a medição do F4-P15 (738/827, 89,2%).
 - **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`: 6774 → 6762 passed (14 saem, 2 entram), 1 skipped e 1 xfailed iguais. Golden igual. `vulture` sem código morto novo.
+
+
+### F4-P20 — leituras do F4-P18 decididas
+
+- **Executor:** claude-code
+- **Decisão:** Marcos, 18/12/2026. Confirmou as duas leituras que o F4-P18 deixou pendentes.
+- **Entrega:** em `docs/decisoes/decisoes-fase4.md`, seção de 18/12/2026, as duas leituras passam a decididas:
+  - o controle de rejeição legítima é o cadastro inteiro vazio `{}`; `otherCodes: {}` num cadastro completo é falha de leiaute (BUG-4-103);
+  - a espécie fica fora da conferência antecipada porque vem na relação, e segue conferida depois.
+- **Sem código:** o comportamento e os testes do F4-P18 já seguiam essas leituras. Banco, Agendador e `piloto-bloco2.json` intactos.

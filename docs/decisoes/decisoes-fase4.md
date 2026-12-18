@@ -645,12 +645,14 @@ uma num item `fix:` próprio, com regressão (F4-P10 em diante):
   (nome de pregão, emissor, código CVM e ISINs) roda antes de qualquer rejeição antecipada.
   Cadastro incompleto e malformado ao mesmo tempo é falha de coleta com o motivo de leiaute, sem
   rejeição gravada e sem contribuição à cobertura. O cadastro inteiro vazio (`{}`) segue
-  rejeição legítima. Leitura do executor, a confirmar pelo Marcos: o controle «`otherCodes`
-  `{}` com os demais campos bem formados» da instrução foi lido como o `{}` do relatório, o
-  cadastro inteiro vazio; `otherCodes: {}` num cadastro completo continua falha de leiaute
-  (BUG-4-103), e tratá-lo como rejeição reabriria esse bug. A espécie e as datas e valores da
-  relação continuam conferidos depois, como desde o BUG-4-103 e o BUG-4-104: sem nome de
-  pregão, a relação nem é consultada.
+  rejeição legítima.
+  - **Decidido pelo Marcos em 18/12/2026 (controle):** o controle de rejeição legítima é o
+    cadastro inteiro vazio `{}`; `otherCodes: {}` num cadastro completo é falha de leiaute
+    (BUG-4-103). A leitura do executor, antes pendente, ficou confirmada.
+  - **Decidido pelo Marcos em 18/12/2026 (espécie):** a espécie fica fora da conferência
+    antecipada porque vem na relação, e não no cadastro; segue conferida depois, com as datas e
+    os valores da relação, como desde o BUG-4-103 e o BUG-4-104. Sem nome de pregão, a relação
+    nem é consultada.
 - **Ciclo semanal legado fora do escopo (F4-P19).** `proventos_semanais.Ciclo`, inclusive
   `Ciclo.watchlist` e `Ciclo.coletar`, sai do escopo: a coleta de proventos é só a `Fila`. A
   busca de 18/12/2026 não achou chamador de produção, CLI, script ou lançador; a única
