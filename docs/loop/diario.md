@@ -3172,3 +3172,19 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Entrega:** o cabeçalho de `docs/loop/auditorias/proposta-baixa-incidentes-2026-12-17.md` diz que o arquivo estava intacto quando a proposta foi escrita (commit `c9b3a84`, 80 incidentes abertos) e que a baixa autorizada foi aplicada depois, no mesmo dia: 54 `resolvido` com a justificativa do grupo e 26 abertos. Contagem reconferida em `outputs/fechamento/incidentes.jsonl` antes do commit.
 - **Sem código:** banco, Agendador, `incidentes.jsonl` e `piloto-bloco2.json` intactos.
 - **Errata do F4-P15:** no diário do F4-P15, «tupla vazia» passou a «`(None, None)`», como apontou a revisão (o valor padrão de `ultimas_respostas`).
+
+
+### F4-P17 — aviso de rejeição em massa (D6) e registro da D7 e da D8
+
+- **Executor:** claude-code
+- **Decisões:** Marcos, 17/12/2026 (noite). D6: aviso de saúde quando mais de 80% das respostas definitivas de uma rodada forem rejeições, sem mudar o cálculo da D5. D7: janela de cobertura mantida em «até 14 dias de idade». D8: o piloto começa no primeiro fechamento automático `concluido` com SHA igual ou descendente do novo aceite que virá da correção da auditoria Codex 14 (F4-P10 em diante); os concluídos anteriores são ensaio.
+- **Entrega (D6), sem migração:**
+  - Cada `Fila.coletar` grava a rodada (início, confirmados, rejeitados) em `<banco>.proventos.rodadas`, ao lado do banco e ignorado pelo git (`.gitignore`). Banco em memória não grava.
+  - Com rejeição em massa, o resumo da coleta traz `aviso`. Uma falha ao gravar a rodada não derruba a coleta: o resumo traz `falha_registro_rodada`.
+  - `Fila.rodadas_rejeitadas` lê as rodadas das 24 h até o início da coleta. O arquivo não derruba a saúde: sem leitura, nenhuma rodada; byte fora do UTF-8 não derruba a leitura, e a linha ilegível ou fora do formato (data sem fuso, contagem que não é inteiro não negativo, JSON aninhado demais) é ignorada (revisão). A fonte `proventos_universo` a recebe em `fontes_padrao`, e `_saude_proventos` acrescenta o motivo e o nível `aviso`, sem mudar a cobertura nem o estado.
+  - O limite fica em `LIMITE_REJEICAO_RODADA = 0.8`, estrito: exatamente 80% não avisa.
+  - Só conta a fila do universo. A watchlist fica de fora, e timeout não é resposta definitiva.
+- **D7 e D8:** só documentação (ficha §12 e decisões). A janela não muda (`_janela`, D−14 a D). `piloto-bloco2.json` não foi alterado; a ficha diz que o Marcos o atualiza.
+- **Testes:** `tests/test_rejeicao_em_massa.py`, com 20 casos: o limite (inclusive 1 de 1 e exatamente 80%), o arquivo, o banco em memória, a falha de gravação, a janela de 24 h com linhas ilegíveis ou fora do formato, o arquivo ilegível, a saúde com e sem aviso (cobertura e estado iguais aos da D5), várias rodadas juntas, a rodada da coleta separada da véspera, o resumo da CLI e o `.gitignore`.
+- **Mutação:** 223/234 (95,3%) nas funções tocadas: `rejeicao_em_massa` 7/7, `aviso_da_rodada` 12/12, `Fila.coletar` 50/50, `_arquivo_de_rodadas` 8/10, `_registrar_rodada` 12/18, `rodadas_rejeitadas` 37/40 (refeita depois da revisão) e `_saude_proventos` 97/97. Os 11 sobreviventes são equivalentes: maiúsculas e minúsculas no `PRAGMA` e na codificação, codificação ou `ensure_ascii` num JSON só com ASCII, o `decode` sem argumento (UTF-8 é o padrão) e o texto do banco em memória trocado por outro que não é JSON. O teste de 1 de 1 e o de várias rodadas mataram os dois sobreviventes da primeira rodada. A linha nova de `fontes_padrao` é só a ligação, coberta pelos testes de saúde.
+- **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Banco real, Agendador e `piloto-bloco2.json` intactos.

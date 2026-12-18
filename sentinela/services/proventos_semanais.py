@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cached_property
+from pathlib import Path
 from sqlite3 import Connection
 from time import monotonic
 from typing import Any
@@ -24,6 +25,12 @@ LIMITE_SEGUNDOS = 900
 # Três cadastros consecutivos toleram duas falhas isoladas e limitam a espera
 # de leitura nessa sequência a cerca de 90 s dos 900 s do ciclo.
 LIMITE_TIMEOUTS_CADASTRO = 3
+# D6 de 17/12/2026 (noite): aviso quando mais de 80% das respostas definitivas de uma rodada
+# forem rejeições. Cada `Fila.coletar` é uma rodada, gravada ao lado do banco; a saúde olha as
+# rodadas das últimas 24 h. O cálculo da cobertura (D5) não muda.
+LIMITE_REJEICAO_RODADA = 0.8
+JANELA_RODADAS = timedelta(hours=24)
+SUFIXO_RODADAS = ".proventos.rodadas"
 
 
 @dataclass
@@ -203,6 +210,20 @@ def _gravar_relacao(conn: Connection, codigo: int, relacao: b3.Relacao) -> None:
     b3.gravar_proventos(conn, relacao, codigo)
 
 
+def rejeicao_em_massa(confirmados: int, rejeitados: int) -> bool:
+    """Mais de 80% das respostas definitivas da rodada são rejeições (D6)."""
+    respostas = confirmados + rejeitados
+    return respostas > 0 and rejeitados / respostas > LIMITE_REJEICAO_RODADA
+
+
+def aviso_da_rodada(rodada: dict) -> str:
+    respostas = rodada["confirmados"] + rodada["rejeitados"]
+    return (
+        f"rodada de {rodada['inicio']} com {rodada['rejeitados']} de {respostas} respostas "
+        "definitivas rejeitadas (mais de 80%)"
+    )
+
+
 def _motivo(erro: Exception) -> str:
     return f"{type(erro).__name__}: {erro}"
 
@@ -338,12 +359,64 @@ class Fila:
                 rejeitados[str(codigo)] = _motivo(erro)
             else:
                 falhas[str(codigo)] = _motivo(erro)
-        return {
+        resumo = {
             "confirmados_na_fila": confirmados,
             "requisicoes": orcamento.requisicoes,
             "rejeitados": rejeitados,
             "falhas": falhas,
         }
+        rodada = {
+            "inicio": self.inicio.isoformat(),
+            "confirmados": confirmados,
+            "rejeitados": len(rejeitados),
+        }
+        if rejeicao_em_massa(confirmados, len(rejeitados)):
+            resumo["aviso"] = aviso_da_rodada(rodada)
+        try:
+            self._registrar_rodada(rodada)
+        except OSError as erro:  # a coleta vale; só a saúde perde a rodada
+            resumo["falha_registro_rodada"] = _motivo(erro)
+        return resumo
+
+    def _arquivo_de_rodadas(self) -> Path | None:
+        """`<banco>.proventos.rodadas`, ao lado do banco; `None` para o banco em memória."""
+        arquivo = self.conn.execute("PRAGMA database_list").fetchone()[2]
+        return Path(arquivo + SUFIXO_RODADAS) if arquivo else None
+
+    def _registrar_rodada(self, rodada: dict) -> None:
+        arquivo = self._arquivo_de_rodadas()
+        if arquivo is not None:
+            with arquivo.open("a", encoding="utf-8") as saida:
+                saida.write(json.dumps(rodada, ensure_ascii=False) + "\n")
+
+    def rodadas_rejeitadas(self) -> list[dict]:
+        """Rodadas das últimas 24 h até o início desta com rejeição em massa (D6).
+
+        O arquivo é auxiliar e não derruba a saúde: sem leitura, nenhuma rodada; linha ilegível
+        ou fora do formato (data sem fuso, contagem que não é inteiro não negativo) é ignorada.
+        """
+        arquivo = self._arquivo_de_rodadas()
+        try:
+            texto = arquivo.read_bytes().decode("utf-8", errors="replace") if arquivo else ""
+        except OSError:
+            return []
+        rodadas = []
+        for linha in texto.splitlines():
+            try:
+                rodada = json.loads(linha)
+                inicio = datetime.fromisoformat(rodada["inicio"])
+                contagens = (rodada["confirmados"], rodada["rejeitados"])
+                if inicio.tzinfo is None or any(
+                    type(n) is not int or n < 0 for n in contagens
+                ):
+                    continue
+            except (ValueError, TypeError, KeyError, RecursionError):
+                continue
+            if rejeicao_em_massa(*contagens) and (
+                self.inicio - JANELA_RODADAS < inicio <= self.inicio
+            ):
+                rodadas.append(rodada)
+        return rodadas
 
     def cobertura(self, dia: date) -> tuple[int, int, str | None]:
         """Mede confirmações dos emissores atuais no calendário de São Paulo."""

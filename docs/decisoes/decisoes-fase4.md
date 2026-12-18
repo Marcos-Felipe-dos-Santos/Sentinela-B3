@@ -631,3 +631,10 @@ uma num item `fix:` próprio, com regressão (F4-P10 em diante):
   consultar a B3 (F4-P14, BUG-4-106). (c) Resposta definitiva de emissor da watchlist fora do universo deve sair com
   0, sem mudar o denominador (F4-P15, BUG-4-107). (d) A proposta de baixa dos incidentes deve datar o «JSONL intacto»
   como estado da proposta (F4-P16).
+- **D6 · Aviso de rejeição em massa.** Aviso de saúde quando mais de 80% das respostas
+  definitivas de uma rodada forem rejeições, sem mudar o cálculo da D5. Aplicação na ficha do
+  fechamento, §12 (F4-P17).
+- **D7 · Janela de cobertura.** Mantida em «até 14 dias de idade»: D−14 entra, D−15 sai.
+- **D8 · Início do piloto.** O início do piloto é o primeiro fechamento automático `concluido`
+  com SHA igual ou descendente do novo aceite que virá da correção da auditoria Codex 14 (F4-P10
+  em diante). Os concluídos anteriores são ensaio.

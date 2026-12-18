@@ -237,6 +237,29 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
     vazia, `otherCodes` ausente ou com item fora da forma. O código CVM só entra aí quando ilegível: ausente,
     não é conferido e não muda a classificação. Cadastro vazio (`{}`) conta como incompleto; se a B3
     o devolvesse para todos, a cobertura subiria sem aviso.
-  - Rejeição sozinha não gera aviso na saúde do universo, nem quando todos são rejeitados.
+  - Rejeição sozinha não muda o estado da saúde do universo, nem quando todos são rejeitados. O
+    aviso da D6, abaixo, só torna visível a rejeição em massa numa rodada.
   - A falha da watchlist continua a ser aviso com cobertura de 75% ou mais (D1), agora com os
     rejeitados na conta. Um emissor da watchlist sempre rejeitado fica, então, como aviso.
+
+## 12. Decisões do Marcos (17/12/2026, noite)
+
+- **D6.** A saúde de `proventos_universo` ganha um aviso quando mais de 80% das respostas
+  definitivas de uma rodada forem rejeições. O cálculo da D5 (cobertura, faixas e estado) não
+  muda: o aviso só acrescenta o nível `aviso` e o motivo, com o início da rodada e a contagem.
+  - Rodada é cada execução da fila de proventos (`Fila.coletar`), no fechamento ou na coleta
+    separada das 14h00 e 20h00. Só entram as respostas definitivas da fila do universo; as da
+    watchlist ficam fora da conta. Timeout e erro de rede não são respostas definitivas.
+  - Cada rodada é gravada em `<banco>.proventos.rodadas`, ao lado do banco e fora do git (uma
+    linha JSON com o início, os confirmados e os rejeitados). O fechamento olha as rodadas das
+    últimas 24 h até o início da própria coleta, inclusive a dele. Banco em memória não grava.
+  - A coleta separada também traz o aviso no próprio resumo (`aviso`). Se o arquivo não puder
+    ser gravado, a coleta vale e o resumo traz `falha_registro_rodada`.
+  - Exatamente 80% não avisa; rodada sem resposta definitiva também não.
+- **D7.** A janela de cobertura continua «até 14 dias de idade»: entra a resposta de D−14 até
+  D, inclusive, e sai a de D−15 (`proventos_semanais._janela`, sem mudança).
+- **D8.** O início do piloto é o primeiro fechamento automático `concluido` com SHA igual ou
+  descendente do novo aceite que virá da correção da auditoria Codex 14 (F4-P10 em diante). Os
+  fechamentos concluídos antes dele são ensaio. A D8 substitui, para essa contagem, o aceite a
+  que a D4 se referia; o registro versionado `docs/loop/auditorias/piloto-bloco2.json` é
+  atualizado pelo Marcos.

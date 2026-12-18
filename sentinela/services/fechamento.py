@@ -100,6 +100,8 @@ class Fonte:
     rejeitados_emissores: Callable[[date], tuple[int, str | None]] | None = None
     # Últimas confirmação e rejeição dos emissores da fonte, também fora do universo (BUG-4-107).
     ultimas_respostas: Callable[[], tuple[str | None, str | None]] | None = None
+    # Rodadas recentes com mais de 80% de rejeições entre as respostas definitivas (D6).
+    rodadas_rejeitadas: Callable[[], list[dict]] | None = None
 
 
 @dataclass
@@ -628,6 +630,14 @@ def _saude_proventos(
     )
     if detalhe:
         motivo = f"{motivo}. {detalhe}"
+        nivel = nivel or AVISO
+    em_massa = fonte.rodadas_rejeitadas() if fonte.rodadas_rejeitadas else []
+    if em_massa:  # D6: só o aviso; a cobertura e o estado ficam como a D5 os calcula
+        from sentinela.services.proventos_semanais import aviso_da_rodada
+
+        resumo["rodadas_com_rejeicao_em_massa"] = em_massa
+        avisos = "; ".join(aviso_da_rodada(rodada) for rodada in em_massa)
+        motivo = f"{motivo}. Rejeição em massa: {avisos}"
         nivel = nivel or AVISO
     registro.update(
         estado=estado, ultima_coleta_ok=ultima, esperada=dia.isoformat(), atraso=None,
@@ -1550,6 +1560,7 @@ def fontes_padrao(
                 _cobertura_proventos(universo_cvm), _no_dia, DIAS_CONFIRMACAO,
                 cobertura_emissores=fila_proventos.cobertura,
                 rejeitados_emissores=fila_proventos.rejeitados,
+                rodadas_rejeitadas=fila_proventos.rodadas_rejeitadas,
             ),
         ]
     entregas = {

@@ -180,6 +180,16 @@ disponíveis: o emissor rejeitado segue sem eles, e a lente abstém. O digest e 
 confirmados e rejeitados separados. As rejeições anteriores à migração 020 não foram trazidas
 para a fila: entram na reconsulta.
 
+**Rejeição em massa numa rodada (D6, F4-P17).** Cada execução da fila (no fechamento ou às 14h00
+e 20h00) grava uma linha em `sentinela_store.db.proventos.rodadas`, na raiz do projeto e fora do
+git: início, confirmados e rejeitados. Se mais de 80% das respostas definitivas de uma rodada
+forem rejeições, o resumo da coleta traz `aviso`, e o fechamento seguinte (rodadas das últimas
+24 h) acrescenta um aviso à saúde de `proventos_universo`, sem mudar cobertura nem estado. As
+respostas da watchlist não entram nessa conta. O arquivo só cresce, uma linha por rodada; pode
+ser apagado sem efeito na análise, e a saúde perde só as rodadas apagadas; ilegível, não derruba
+o fechamento (linha fora do formato é ignorada). A mesma rodada pode avisar na própria coleta e de
+novo em cada fechamento das 24 h seguintes.
+
 **Saúde da watchlist:** o fechamento mede a fonte `proventos_watchlist` só pelas coletas dos
 fechamentos. Uma watchlist confirmada às 14h ou às 20h que falhe às 08h ainda acumula atraso e
 pode abrir incidente; os dados coletados valem para a análise mesmo assim. Sem o arquivo da
