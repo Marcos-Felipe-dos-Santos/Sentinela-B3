@@ -3148,3 +3148,17 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Revisão:** aprovada. Antes do commit entrou, como ela sugeriu, a conferência do código CVM: lista, objeto e infinito escapavam do resumo (`TypeError`, `OverflowError`); booleano e fracionário passavam calados (`true` virava o emissor 1, `1.5` o 1); texto não numérico já saía com 2, mas com o motivo genérico do `int`. Sete casos novos, que falham no código anterior, e quatro controles (inteiro, texto com dígitos e nulo). Zero ou inteiro negativo passam, como antes: `int` os lê sem perda. No índice real, os 2.552 registros têm código inteiro ou nulo.
 - **Mutação:** 85/88 (96,6%) nas funções tocadas, com os testes dirigidos: `_conferir_indice` 37/37 e `cli._proventos` 48/51. Os sobreviventes ficam em linhas que o item não mudou (o `timeout` da conexão e o `ensure_ascii` da saída).
 - **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Nenhum teste existente mudou. Banco real, Agendador e `piloto-bloco2.json` intactos.
+
+
+### F4-P15 — resposta da watchlist fora do universo conta como resposta nova
+
+- **Executor:** claude-code
+- **Bug:** BUG-4-107, ressalva (c) da auditoria Codex 14 sobre o F4-P06 e o F4-P09. A coleta separada comparava só as últimas confirmação e rejeição dos emissores do universo. A confirmação ou a rejeição de um emissor da watchlist fora do universo (um BDR, por exemplo) era gravada, mas a coleta saía com 2, como `sem_confirmacao`.
+- **Decisão:** Marcos, 17/12/2026 (noite), ressalva com o mesmo rito.
+- **Entrega:**
+  - `Fila.ultimas_respostas(codigos)` devolve os instantes da última confirmação e da última rejeição gravadas para os códigos dados, sem janela nem universo.
+  - A fonte da watchlist ganhou `ultimas_respostas`, ligada em `fontes_padrao`.
+  - `coleta_proventos.executar` compara, antes e depois, as respostas do universo e também as da watchlist. A cobertura e o denominador continuam só do universo.
+- **D27:** 3 casos xfail estritos falharam no código anterior: confirmação só da watchlist, rejeição só da watchlist e uma segunda coleta sem resposta, que não pode contar de novo a resposta antiga. Um controle já passava: sem resposta nenhuma, a coleta continua saindo com 2.
+- **Mutação:** 95/99 (96%) no que o item mudou, com os testes dirigidos: `coleta_proventos.executar` 76/78, `Fila.ultimas_respostas` 14/16 e os 5 mutantes de `fontes_padrao` na linha nova, 5/5. Os sobreviventes de `ultimas_respostas` só trocam maiúsculas e minúsculas do SQL. Os de `executar` são equivalentes: a troca da tupla vazia por `None` vale dos dois lados da comparação, e o argumento de `vence` é ignorado pela watchlist da fila. O resto de `fontes_padrao` não mudou desde a medição completa do F4-P09 (733/822); com a linha nova, 738/827 (89,2%). Rodar a função inteira de novo levaria mais de 90 min.
+- **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Nenhum teste existente mudou. Banco real, Agendador e `piloto-bloco2.json` intactos.

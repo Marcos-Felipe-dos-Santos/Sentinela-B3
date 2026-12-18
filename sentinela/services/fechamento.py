@@ -98,6 +98,8 @@ class Fonte:
     cobertura_emissores: Callable[[date], tuple[int, int, str | None]] | None = None
     # Rejeição definitiva recente também conta na cobertura (D5 de 17/12/2026).
     rejeitados_emissores: Callable[[date], tuple[int, str | None]] | None = None
+    # Últimas confirmação e rejeição dos emissores da fonte, também fora do universo (BUG-4-107).
+    ultimas_respostas: Callable[[], tuple[str | None, str | None]] | None = None
 
 
 @dataclass
@@ -1541,6 +1543,7 @@ def fontes_padrao(
                 "proventos_watchlist", lambda: fila_proventos.watchlist(watchlist_cvm),
                 lambda _: bool(watchlist_cvm), _cobertura_proventos(watchlist_cvm), _no_dia, 1,
                 medir_pela_coleta=bool(watchlist_cvm),
+                ultimas_respostas=lambda: fila_proventos.ultimas_respostas(watchlist_cvm),
             ),
             Fonte(
                 "proventos_universo", fila_proventos.coletar, _todo_dia,

@@ -53,7 +53,8 @@ def executar(
 
     Falha de alguns emissores não reprova a coleta. Sem nenhuma resposta definitiva nova
     (confirmação ou rejeição, D5), nem da watchlist nem do universo (a B3 fora do ar, por
-    exemplo), o estado é `sem_confirmacao` e a saída é 2.
+    exemplo), o estado é `sem_confirmacao` e a saída é 2. A resposta de um emissor da watchlist
+    fora do universo também conta, sem entrar no denominador da cobertura (BUG-4-107).
     """
     por_nome = {fonte.nome: fonte for fonte in fontes}
     watchlist, universo = (
@@ -67,6 +68,8 @@ def executar(
     registro: dict[str, Any] = {"dia": dia.isoformat(), "inicio": agora.isoformat()}
     _, total, ultima_anterior = medir(dia)
     _, rejeicao_anterior = medir_rejeitados(dia)
+    da_watchlist = watchlist.ultimas_respostas or (lambda: (None, None))
+    watchlist_anterior = da_watchlist()
     if total == 0:
         return falhou(agora, "universo de emissores vazio", relogio_fim())
     if watchlist.vence(dia):
@@ -77,7 +80,9 @@ def executar(
     resumo = universo.coletar()
     confirmados, total, ultima = medir(dia)
     rejeitados, ultima_rejeicao = medir_rejeitados(dia)
-    sem_confirmacao = (ultima, ultima_rejeicao) == (ultima_anterior, rejeicao_anterior)
+    sem_confirmacao = (ultima, ultima_rejeicao, da_watchlist()) == (
+        ultima_anterior, rejeicao_anterior, watchlist_anterior,
+    )  # fmt: skip
     registro |= resumo
     registro |= {
         "estado": "sem_confirmacao" if sem_confirmacao else "concluida",

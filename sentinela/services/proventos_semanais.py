@@ -361,6 +361,19 @@ class Fila:
         ).fetchone()
         return confirmados, total, ultima
 
+    def ultimas_respostas(self, codigos: Sequence[int]) -> tuple[str | None, str | None]:
+        """Instantes da última confirmação e da última rejeição gravadas para `codigos`.
+
+        Sem janela nem universo: só para saber se uma coleta trouxe resposta definitiva nova
+        de um emissor fora do universo, como os da watchlist (BUG-4-107).
+        """
+        return self.conn.execute(
+            "SELECT max(strftime('%Y-%m-%dT%H:%M:%fZ', f.coleta)), "
+            "max(strftime('%Y-%m-%dT%H:%M:%fZ', f.rejeitado_em)) "
+            "FROM json_each(?) u JOIN proventos_fila f ON f.cd_cvm = u.value",
+            (json.dumps(sorted(set(codigos))),),
+        ).fetchone()
+
     def rejeitados(self, dia: date) -> tuple[int, str | None]:
         """Emissores atuais com rejeição definitiva e sem confirmação na janela (D5).
 

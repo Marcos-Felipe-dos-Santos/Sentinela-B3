@@ -144,7 +144,8 @@ A tarefa `\Sentinela\Coleta de proventos` roda `scripts/proventos-wsl.sh` às 14
   (confirmados, rejeitados, requisições, falhas por emissor e cobertura). Códigos: 0 ok, mesmo
   com falha de alguns emissores; 2 falha (universo vazio, banco ou índice ilegível, inclusive índice com JSON válido e estrutura
   inválida, conferido antes do banco e da B3, BUG-4-106) ou nenhuma
-  resposta definitiva nova (confirmação ou rejeição), nem da watchlist; 3 trava ocupada; 4 falha do script.
+  resposta definitiva nova (confirmação ou rejeição), nem da watchlist; a de um emissor da watchlist
+  fora do universo conta, sem entrar na cobertura (BUG-4-107); 3 trava ocupada; 4 falha do script.
 
 **Registrar** (PowerShell do Windows, sem administrador; só com a autorização do Marcos). A tarefa
 foi registrada em 17/12/2026, com a autorização dele:
