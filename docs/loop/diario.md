@@ -3338,3 +3338,18 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Resíduos:** `outputs/F4-P26/`, fora do git; o roteiro da verificação ao vivo ficou na pasta de rascunho da sessão.
 - **Decisões que ficaram para o Marcos:** o critério de «completo» é leitura do executor (pendência registrada).
 - **Para o Marcos revisar:** não há amostra real de complemento degradado; o critério vem do formato do complemento completo.
+
+### F4-P27 — registro das decisões D14 a D16 e limite de 40 min na tarefa de coleta
+
+- **Executor:** claude-code
+- **Status:** sucesso
+- **Decisão:** Marcos, 18/12/2026 (noite).
+- **O que foi feito:**
+  - **Agendador (autorizado pelo Marcos):** a tarefa `\Sentinela\Coleta de proventos` passou de `PT30M` para `PT40M` pelo comando de `docs/operacao.md`. Conferido com `Get-ScheduledTask`: estado `Ready`, gatilhos das 14h00 e 20h00, `IgnoreNew`, `StartWhenAvailable`. `Get-ScheduledTaskInfo`: última execução às 14h00 de 18/12 com resultado 0, próxima às 20h00 de 18/12, nenhuma perdida.
+  - `docs/operacao.md`: o bloco de registro do zero passou a 40 min, e o parágrafo do limite registra a aplicação.
+  - `decisoes-fase4.md`: D14 (limite aplicado), D15 (espera de 45 min pela trava da coleta, implementada no F4-P28) e D16 (as 6 rejeições das 14h00 de 18/12 ficam e expiram pela janela de 14 dias).
+  - Fila: F4-P27 e F4-P28.
+- **Testes:** sem mudança de código; gate pelo `scripts/gate.py`.
+- **Resíduos:** nenhum.
+- **Decisões que ficaram para o Marcos:** nenhuma.
+- **Para o Marcos revisar:** a coleta das 20h00 de 18/12 já roda com o limite novo e com o código de `b9516a9`.

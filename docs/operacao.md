@@ -162,7 +162,7 @@ $acao = New-ScheduledTaskAction -Execute "C:\Windows\System32\wsl.exe" `
   -Argument "-d Ubuntu -- `"$repositorioWsl/scripts/proventos-wsl.sh`""
 $gatilhos = @((New-ScheduledTaskTrigger -Daily -At 14:00), (New-ScheduledTaskTrigger -Daily -At 20:00))
 $config = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
-  -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+  -ExecutionTimeLimit (New-TimeSpan -Minutes 40) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
 Register-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Coleta de proventos" `
   -Action $acao -Trigger $gatilhos -Settings $config -Principal $principal `
@@ -171,8 +171,10 @@ Register-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Coleta de proventos" `
 
 **Limite de 40 min (D11 de 18/12/2026).** Com 1500 s de orçamento, o limite de 30 min da tarefa
 fica curto: a rodada pode passar do prazo em até ~2 min pelo complemento de 120 s, mais a
-abertura do banco. O Marcos decidiu passar o limite a 40 min, alterado só com a autorização
-dele. Comando:
+abertura do banco. O Marcos decidiu passar o limite a 40 min e autorizou a alteração em
+18/12/2026 (noite); o limite foi aplicado nesse dia (`PT30M` → `PT40M`, conferido com
+`Get-ScheduledTask` e `Get-ScheduledTaskInfo`). O bloco de registro acima já cria a tarefa com
+40 min. Comando usado:
 
 ```powershell
 $tarefa = Get-ScheduledTask -TaskPath "\Sentinela\" -TaskName "Coleta de proventos"

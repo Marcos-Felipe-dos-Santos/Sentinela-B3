@@ -693,3 +693,16 @@ nenhuma confirmação (0 às 08h00 de 18/12 e às 20h00 de 17/12; 6 às 14h00 de
 
 Implementação: um `fix:` por decisão (D9 e D10 juntos), cada um com a regressão D27 (F4-P23 a
 F4-P26).
+
+## Decisões do Marcos de 18/12/2026 (noite) — Agendador, espera da trava e rejeições de 18/12
+
+- **D14 · Limite de 40 min aplicado.** O Marcos autorizou o limite de 40 min na tarefa
+  `\Sentinela\Coleta de proventos` (D11). Aplicado em 18/12/2026 (`PT30M` → `PT40M`, conferido
+  com `Get-ScheduledTask` e `Get-ScheduledTaskInfo`); o bloco de registro do zero em
+  `docs/operacao.md` também passa a 40 min.
+- **D15 · Espera do fechamento pela coleta: 45 min.** O fechamento que encontra a trava da coleta
+  de proventos espera até 45 min, mais que o limite de 40 min da tarefa de coleta; antes, 20 min,
+  menos que uma coleta separada de até 1500 s (pendência do F4-P24).
+- **D16 · Rejeições de 18/12 às 14h00.** As 6 rejeições por «complemento sem proventos para
+  conferir» da rodada das 14h00 de 18/12/2026 ficam como estão e expiram pela janela de 14 dias
+  (D7); a D13 não as revê.
