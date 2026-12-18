@@ -235,8 +235,11 @@ Pelo serviço, com dados sintéticos ou públicos gravados:
     data com ilegível, ou com valor não finito, na mesma resposta é falha, sem confirmação, sem
     rejeição e sem coleta elegível para a lente. Vale para todo desvio acima, inclusive espécie
     vazia, `otherCodes` ausente ou com item fora da forma. O código CVM só entra aí quando ilegível: ausente,
-    não é conferido e não muda a classificação. Cadastro vazio (`{}`) conta como incompleto; se a B3
-    o devolvesse para todos, a cobertura subiria sem aviso.
+    não é conferido e não muda a classificação. A conferência de todos os campos do cadastro
+    (nome, emissor, código CVM e ISINs) vem antes de qualquer rejeição: cadastro incompleto e
+    malformado ao mesmo tempo é falha, com o motivo de leiaute (BUG-4-108). Cadastro vazio (`{}`)
+    conta como incompleto e segue rejeição; se a B3 o devolvesse para todos, a cobertura subiria,
+    só com o aviso da D6.
   - Rejeição sozinha não muda o estado da saúde do universo, nem quando todos são rejeitados. O
     aviso da D6, abaixo, só torna visível a rejeição em massa numa rodada.
   - A falha da watchlist continua a ser aviso com cobertura de 75% ou mais (D1), agora com os

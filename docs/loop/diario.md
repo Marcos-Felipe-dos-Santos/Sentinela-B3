@@ -3188,3 +3188,22 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Testes:** `tests/test_rejeicao_em_massa.py`, com 20 casos: o limite (inclusive 1 de 1 e exatamente 80%), o arquivo, o banco em memória, a falha de gravação, a janela de 24 h com linhas ilegíveis ou fora do formato, o arquivo ilegível, a saúde com e sem aviso (cobertura e estado iguais aos da D5), várias rodadas juntas, a rodada da coleta separada da véspera, o resumo da CLI e o `.gitignore`.
 - **Mutação:** 223/234 (95,3%) nas funções tocadas: `rejeicao_em_massa` 7/7, `aviso_da_rodada` 12/12, `Fila.coletar` 50/50, `_arquivo_de_rodadas` 8/10, `_registrar_rodada` 12/18, `rodadas_rejeitadas` 37/40 (refeita depois da revisão) e `_saude_proventos` 97/97. Os 11 sobreviventes são equivalentes: maiúsculas e minúsculas no `PRAGMA` e na codificação, codificação ou `ensure_ascii` num JSON só com ASCII, o `decode` sem argumento (UTF-8 é o padrão) e o texto do banco em memória trocado por outro que não é JSON. O teste de 1 de 1 e o de várias rodadas mataram os dois sobreviventes da primeira rodada. A linha nova de `fontes_padrao` é só a ligação, coberta pelos testes de saúde.
 - **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Golden igual. Banco real, Agendador e `piloto-bloco2.json` intactos.
+
+
+### F4-P18 — cadastro incompleto e malformado é falha de leiaute (BUG-4-108)
+
+- **Executor:** claude-code
+- **Bug:** BUG-4-108, bloqueio da auditoria Codex 15 (F4-P11 reaberto). Com `tradingName: null` e `otherCodes: {}`, ou `issuingCompany: ""` e `codeCVM: "ilegivel"`, a rejeição antecipada por falta de nome ou emissor vinha antes da conferência do código CVM e dos ISINs. Num universo de um emissor: saída 0, um rejeitado, cobertura de 100% e saúde `ok`.
+- **Decisão:** Marcos, 18/12/2026.
+- **Entrega:**
+  - Em `b3_proventos`, `_desvio_do_cadastro` confere o código CVM e os ISINs do `GetDetail`. Roda antes da rejeição antecipada, que vira `ValueError` com o motivo de leiaute. `_desvio_de_leiaute` a reutiliza, sem mudar o caminho do cadastro completo.
+  - O cadastro inteiro vazio (`{}`) segue rejeição legítima.
+  - Espécie, datas e valores da relação continuam conferidos depois: sem nome de pregão, a relação nem é consultada.
+  - Os scripts que chamam `b3_proventos.coletar` direto (`coletar_proventos_b3.py`, `levantamento_fase3.py`) recebem o mesmo `ValueError` nesses casos.
+  - Mudança declarada: cadastro com nome e emissor nulos, sem `otherCodes` e diferente de `{}`, deixou de ser rejeição e virou falha de leiaute. Nos dados reais conhecidos, os 7 sem cadastro vieram como `{}` e os 88 sem ISIN com `otherCodes: []`: nenhum muda.
+  - Documentação: a ficha (`docs/metodologia/fechamento.md`) diz que a conferência do cadastro vem antes de qualquer rejeição e troca «a cobertura subiria sem aviso» por «só com o aviso da D6»; `decisoes-fase4.md` ganhou a seção de 18/12/2026, com a leitura do controle a confirmar pelo Marcos; e `tests/regressao/README.md`, a linha do BUG-4-108. A decisão da retirada do `Ciclo` entra no F4-P19.
+- **Controle do relatório (leitura a confirmar pelo Marcos):** o `{}` que a auditoria pede para preservar é o cadastro vazio. A instrução fala em «`otherCodes` `{}` com os demais campos bem formados», mas esse caso é falha de leiaute desde o BUG-4-103, e tratá-lo como rejeição reabriria o bug. Ele continua falha, agora fixado por um teste próprio no arquivo do BUG-4-108.
+- **D27:** 6 casos falharam no código anterior (os dois cenários do relatório, cada um pela fila, pela saúde do fechamento e pela CLI de um emissor). O controle `{}` já passava.
+- **Teste existente ajustado:** `test_cadastro_sem_nome_ou_emissor_e_erro`. O caso `{"tradingName": "", "issuingCompany": "X"}`, sem a chave `otherCodes`, era rejeição só porque a rejeição vinha antes da conferência; agora é falha de ISINs. O caso passou a trazer `otherCodes: None`, o leiaute válido, e o propósito do teste ficou igual. A entrada antiga ganhou um teste próprio, que exige a falha de ISINs e não a rejeição.
+- **Mutação:** 298/320 (93,1%) nas funções tocadas: `_desvio_do_cadastro` 26/26, `_desvio_de_leiaute` 44/44 e `_coletar_sem_cache` 228/250. Os 22 sobreviventes estão em código anterior, como a comparação `codigo_confere`; nenhum está nas linhas novas.
+- **Verificação:** suíte completa, Ruff e golden pelo `scripts/gate.py`. Banco real, Agendador e `piloto-bloco2.json` intactos.

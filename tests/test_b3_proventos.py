@@ -120,12 +120,20 @@ def test_paginacao_para_no_limite():
         [],
         {"tradingName": "X"},
         {"issuingCompany": "X"},
-        {"tradingName": "", "issuingCompany": "X"},
+        {"tradingName": "", "issuingCompany": "X", "otherCodes": None},
     ],
 )
 def test_cadastro_sem_nome_ou_emissor_e_erro(detalhe):
     with pytest.raises(ValueError, match="cadastro"):
         b3_proventos.coletar(8133, AGORA, _B3Falsa([[]], detalhe=detalhe))
+
+
+def test_cadastro_sem_nome_e_sem_other_codes_e_falha_de_leiaute():
+    """BUG-4-108: sem nome de pregão, `otherCodes` ausente é leiaute, não rejeição."""
+    detalhe = {"tradingName": "", "issuingCompany": "X"}
+    with pytest.raises(ValueError, match="ISINs do GetDetail fora do leiaute") as erro:
+        b3_proventos.coletar(8133, AGORA, _B3Falsa([[]], detalhe=detalhe))
+    assert not isinstance(erro.value, b3_proventos.RejeicaoDefinitiva)
 
 
 @pytest.mark.parametrize(

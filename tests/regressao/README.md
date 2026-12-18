@@ -496,6 +496,7 @@ Os sete bugs abertos em oito casos xfail estritos foram migrados à proposta nã
 | BUG-4-105 | A coleta pelo banco padrão abria e migrava o SQLite antes de obter a trava | Auditoria Codex 14, 17/12/2026 (ressalva) | Trava pelo caminho do banco padrão, calculado sem abrir o arquivo; abertura e migração depois | `test_bug_4_105_coleta_abre_banco_antes_da_trava.py` | F4-P13 | corrigido |
 | BUG-4-106 | Índice com JSON válido e estrutura inválida dava `AttributeError` na coleta, sem resumo | Auditoria Codex 14, 17/12/2026 (ressalva; raiz `[]`, `registros` lista, registro nulo) | Estrutura do índice conferida antes do banco e da B3, com saída 2 e motivo | `test_bug_4_106_indice_fora_do_formato_na_coleta.py` | F4-P14 | corrigido |
 | BUG-4-107 | Resposta definitiva só de emissor da watchlist fora do universo fazia a coleta sair com 2 | Auditoria Codex 14, 17/12/2026 (ressalva) | A coleta compara também as últimas respostas da watchlist, sem mudar o denominador do universo | `test_bug_4_107_resposta_watchlist_fora_do_universo.py` | F4-P15 | corrigido |
+| BUG-4-108 | Cadastro incompleto e malformado ao mesmo tempo (nome nulo com `otherCodes` `{}`, emissor vazio com código CVM ilegível) virava rejeição definitiva e cobertura | Auditoria Codex 15, 18/12/2026 (F4-P11 reaberto) | O código CVM e os ISINs são conferidos antes da rejeição antecipada; o cadastro vazio `{}` segue rejeição | `test_bug_4_108_cadastro_incompleto_com_leiaute_invalido.py` | F4-P18 | corrigido |
 
 ### Limitação do E2E do FII numa data passada (F3-AUD-E2E) — retirada no F4-D03 (05/12/2026)
 

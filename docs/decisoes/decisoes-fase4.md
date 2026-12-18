@@ -638,3 +638,16 @@ uma num item `fix:` próprio, com regressão (F4-P10 em diante):
 - **D8 · Início do piloto.** O início do piloto é o primeiro fechamento automático `concluido`
   com SHA igual ou descendente do novo aceite que virá da correção da auditoria Codex 14 (F4-P10
   em diante). Os concluídos anteriores são ensaio.
+
+## Decisões do Marcos de 18/12/2026 — auditoria Codex 15
+
+- **Bloqueio (F4-P18, BUG-4-108).** A conferência do leiaute de todos os campos do cadastro
+  (nome de pregão, emissor, código CVM e ISINs) roda antes de qualquer rejeição antecipada.
+  Cadastro incompleto e malformado ao mesmo tempo é falha de coleta com o motivo de leiaute, sem
+  rejeição gravada e sem contribuição à cobertura. O cadastro inteiro vazio (`{}`) segue
+  rejeição legítima. Leitura do executor, a confirmar pelo Marcos: o controle «`otherCodes`
+  `{}` com os demais campos bem formados» da instrução foi lido como o `{}` do relatório, o
+  cadastro inteiro vazio; `otherCodes: {}` num cadastro completo continua falha de leiaute
+  (BUG-4-103), e tratá-lo como rejeição reabriria esse bug. A espécie e as datas e valores da
+  relação continuam conferidos depois, como desde o BUG-4-103 e o BUG-4-104: sem nome de
+  pregão, a relação nem é consultada.

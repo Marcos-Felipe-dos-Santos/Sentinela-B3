@@ -173,14 +173,22 @@ def _isins_no_leiaute(codigos: object) -> bool:
     )
 
 
-def _desvio_de_leiaute(
-    detalhe: dict, registros: list, complemento: list
-) -> str | None:
-    """Campo usado na conferência de identidade que veio com forma inesperada (D5)."""
+def _desvio_do_cadastro(detalhe: dict) -> str | None:
+    """Código CVM ou ISINs do `GetDetail` com forma inesperada (D5)."""
     if not str(detalhe.get("codeCVM", "0")).strip().isdecimal():
         return "código CVM do GetDetail fora do leiaute"
     if "otherCodes" not in detalhe or not _isins_no_leiaute(detalhe["otherCodes"]):
         return "ISINs do GetDetail fora do leiaute"
+    return None
+
+
+def _desvio_de_leiaute(
+    detalhe: dict, registros: list, complemento: list
+) -> str | None:
+    """Campo usado na conferência de identidade que veio com forma inesperada (D5)."""
+    desvio = _desvio_do_cadastro(detalhe)
+    if desvio:
+        return desvio
     if not all(
         isinstance(r, dict)
         and isinstance(r.get("typeStock"), str)
@@ -208,8 +216,10 @@ def _coletar_sem_cache(
     """Todas as páginas de proventos em dinheiro e os eventos em ações do emissor.
 
     Cadastro sem nome de pregão ou emissor: `RejeicaoDefinitiva`; resposta que não é um
-    cadastro, nome ou emissor que não é texto (conferido antes de classificar, BUG-4-103) ou
-    complemento fora do leiaute: `ValueError`; página da relação que não é objeto
+    cadastro, nome ou emissor que não é texto (conferido antes de classificar, BUG-4-103),
+    cadastro incompleto com código CVM ou ISINs fora do leiaute (conferidos antes da rejeição,
+    BUG-4-108; o cadastro vazio `{}` segue rejeição) ou complemento fora do leiaute:
+    `ValueError`; página da relação que não é objeto
     com a lista `results`: `TypeError`.
     """
     detalhe, fonte = obter(
@@ -220,6 +230,9 @@ def _coletar_sem_cache(
     nome = detalhe.get("tradingName")
     emissor = detalhe.get("issuingCompany")
     if not nome or not emissor:
+        desvio = _desvio_do_cadastro(detalhe) if detalhe else None
+        if desvio:
+            raise ValueError(desvio)
         raise RejeicaoDefinitiva("cadastro da B3 sem nome de pregão ou código do emissor")
     nome = nome_de_consulta(nome)
     isins = _isins(detalhe)
