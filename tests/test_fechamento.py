@@ -936,10 +936,15 @@ def test_etapas_do_backfill_reaproveitam_e_falham_com_o_motivo(conn, monkeypatch
     fontes, _ = _fontes_padrao(conn, monkeypatch, backfill=backfill)
     assert fontes["ibovespa"].coletar() == {"arquivos": ["ibov"]}
     assert fontes["ibovespa"].coletar() == {"etapa_ja_feita_em_d": "IBOV:2026"}
-    with pytest.raises(RuntimeError, match="^DFP fora do ar$"):
+    with pytest.raises(RuntimeError, match="DFP fora do ar"):
         fontes["dfp"].coletar()
-    assert fontes["fii_informe"].coletar() == {"arquivos": ["FII_INFORME_2026"]}
-    assert backfill.chamadas == [("IBOV", 2026), ("DFP", 2026), ("FII_INFORME", 2026)]
+    assert fontes["fii_informe"].coletar() == {
+        "2025": {"arquivos": ["FII_INFORME_2025"]}, "2026": {"arquivos": ["FII_INFORME_2026"]},
+    }  # fmt: skip
+    assert backfill.chamadas == [
+        ("IBOV", 2026), ("DFP", 2025), ("DFP", 2026), ("FII_INFORME", 2025),
+        ("FII_INFORME", 2026),
+    ]  # fmt: skip
 
 
 def test_proventos_contam_a_falha_de_cada_emissor(conn, monkeypatch):

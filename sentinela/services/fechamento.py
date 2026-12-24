@@ -1253,6 +1253,59 @@ def _etapa_do_backfill(backfill: Any, chave: str, executar: Callable[[], dict]):
     return coletar
 
 
+def _zip_do_ano_corrente(
+    conn: sqlite3.Connection, backfill: Any, tipo: str, ano: int
+) -> dict:
+    """O ZIP da CVM do ano de D; o 404 só é ausência enquanto nada do ano foi carregado.
+
+    No começo do ano a CVM ainda não publicou o arquivo (BUG-4-116). Depois da primeira carga,
+    o 404 volta a ser falha, como qualquer outro erro.
+    """
+    from sentinela.data.referencia.fontes import _nao_entregue
+
+    try:
+        return backfill._zip(tipo, ano)
+    except Exception as erro:
+        carregado = conn.execute(
+            "SELECT 1 FROM cargas_arquivo WHERE tipo = ? AND fonte LIKE ? LIMIT 1",
+            (tipo, f"%_{ano}.zip"),
+        ).fetchone()
+        if carregado or not _nao_entregue(erro):
+            raise
+        return {"arquivos": [], "lacuna": f"{tipo} de {ano} ainda não publicado pela CVM (404)"}
+
+
+def _zips_da_cvm(conn: sqlite3.Connection, backfill: Any, tipo: str, ano: int):
+    """Os ZIPs do ano anterior e do ano de D, cada um na sua etapa (BUG-4-116).
+
+    O arquivo da CVM é o do ano de referência do documento: a DFP de dezembro e o Informe de
+    dezembro chegam no ano seguinte, no ZIP do ano anterior. Um ano que falha não impede o outro.
+    """
+    etapas = {
+        str(ano - 1): _etapa_do_backfill(
+            backfill, f"{tipo}:{ano - 1}", lambda: backfill._zip(tipo, ano - 1)
+        ),
+        str(ano): _etapa_do_backfill(
+            backfill, f"{tipo}:{ano}", lambda: _zip_do_ano_corrente(conn, backfill, tipo, ano)
+        ),
+    }
+
+    def coletar() -> dict:
+        resumos, falhas = {}, {}
+        for chave, etapa in etapas.items():
+            try:
+                resumos[chave] = etapa()
+            except Exception as erro:  # noqa: BLE001 - um ano que falha não impede o outro
+                falhas[chave] = str(erro)
+        if falhas:
+            raise RuntimeError(f"{tipo} {falhas}")
+        if all("etapa_ja_feita_em_d" in r for r in resumos.values()):
+            return {"etapa_ja_feita_em_d": ", ".join(f"{tipo}:{a}" for a in resumos)}
+        return resumos
+
+    return coletar
+
+
 URL_COTAHIST_MENSAL = (
     "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_M{mes:02d}{ano}.ZIP"
 )
@@ -1315,8 +1368,8 @@ def fontes_padrao(
 
     `coleta` é o relógio de aquisição da borda (o instante real da coleta, F4-H13), nunca um
     `as_of` retroativo. COTAHIST pelos arquivos diários no mês de D e pelo mensal nos meses
-    fechados (BUG-4-69); DFP, ITR, FCA, FRE e Informe pelo `Backfill` do ano de D, com download diário (a carga pula o hash já
-    carregado). Eventos de cota de FII (B3) e IF.data ficam sem carga nesta fase (decisão de
+    fechados (BUG-4-69); DFP, ITR, FCA, FRE e Informe pelo `Backfill` do ano anterior
+    e do ano de D (BUG-4-116), com download diário (a carga pula o hash já carregado). Eventos de cota de FII (B3) e IF.data ficam sem carga nesta fase (decisão de
     07/12/2026, Fase 5). As famílias do macro saem de uma só chamada de
     `macro.gravar_series` por D; a família que falha vira falha só dela.
     """
@@ -1548,11 +1601,9 @@ def fontes_padrao(
                                "WHERE data_entrega <> '' AND data_entrega <= ?", (dia.isoformat(),)),
     }
     for tipo, cobertura in entregas.items():
-        coletar = _etapa_do_backfill(
-            backfill, f"{tipo}:{ano}", lambda t=tipo: backfill._zip(t, ano)
-        )
         fontes.append(
-            Fonte(tipo.lower(), coletar, _todo_dia, cobertura, _no_dia, 3, medir_pela_coleta=True)
+            Fonte(tipo.lower(), _zips_da_cvm(conn, backfill, tipo, ano), _todo_dia, cobertura,
+                  _no_dia, 3, medir_pela_coleta=True)
         )
     fontes += [
         Fonte("referencia", _referencia, _todo_dia, _cobertura_referencia, _no_dia, 8),

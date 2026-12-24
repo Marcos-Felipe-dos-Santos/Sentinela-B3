@@ -3386,3 +3386,16 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Testes:** suíte completa com F4-P29 e F4-P30: 6821 passed, 1 skipped, 1 xfailed e 1 falha do ambiente (`test_script_wsl_log_sem_escrita_tem_codigo_proprio`, que só falha como root). Mutação não rodada.
 - **Resíduos:** nenhum.
 - **Para o Marcos revisar:** se a agenda do Focus de 2027 continuar vazia na API do BCB, a edição de 04/01 não aparece e a fonte passa da tolerância em 05/01. Isto não foi corrigido.
+
+### F4-P30 — ZIPs da CVM na virada do ano (BUG-4-116)
+
+- **Executor:** claude-code (nuvem)
+- **Status:** sucesso
+- **Bug:** BUG-4-116, achados P2 e F1 da revisão de 22/12/2026. A primeira correção (`f001219`) se perdeu com o SSD; esta foi refeita do zero a partir do relatório.
+- **Autorização:** a mesma do F4-P29.
+- **O que foi feito:** `fechamento._zips_da_cvm` baixa, para DFP, ITR, FCA, FRE e Informe, o ano anterior e o corrente, cada um na sua etapa; um ano que falha não impede o outro. `fechamento._zip_do_ano_corrente` aceita o 404 do ano corrente só enquanto nenhum arquivo dele foi carregado; depois disso, ou com outro erro, continua falha.
+- **D27:** os 7 casos iniciais falharam antes da correção; o do `Backfill` real entrou depois dela.
+- **Testes existentes ajustados:** `test_bug_4_87` e `test_etapas_do_backfill_reaproveitam_e_falham_com_o_motivo` esperavam só o ano de D; passaram a esperar os dois anos, com o mesmo propósito.
+- **Testes:** suíte do F4-P29. Mutação não rodada.
+- **Resíduos:** nenhum.
+- **Para o Marcos revisar:** o fechamento passa a baixar cinco ZIPs a mais por dia; a carga pula o hash já carregado.

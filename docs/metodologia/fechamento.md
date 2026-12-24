@@ -25,8 +25,8 @@ O corte da análise é sempre o da regra de publicação: só entra o que foi pu
 | Ibovespa (B3) | `b3_indices.coletar` e `gravar_ibovespa` | diária, antes da meia-noite do próprio pregão (§2.1) | diária, em dia seguinte a pregão | 1 pregão |
 | Proventos e eventos em ações (B3, por companhia) | `b3_proventos.coletar`, `gravar_eventos` e `gravar_proventos` | por anúncio | diária, com prioridade para a watchlist, seguida da fila rotativa do universo | confirmação ou rejeição definitiva de até 14 dias para pelo menos 75% do universo (D5, §11), 1 dia na watchlist |
 | Eventos de cota de FII (B3, complemento do fundo) | nenhuma hoje: `b3_fundos.coletar` só consulta a fonte corrente | por anúncio | Fase 5: diária para os FIIs do universo | 1 dia |
-| DFP, ITR, FCA e FRE (CVM, arquivos do ano corrente) | `carga_cvm` | arquivos do ano reescritos sem frequência diária: em 09/12/2026, última alteração no domingo 06/12 (DFP, ITR, FCA e FRE) | diária, com reaproveitamento pelo hash | 3 dias |
-| Informe Mensal de FII (CVM) | `carga_cvm` (`FII_INFORME`) | idem | diária, com reaproveitamento pelo hash | 3 dias |
+| DFP, ITR, FCA e FRE (CVM, arquivos do ano anterior e do corrente; o 404 do ano corrente só é aceito até a primeira carga dele, BUG-4-116) | `carga_cvm` | arquivos do ano reescritos sem frequência diária: em 09/12/2026, última alteração no domingo 06/12 (DFP, ITR, FCA e FRE) | diária, com reaproveitamento pelo hash | 3 dias |
+| Informe Mensal de FII (CVM, os mesmos dois anos) | `carga_cvm` (`FII_INFORME`) | idem | diária, com reaproveitamento pelo hash | 3 dias |
 | Cadastro de companhias (CVM) | `sentinela/data/referencia` (índice oficial) | diária, de madrugada (alterado em 09/12/2026 às 01h19) | diária | 3 dias |
 | Taxas do Tesouro Direto (CSV histórico) | `macro.gravar_series` (`tesouro`) | diária, às 07h21, com data-base do dia útil anterior (§2.1) | diária, em dia útil | 1 dia útil |
 | Feriados ANBIMA | `macro.gravar_series` (`anbima`) | anual | mensal, e no primeiro fechamento de cada ano | 1 mês |
