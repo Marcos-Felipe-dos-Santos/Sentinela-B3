@@ -640,9 +640,11 @@ SEM_NTNB_NO_BANCO = "series_macro sem NTN-B até a data"
 
 
 def edicoes_focus(conteudo: str) -> dict[date, datetime]:
-    """Pesquisa (sexta anterior) → instante de publicação, pela agenda do BCB.
+    """Pesquisa (último dia útil até a sexta anterior) → instante de publicação, pela agenda.
 
-    Mesma leitura de `MacroProvider.pib`, para a gravação por data.
+    Em sexta de feriado o BCB não tem linhas: a pesquisa fica no dia útil anterior, pelo
+    calendário interbancário (BUG-4-115). Mesma leitura de `MacroProvider.pib`, para a
+    gravação por data.
     """
     edicoes = {}
     for evento in json.loads(conteudo)["conteudo"]:
@@ -650,6 +652,8 @@ def edicoes_focus(conteudo: str) -> dict[date, datetime]:
             publicacao = datetime.fromisoformat(evento["dataEvento"])
             dia_edicao = publicacao.astimezone(FUSO).date()
             pesquisa = dia_edicao - timedelta(days=(dia_edicao.weekday() - 4) % 7 or 7)
+            while not _dia_util_cdi(pesquisa):
+                pesquisa -= timedelta(days=1)
             edicoes[pesquisa] = publicacao
     return edicoes
 
@@ -1165,16 +1169,21 @@ def selic_do_banco(conn, instante: datetime) -> dict:
 def _pib_do_banco(conn, instante: datetime) -> dict:
     try:
         dia = _local(instante)
-        agenda = [
-            linha
-            for linha in _ultimas(
-                conn,
-                "s.serie = 'focus_edicao' AND s.data >= ? AND s.data <= ?",
-                # o ano anterior inteiro: a pesquisa da última edição de dezembro pode cair
-                # antes do dia 25 (edição de 27/12/2027, pesquisa de 24/12; BUG-3-21)
-                (f"{dia.year - 1}-01-01", f"{dia.year}-12-31"),
-            )
-        ]
+        linhas = _ultimas(
+            conn,
+            "s.serie = 'focus_edicao' AND s.data >= ? AND s.data <= ?",
+            # o ano anterior inteiro: a pesquisa da última edição de dezembro pode cair
+            # antes do dia 25 (edição de 27/12/2027, pesquisa de 24/12; BUG-3-21)
+            (f"{dia.year - 1}-01-01", f"{dia.year}-12-31"),
+        )
+        # BUG-4-115: a mesma edição pode estar gravada com duas pesquisas (a sexta de feriado,
+        # de coletas antigas, e o dia útil anterior); por dia de publicação, vale a coleta
+        # mais recente.
+        por_publicacao = {
+            _local(datetime.fromisoformat(linha[3])): linha
+            for linha in sorted(linhas, key=lambda l: l[6])
+        }
+        agenda = list(por_publicacao.values())
         edicoes = {
             date.fromisoformat(linha[1]): datetime.fromisoformat(linha[3])
             for linha in agenda

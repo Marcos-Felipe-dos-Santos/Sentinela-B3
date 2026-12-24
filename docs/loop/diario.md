@@ -3372,3 +3372,17 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Resíduos:** `outputs/F4-P28/`, fora do git.
 - **Decisões que ficaram para o Marcos:** nenhuma.
 - **Para o Marcos revisar:** com 45 min de espera, um fechamento disparado junto com a coleta pode começar até 45 min depois.
+
+### F4-P29 — pesquisa do Focus em sexta de feriado (BUG-4-115)
+
+- **Executor:** claude-code (nuvem)
+- **Status:** sucesso
+- **Bug:** BUG-4-115, achado P1 da revisão de 22/12/2026. A primeira correção (`c82402a`) era só local e se perdeu com o SSD; esta foi refeita do zero a partir do relatório.
+- **Autorização:** Marcos, 24/12/2026, com push só em `claude/project-thread-nlsy1z`, sem PR.
+- **O que foi feito:**
+  - `macro.edicoes_focus`: a pesquisa recua da sexta de feriado ao dia útil anterior, pelo calendário interbancário já usado no CDI.
+  - `macro._pib_do_banco`: por dia de publicação, vale a linha da coleta mais recente. Sem isso, a linha antiga com a data do feriado seguia escolhida.
+- **D27:** 9 dos 10 casos falharam antes da correção; o controle (sexta útil) já passava.
+- **Testes:** suíte completa com F4-P29 e F4-P30: 6821 passed, 1 skipped, 1 xfailed e 1 falha do ambiente (`test_script_wsl_log_sem_escrita_tem_codigo_proprio`, que só falha como root). Mutação não rodada.
+- **Resíduos:** nenhum.
+- **Para o Marcos revisar:** se a agenda do Focus de 2027 continuar vazia na API do BCB, a edição de 04/01 não aparece e a fonte passa da tolerância em 05/01. Isto não foi corrigido.
