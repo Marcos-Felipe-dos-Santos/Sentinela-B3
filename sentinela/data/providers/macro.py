@@ -463,7 +463,7 @@ class MacroProvider:
         """Edição Focus devida até `instante`; baixa com `coleta` (F3-1c-a)."""
         dia = _local(instante)
         coleta = instante if coleta is None else coleta
-        agenda = self.baixar(AGENDA_FOCUS.format(ano=dia.year), coleta)
+        agenda = agenda_do_ano = self.baixar(AGENDA_FOCUS.format(ano=dia.year), coleta)
         edicoes = edicoes_focus(agenda.conteudo)
         devidas = [d for d, p in edicoes.items() if p <= instante]
         if not devidas:
@@ -471,6 +471,8 @@ class MacroProvider:
             # calendário informado é o da agenda que a traz.
             agenda = self.baixar(AGENDA_FOCUS.format(ano=dia.year - 1), coleta)
             edicoes = edicoes_focus(agenda.conteudo) | edicoes
+        inferidas = edicoes_focus_inferidas(edicoes, instante, coleta)
+        edicoes |= inferidas
         devidas = [d for d, p in edicoes.items() if p <= instante]
         if not devidas:
             raise ValueError("edição Focus devida ausente no calendário")
@@ -487,7 +489,11 @@ class MacroProvider:
         resultado["proxima_publicacao"] = proxima.isoformat() if proxima else None
         return resultado | {
             "proveniencia": serie.proveniencia(),
-            "calendario": agenda.proveniencia(),
+            "calendario": (
+                agenda_do_ano.proveniencia() | {"aviso": AVISO_EDICAO_INFERIDA}
+                if pesquisa in inferidas
+                else agenda.proveniencia()
+            ),
         }
 
     def publicacoes_ipca(self, instante: datetime) -> dict:
@@ -636,7 +642,18 @@ AGENDA_FOCUS = (
     "https://www.bcb.gov.br/api/servico/sitebcb/calendario?inicioAgenda=%27{ano}-01-01%27"
     "&fimAgenda=%27{ano}-12-31%27&lista=Focus"
 )
+AVISO_EDICAO_INFERIDA = (
+    "edição do Focus fora da agenda do BCB; publicação inferida pelo padrão semanal"
+)
 SEM_NTNB_NO_BANCO = "series_macro sem NTN-B até a data"
+
+
+def _pesquisa_focus(dia_edicao: date) -> date:
+    """Último dia útil interbancário até a sexta anterior à edição (BUG-4-115)."""
+    pesquisa = dia_edicao - timedelta(days=(dia_edicao.weekday() - 4) % 7 or 7)
+    while not _dia_util_cdi(pesquisa):
+        pesquisa -= timedelta(days=1)
+    return pesquisa
 
 
 def edicoes_focus(conteudo: str) -> dict[date, datetime]:
@@ -650,12 +667,39 @@ def edicoes_focus(conteudo: str) -> dict[date, datetime]:
     for evento in json.loads(conteudo)["conteudo"]:
         if evento.get("evento") == "Relatório Focus":
             publicacao = datetime.fromisoformat(evento["dataEvento"])
-            dia_edicao = publicacao.astimezone(FUSO).date()
-            pesquisa = dia_edicao - timedelta(days=(dia_edicao.weekday() - 4) % 7 or 7)
-            while not _dia_util_cdi(pesquisa):
-                pesquisa -= timedelta(days=1)
-            edicoes[pesquisa] = publicacao
+            edicoes[_pesquisa_focus(_local(publicacao))] = publicacao
     return edicoes
+
+
+def edicoes_focus_inferidas(
+    edicoes: dict[date, datetime], instante: datetime, coleta: datetime
+) -> dict[date, datetime]:
+    """Edições do ano da coleta com a agenda vazia, até a primeira depois de `instante`.
+
+    BUG-4-117: o BCB pode virar o ano sem publicar a agenda. Depois da última edição de
+    dezembro, cada semana recebe a edição no primeiro dia útil, às 8h30 (na Quarta-feira de
+    Cinzas, às 14h), o padrão das agendas de 2023, 2025 e 2026. Com qualquer edição oficial no
+    ano, nada é inferido. A inferência dá só a data: sem as linhas da pesquisa no BCB, a edição
+    devida segue indisponível e a leitura se abstém.
+    """
+    ano = _local(coleta).year
+    oficiais = {_local(p).year for p in edicoes.values()}
+    if not oficiais or ano in oficiais or _local(instante).year != ano:
+        return {}
+    inferidas: dict[date, datetime] = {}
+    publicacao = max(edicoes.values())
+    while publicacao <= instante:
+        dia = _local(publicacao)
+        dia += timedelta(days=7 - dia.weekday())
+        while not _dia_util_cdi(dia):
+            dia += timedelta(days=1)
+        hora = time(14) if dia.weekday() == 2 else time(8, 30)
+        publicacao = datetime.combine(dia, hora, FUSO)
+        if dia.year == ano:
+            inferidas[_pesquisa_focus(dia)] = publicacao
+    if inferidas:
+        logger.warning("%s: %s", AVISO_EDICAO_INFERIDA, sorted(map(str, inferidas)))
+    return inferidas
 
 
 def _inserir(conn, linhas: list[tuple]) -> int:
@@ -793,13 +837,13 @@ def gravar_series(
         return total
 
     def _focus():
-        linhas, pesquisas, todas = [], set(), {}
+        linhas, pesquisas, todas, agendas = [], set(), {}, {}
         # BUG-3-21: a agenda do ano anterior também, porque antes do primeiro Focus do ano a
         # edição devida é a de dezembro; cada pesquisa entra uma vez.
         for ano in sorted(
             {a for d in datas for a in (d.year - 1, d.year)}, reverse=True
         ):
-            agenda = provedor.baixar(AGENDA_FOCUS.format(ano=ano), coleta)
+            agenda = agendas[ano] = provedor.baixar(AGENDA_FOCUS.format(ano=ano), coleta)
             novas = {
                 p: pub
                 for p, pub in edicoes_focus(agenda.conteudo).items()
@@ -819,6 +863,22 @@ def gravar_series(
                 )
                 for p, publicacao in sorted(novas.items())
             ]
+        fim = datetime.combine(max(datas), time.max, FUSO)
+        inferidas = edicoes_focus_inferidas(todas, fim, coleta)
+        todas |= inferidas
+        linhas += [
+            (
+                "focus_edicao",
+                p.isoformat(),
+                None,
+                publicacao.isoformat(),
+                _detalhe({"aviso": AVISO_EDICAO_INFERIDA}),
+                agendas[publicacao.year].fonte,
+                coleta_iso,
+                agendas[publicacao.year].hash_sha256,
+            )
+            for p, publicacao in sorted(inferidas.items())
+        ]
         for d in datas:
             # a edição devida no começo e no fim do dia: qualquer instante de D tem a sua
             for limite in (datetime.min.time(), datetime.max.time()):
@@ -1205,13 +1265,13 @@ def _pib_do_banco(conn, instante: datetime) -> dict:
         return _erro_do_codigo(erro)
     proxima = resultado["proxima_publicacao"]
     resultado["proxima_publicacao"] = proxima.isoformat() if proxima else None
+    da_edicao = [linha for linha in agenda if linha[1] == max(devidas).isoformat()]
     # BUG-3-20: o mesmo formato do caminho histórico (`MacroProvider.pib`); o calendário é o
     # da agenda que traz a edição devida (BUG-3-21).
     return resultado | {
         "proveniencia": _proveniencia_das_linhas(serie),
-        "calendario": _proveniencia_das_linhas(
-            [linha for linha in agenda if linha[1] == max(devidas).isoformat()]
-        ),
+        "calendario": _proveniencia_das_linhas(da_edicao)
+        | {"aviso": json.loads(da_edicao[0][4]).get("aviso")},
     }
 
 
