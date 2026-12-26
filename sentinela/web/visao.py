@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sentinela.api import leitura
@@ -343,16 +343,17 @@ def resumo(fechamento: Mapping) -> dict[str, Any]:
 # --- Ativo -----------------------------------------------------------------------------------
 
 
+def _origem_do_preco(proveniencia: Mapping) -> str:
+    origem = str(proveniencia.get("fonte_preco") or "fonte não registrada")
+    if proveniencia.get("data_preco"):
+        return f"{origem}, pregão de {data(proveniencia['data_preco'])}"
+    return f"{origem}; {proveniencia.get('motivo_data_preco') or 'data não registrada'}"
+
+
 def _preco(lentes: list[Mapping]) -> dict[str, Any]:
     """O preço que as lentes calculadas gravaram; sem nenhuma, o motivo."""
     if not lentes:
         return {"valor": None, "origem": None, "motivo": "sem lente gravada neste dia"}
-    proveniencia = lentes[0]["proveniencia"]
-    origem = str(proveniencia.get("fonte_preco") or "fonte não registrada")
-    if proveniencia.get("data_preco"):
-        origem += f", pregão de {data(proveniencia['data_preco'])}"
-    else:
-        origem += f"; {proveniencia.get('motivo_data_preco') or 'data não registrada'}"
     precos = [
         x["resultado"]["preco"]
         for x in lentes
@@ -360,7 +361,7 @@ def _preco(lentes: list[Mapping]) -> dict[str, Any]:
     ]
     return {
         "valor": precos[0] if precos else None,
-        "origem": origem,
+        "origem": _origem_do_preco(lentes[0]["proveniencia"]),
         "motivo": None
         if precos
         else "o fechamento só grava o preço junto de uma lente calculada",
@@ -412,6 +413,40 @@ def ativo(bruto: Mapping) -> dict[str, Any]:
         "motivo_avisos": bruto["motivo_avisos"],
         "preco": _preco(bruto["lentes"]),
         "lentes": lentes,
+    }
+
+
+def analise(bruta: Mapping) -> dict[str, Any]:
+    """A análise pedida na hora, no mesmo formato das lentes gravadas."""
+    instante = datetime.fromisoformat(bruta["instante"])
+    lentes = [
+        registro(
+            {
+                "dia": instante.date().isoformat(),
+                "lente": nome,
+                "versao": lente.get("versao"),
+                "tipo": "original",
+                "abstencao": lente.get("abstencao"),
+                "resultado": lente,
+                "hash_resultado": None,
+                "execucao_id": None,
+            }
+        )
+        | {"recalculos": []}
+        for nome, lente in sorted(bruta["lentes"].items())
+    ]
+    preco = bruta["preco"] if _finito(bruta["preco"]) else None
+    return {
+        "ticker": bruta["ticker"],
+        "quando": instante.strftime("%d/%m/%Y às %H:%M"),
+        "motivo": bruta["motivo"],
+        "avisos": bruta["avisos"],
+        "lentes": lentes,
+        "preco": {
+            "valor": preco,
+            "origem": None if preco is None else _origem_do_preco(bruta),
+            "motivo": None if preco is not None else "nenhuma fonte devolveu cotação",
+        },
     }
 
 

@@ -27,5 +27,6 @@
 {% endfor %}</tbody></table></div>
 {% elif total %}<p>Nenhum ativo com esse filtro. <a href="/ativos?dia={{ faixa.dia }}">Ver todos</a></p>
 {% else %}<p>Este fechamento não gravou nenhum ativo.</p>{% endif %}
+{% if fora %}<p>{{ fora }} não está neste fechamento. <a href="/ativos/{{ fora }}?dia={{ faixa.dia }}">Abrir a página dele</a></p>{% endif %}
 </div>
 {% endblock %}

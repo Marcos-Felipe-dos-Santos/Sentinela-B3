@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from threading import Lock
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -25,7 +26,8 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from sentinela.api import app as api
 from sentinela.api import leitura
-from sentinela.web import visao
+from sentinela.domain import ticker as ticker_b3
+from sentinela.web import sob_demanda, visao
 
 PASTA = Path(__file__).parent
 DIAS_NO_SELETOR = 90
@@ -36,13 +38,16 @@ CABECALHOS = {
         "img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    "Referrer-Policy": "same-origin",
     "Cache-Control": "no-store",
 }
 TITULOS_DE_ERRO = {
     400: "Pedido inválido",
+    403: "Pedido recusado",
     404: "Não encontrado",
+    409: "Análise não iniciada",
     422: "Pedido inválido",
+    502: "Análise sem resultado",
     503: "Banco indisponível",
 }
 
@@ -70,10 +75,26 @@ def _dia_pedido(texto: str) -> date | None:
         raise HTTPException(422, f"dia inválido: {texto}") from erro
 
 
+def _da_propria_pagina(request: Request) -> bool:
+    """O pedido veio desta aplicação, não de outro site aberto no navegador (CSRF)."""
+    origem = request.headers.get("sec-fetch-site")
+    if origem is not None:
+        return origem == "same-origin"
+    return request.headers.get("origin") == f"http://{request.headers['host']}"
+
+
 def criar_app(
-    banco: Path, saida: Path, *, hoje: Callable[[], date] = api.hoje_local
+    banco: Path,
+    saida: Path,
+    *,
+    hoje: Callable[[], date] = api.hoje_local,
+    analisar: Callable[[str], dict] | None = None,
 ) -> FastAPI:
-    """A API com as telas; nenhuma rota escreve."""
+    """A API com as telas; nenhuma rota escreve no banco.
+
+    `analisar(ticker)` é a análise na hora: só o POST do botão a chama, uma de cada vez. Sem ela,
+    o botão não aparece.
+    """
     app = api.criar_app(banco, saida, hoje=hoje)
     app.mount("/static", StaticFiles(directory=PASTA / "static"), name="static")
 
@@ -121,6 +142,8 @@ def criar_app(
             return await request_validation_exception_handler(request, erro)
         return _erro(request, 422, "o endereço tem um valor fora do formato esperado")
 
+    em_analise = Lock()
+
     def _comum(conn, dia: str, estado: str) -> dict:
         """O que toda página de um dia tem: a faixa e o seletor de dias."""
         dias = [d["dia"] for d in leitura.listar_fechamentos(conn, DIAS_NO_SELETOR)]
@@ -150,9 +173,11 @@ def criar_app(
             todos = leitura.ativos_do_dia(conn, texto)
             comum = _comum(conn, texto, estado)
         achados = leitura.filtrar(todos, busca, situacao or None)
+        codigo = ticker_b3.normalizar(busca)
+        fora = codigo if codigo not in {a["ticker"] for a in todos} else None
         return _pagina(
             "ativos.html", aba="ativos", ativos=visao.lista(achados), total=len(todos),
-            busca=busca, situacao=situacao, filtros=visao.FILTROS, **comum,
+            busca=busca, situacao=situacao, fora=fora, filtros=visao.FILTROS, **comum,
         )  # fmt: skip
 
     def _historico(conn, ticker: str, lente: str) -> dict:
@@ -174,7 +199,35 @@ def criar_app(
             comum = _comum(conn, texto, estado)
         return _pagina(
             "ativo.html", aba="ativos", a=visao.ativo(bruto), nomes=nomes,
-            h=historico, **comum,
+            h=historico, sob_demanda=analisar is not None, **comum,
         )  # fmt: skip
+
+    @app.post(
+        "/ativos/{ticker}/analise", response_class=HTMLResponse, include_in_schema=False
+    )
+    def analise_na_hora(request: Request, ticker: str):
+        if not _da_propria_pagina(request):
+            raise HTTPException(403, "a análise só começa pelo botão desta aplicação")
+        codigo = api.validar_ticker(ticker)
+        if analisar is None:
+            raise HTTPException(404, "análise na hora desligada neste servidor")
+        with leitura.abrir(banco) as conn:
+            recente = leitura.situacao(conn, hoje())["mais_recente"]
+        if recente == {"dia": hoje().isoformat(), "estado": "iniciado"}:
+            raise HTTPException(
+                409, "o fechamento de hoje está em andamento; espere terminar"
+            )
+        if not em_analise.acquire(blocking=False):
+            raise HTTPException(409, "já há uma análise em andamento; espere terminar")
+        try:
+            resultado = analisar(codigo)
+        except sob_demanda.AnaliseFalhou as erro:
+            raise HTTPException(502, str(erro)) from erro
+        finally:
+            em_analise.release()
+        parcial = request.headers.get("hx-request") == "true"
+        return _pagina(
+            "_analise.html" if parcial else "analise.html", n=visao.analise(resultado)
+        )
 
     return app

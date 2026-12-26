@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block titulo %}Análise de {{ n.ticker }}{% endblock %}
+{% block conteudo %}
+<h1 class="ticker">{{ n.ticker }}</h1>
+{% include "_analise.html" %}
+<p><a href="/ativos/{{ n.ticker }}">Voltar aos números do fechamento</a></p>
+{% endblock %}

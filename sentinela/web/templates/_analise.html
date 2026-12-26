@@ -1,0 +1,12 @@
+{% import "_lentes.html" as l %}
+<div class="agora">
+<h3>{{ n.ticker }}, análise de {{ n.quando }}, não gravada</h3>
+{% if n.motivo %}<p class="aviso">Sem lentes: {{ n.motivo }}.</p>{% endif %}
+{{ l.preco(n.preco, "Preço indisponível") }}
+<h4>Avisos</h4>
+{% if n.avisos %}<ul class="simples">{% for x in n.avisos %}<li>{{ x }}</li>{% endfor %}</ul>
+{% elif n.lentes %}<p>Os motores não emitiram avisos.</p>
+{% else %}<p>Indisponíveis: a análise não chegou às lentes.</p>{% endif %}
+{% if n.lentes %}<h4>Lentes</h4>
+{{ l.cartoes(n.lentes) }}{% endif %}
+</div>

@@ -97,6 +97,11 @@ summary { cursor: pointer; color: var(--acao); padding-block: .25rem; }
 .ficha div { margin-bottom: .4rem; }
 .ficha dt { color: var(--apoio); }
 .ficha dd { margin: 0; overflow-wrap: anywhere; }
+.espera { display: none; margin-left: .75rem; color: var(--apoio); }
+.htmx-request .espera { display: inline; }
+button:disabled { opacity: .6; cursor: progress; }
+.agora { margin-top: 1.25rem; padding-top: 1rem; border-top: 3px solid var(--acao); }
+.agora h3 { margin-top: 0; }
 pre { max-height: 20rem; overflow: auto; margin: 0; padding: .75rem; background: var(--fundo); font-size: .8125rem; }
 .abas { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .abas a { padding-block: .4rem; text-decoration: none; border-bottom: 3px solid transparent; }

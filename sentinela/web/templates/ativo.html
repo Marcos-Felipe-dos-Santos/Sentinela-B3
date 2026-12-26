@@ -1,20 +1,11 @@
 {% extends "_dia.html" %}
+{% import "_lentes.html" as l %}
 {% block titulo %}{{ a.ticker }} em {{ faixa.dia | data }}{% endblock %}
-
-{% macro ficha(l) %}
-<dl class="ficha">
-<div><dt>Versão</dt><dd>{{ l.versao }}</dd></div>
-{% if l.premissas %}<div><dt>Premissas</dt><dd>{{ l.premissas | join("; ") }}</dd></div>{% endif %}
-<div><dt>Registro</dt><dd><code>{{ l.hash }}</code></dd></div>
-<div><dt>Execução</dt><dd><code>{{ l.execucao }}</code></dd></div>
-</dl>
-{% if l.janela %}<h4>Janela e insumos gravados</h4><pre tabindex="0">{{ l.janela }}</pre>{% endif %}
-{% endmacro %}
 
 {% block conteudo %}
 <h1 class="ticker">{{ a.ticker }}</h1>
 {% include "_faixa.html" %}
-<p class="preco">{% if a.preco.valor is not none %}Preço <strong>{{ a.preco.valor | reais }}</strong>{% else %}Preço não gravado: {{ a.preco.motivo }}{% endif %}{% if a.preco.origem %}<span class="detalhe">{{ a.preco.origem }}</span>{% endif %}</p>
+{{ l.preco(a.preco) }}
 
 <section>
 <h2>Avisos</h2>
@@ -28,27 +19,21 @@
 <h2>Lentes</h2>
 {% if a.motivo %}<p class="aviso">{{ a.situacao }}: {{ a.motivo }}.</p>{% endif %}
 {% if a.lentes %}
-<div class="lentes">
-{% for l in a.lentes %}
-<article>
-<h3>{{ l.lente }}</h3>
-{% if l.abstencao %}<p class="abstencao"><strong>Sem valor.</strong> {{ l.abstencao }}</p>
-{% else %}
-<p class="valor">{{ l.valor | reais }}{% if l.tipo_valor %}<span class="detalhe">{{ l.tipo_valor }}</span>{% endif %}</p>
-<p>{{ l.distancia | pontos_pct }} <span class="detalhe em-linha">de distância ao preço</span></p>
-{% if l.regime %}<p class="detalhe">Regime: {{ l.regime }}</p>{% endif %}
-{% endif %}
-{% if l.criterio %}<p>Critério: {{ l.criterio }}</p>{% endif %}
-<details><summary>Detalhe<span class="so-leitor"> de {{ l.lente }}</span></summary>
-{{ ficha(l) }}
-{% for r in l.recalculos %}<h4>Nova execução no mesmo dia</h4><p>{% if r.abstencao %}Sem valor. {{ r.abstencao }}{% else %}{{ r.valor | reais }}{% endif %}</p>{{ ficha(r) }}{% endfor %}
-</details>
-</article>
-{% endfor %}
-</div>
-<p class="nota">Cada lente parte de hipóteses próprias. Os valores não se somam, não formam média e não são recomendação.</p>
+{{ l.cartoes(a.lentes) }}
 {% endif %}
 </section>
+
+{% if sob_demanda %}
+<section id="agora">
+<h2>Analisar agora</h2>
+<p>Consulta as fontes na internet neste momento. A primeira análise demora mais, porque baixa os arquivos oficiais. O resultado aparece aqui, não é gravado e não muda o fechamento.</p>
+<form method="post" action="/ativos/{{ a.ticker }}/analise" hx-post="/ativos/{{ a.ticker }}/analise" hx-target="#resultado" hx-disabled-elt="find button">
+<button>Analisar {{ a.ticker }} agora</button>
+<span class="espera" role="status">Analisando. Pode demorar alguns minutos.</span>
+</form>
+<div id="resultado" aria-live="polite"></div>
+</section>
+{% endif %}
 
 <section id="historico">
 <h2>Histórico</h2>

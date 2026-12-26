@@ -1,0 +1,35 @@
+{% macro ficha(l) %}
+<dl class="ficha">
+<div><dt>Versão</dt><dd>{{ l.versao }}</dd></div>
+{% if l.premissas %}<div><dt>Premissas</dt><dd>{{ l.premissas | join("; ") }}</dd></div>{% endif %}
+{% if l.hash %}<div><dt>Registro</dt><dd><code>{{ l.hash }}</code></dd></div>
+<div><dt>Execução</dt><dd><code>{{ l.execucao }}</code></dd></div>{% endif %}
+</dl>
+{% if l.janela %}<h4>Janela e insumos gravados</h4><pre tabindex="0">{{ l.janela }}</pre>{% endif %}
+{% endmacro %}
+
+{% macro cartoes(lentes) %}
+<div class="lentes">
+{% for l in lentes %}
+<article>
+<h3>{{ l.lente }}</h3>
+{% if l.abstencao %}<p class="abstencao"><strong>Sem valor.</strong> {{ l.abstencao }}</p>
+{% else %}
+<p class="valor">{{ l.valor | reais }}{% if l.tipo_valor %}<span class="detalhe">{{ l.tipo_valor }}</span>{% endif %}</p>
+<p>{{ l.distancia | pontos_pct }} <span class="detalhe em-linha">de distância ao preço</span></p>
+{% if l.regime %}<p class="detalhe">Regime: {{ l.regime }}</p>{% endif %}
+{% endif %}
+{% if l.criterio %}<p>Critério: {{ l.criterio }}</p>{% endif %}
+<details><summary>Detalhe<span class="so-leitor"> de {{ l.lente }}</span></summary>
+{{ ficha(l) }}
+{% for r in l.recalculos %}<h4>Nova execução no mesmo dia</h4><p>{% if r.abstencao %}Sem valor. {{ r.abstencao }}{% else %}{{ r.valor | reais }}{% endif %}</p>{{ ficha(r) }}{% endfor %}
+</details>
+</article>
+{% endfor %}
+</div>
+<p class="nota">Cada lente parte de hipóteses próprias. Os valores não se somam, não formam média e não são recomendação.</p>
+{% endmacro %}
+
+{% macro preco(p, falta="Preço não gravado") %}
+<p class="preco">{% if p.valor is not none %}Preço <strong>{{ p.valor | reais }}</strong>{% else %}{{ falta }}: {{ p.motivo }}{% endif %}{% if p.origem %}<span class="detalhe">{{ p.origem }}</span>{% endif %}</p>
+{% endmacro %}
