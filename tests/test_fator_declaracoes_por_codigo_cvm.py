@@ -8,7 +8,7 @@ gravação. Pelos produtores reais: `coletar`, `gravar_proventos`, `gravar_event
 `relacao_ate` e `fatores_da_relacao`; os documentos da DFP são sintéticos.
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from regressao.test_bug_4_27_unit_cdam_identidade_e_retorno import (
@@ -52,7 +52,9 @@ def test_duas_declaracoes_do_mesmo_evento_geram_um_fator(conn, ordem):  # noqa: 
     }
     for quem in ordem:
         _gravar(conn, *gravacoes[quem])
-    relacao = b3_proventos.relacao_ate(conn, "TAEE", date(2027, 3, 1), cd_cvm=CD_CVM)
+    # F4B-06: a relação vale 14 dias; o evento de agosto já aparece no dia seguinte à coleta.
+    dia = COLETA.date() + timedelta(days=1)
+    relacao = b3_proventos.relacao_ate(conn, "TAEE", dia, cd_cvm=CD_CVM)
     assert len(relacao["eventos_acoes"]) == 2  # uma linha por declaração (migração 013)
 
     resultado = fatores_da_relacao(

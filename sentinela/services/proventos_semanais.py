@@ -19,7 +19,7 @@ from sentinela.data.providers import b3_proventos as b3
 # A pausa vigente de 2 s consome cerca de 10 min para 300 chamadas.
 # Mais páginas ou respostas lentas deixam trabalho persistido para o dia seguinte.
 FUSO = ZoneInfo("America/Sao_Paulo")
-DIAS_CONFIRMACAO = 14
+DIAS_CONFIRMACAO = b3.DIAS_DA_COLETA
 LIMITE_REQUISICOES = 300
 LIMITE_SEGUNDOS = 900
 # D11 de 18/12/2026: as coletas separadas (14h00 e 20h00) têm 1500 s; o fechamento, 900 s.

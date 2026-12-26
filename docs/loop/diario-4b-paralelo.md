@@ -68,6 +68,19 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - **Teste existente alterado:** um caso de `tests/test_fii_elegibilidade.py` somava total e terrenos; esperava tijolo e agora espera papel.
 - **Fica para depois:** o spread vigente foi calibrado com a classificação antiga (F4B-26).
 
+### F4B-06 — provento velho no Bazin e no perfil (BUG-4B-08)
+- **Status:** sucesso, sem medir no banco real.
+- **O que foi feito:** a relação de proventos abstém quando a B3 recusou o emissor depois da coleta, ou quando a coleta tem mais de 14
+  dias na data da análise. Os 14 dias são o ciclo de confirmação que a fila já usava. Vale para o Bazin, o perfil e os eventos do F4B-03.
+- **Risco a medir:** atraso no ciclo da fila passa a tirar o Bazin de quem não foi reconfirmado. Recusa que o F4B-07 vai
+  deixar de contar ainda conta aqui.
+- **Teste existente alterado:** `tests/test_fator_declaracoes_por_codigo_cvm.py` lia em março de 2027 uma coleta de 2026; a leitura passou
+  para o dia seguinte à coleta.
+
+### F4B-17 — vocabulário da análise técnica
+- **Status:** sucesso parcial. «Sobrevendido (Oportunidade)» e «Sobrecomprado (Alto Risco)» perderam o complemento.
+- **Não feito:** desligar a IA de nuvem muda o Streamlit em uso e fica para o Marcos decidir.
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos
@@ -81,10 +94,11 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - Fechamento retroativo da mesma data, antes e depois, em cópia do banco (regra 2 da fila). F4B-09 e F4B-16 não
   mudam fórmula, mas a contagem de falhas e o tempo do fechamento precisam ser comparados.
 - F4B-03: Graham e Lynch antes e depois nas 457 ações; quantas passam a se abster por oferta de ações.
+- F4B-06: quantos Bazin somem por coleta velha ou recusada; em 22/12, a medição de impacto listou 5 com falta provada e 35 com coleta velha.
 - F4B-04: quantas empresas do banco o COTAHIST contradiz. A CBAV3 tem pregão de 10.043.400 ações contra 651.073 (auditoria).
 - Disco cheio só foi simulado em teste.
 
 ## Testes
 
 Base em `56b1cfa`: 6.821 passam e 1 falha (`test_script_wsl_log_sem_escrita_tem_codigo_proprio`, só porque a nuvem roda
-como root). Depois dos três itens e da junção com `35d8f8a`: a mesma falha única.
+como root). Depois de cada item, a suíte completa: a mesma falha única.

@@ -39,7 +39,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import requests
@@ -967,6 +967,42 @@ def isins_do_emissor(
     return sorted(isins)
 
 
+# O ciclo de confirmação da fila: `proventos_semanais.DIAS_CONFIRMACAO` é este mesmo valor.
+DIAS_DA_COLETA = 14
+MOTIVO_COLETA_REJEITADA = (
+    "relação de proventos de {coleta}, anterior à resposta recusada em {rejeicao}"
+)
+MOTIVO_COLETA_VELHA = (
+    "relação de proventos de {coleta} não cobre a janela até {dia} (validade de 14 dias)"
+)
+
+
+def _coleta_velha(conn, coleta: str, cd_cvm: int | str | None, dia: date) -> str | None:
+    """Motivo se a coleta pode ter perdido provento recente (F4B-06), ou `None`.
+
+    Resposta recusada depois da coleta diz que a B3 já responde outra coisa; sem recusa, a
+    coleta vale o ciclo da fila. Coleta feita depois de D cobre a janela inteira de D.
+    """
+    fuso = proventos_b3.FUSO
+    da_coleta = datetime.fromisoformat(coleta).astimezone(fuso)
+    if da_coleta.date() < dia and cd_cvm is not None:
+        linha = conn.execute(
+            "SELECT rejeitado_em FROM proventos_fila WHERE cd_cvm = ? "
+            "AND rejeitado_em IS NOT NULL",
+            (int(cd_cvm),),
+        ).fetchone()
+        recusa = datetime.fromisoformat(linha[0]).astimezone(fuso) if linha else None
+        if recusa is not None and da_coleta < recusa and recusa.date() <= dia:
+            return MOTIVO_COLETA_REJEITADA.format(
+                coleta=da_coleta.date().isoformat(), rejeicao=recusa.date().isoformat()
+            )
+    if da_coleta.date() < dia - timedelta(days=DIAS_DA_COLETA):
+        return MOTIVO_COLETA_VELHA.format(
+            coleta=da_coleta.date().isoformat(), dia=dia.isoformat()
+        )
+    return None
+
+
 def relacao_ate(
     conn,
     emissor: str,
@@ -1006,6 +1042,8 @@ def relacao_ate(
         return {"abstencao": lidos["abstencao"]}
     emissor = _emissor_da_coleta(conn, emissor, dia, cd_cvm, cnpj)
     coleta = lidos["coleta"]
+    if (velha := _coleta_velha(conn, coleta, cd_cvm, dia)) is not None:
+        return {"abstencao": velha}
     complemento = conn.execute(
         "SELECT dinheiro_json FROM proventos_complemento WHERE emissor = ? AND coleta = ?",
         (emissor, coleta),
