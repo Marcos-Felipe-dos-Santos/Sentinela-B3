@@ -31,6 +31,7 @@ Origem: auditoria completa de 22/12/2026. Itens e limites em `docs/loop/diario-4
 | BUG-4B-02 | Disco cheio, ZIP estragado, erro de leitura do banco ou universo vazio viravam abstenção, e o dia podia sair `concluido` | `sentinela/services/historico.py` (provedores da CVM), `sentinela/services/fechamento.py` (`executar`) | `test_bug_4b_02_falha_de_leitura_sai_concluido.py` | F4B-09 | corrigido |
 | BUG-4B-03 | Os avisos dos motores (`riscos`, liquidez, alavancagem, rendimento e fonte do perfil) não apareciam no Terminal | `app.py` | `test_bug_4b_03_avisos_dos_motores_fora_da_tela.py` | F4B-16 | corrigido |
 | BUG-4B-04 | Posição sem cotação aparecia com preço zero e −100%, e reduzia o patrimônio; remover ticker ausente dizia que removeu | `app.py` (aba Carteira) | `test_bug_4b_04_carteira_sem_cotacao.py` | F4B-16 | corrigido |
+| BUG-4B-05 | LPA por lote de mil ações com quantidade em milhares passava como escala UNIDADE (CBAV3: VPA de R$ 6.592 em vez de R$ 6,59), e LPA por lote com quantidade em unidades seguia para os métodos (CGRA4: LPA de 4.032) | `sentinela/data/acoes_cvm.py` (`inferir_escala`), `market_engine.py` (`_por_acao_cvm`) | `test_bug_4b_05_lpa_por_lote_de_mil.py` | F4B-04 | corrigido |
 
 ## Registro
 

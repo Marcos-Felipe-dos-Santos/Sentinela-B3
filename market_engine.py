@@ -1681,6 +1681,11 @@ class MarketEngine:
             ind.get('lucro_controladores'),
             ind.get('lucro_liquido'),
         )
+        divulgados = acoes_cvm.divulgados_em_reais(
+            divulgados,
+            ind.get('lucro_controladores') or ind.get('lucro_liquido'),
+            composicao.total if composicao is not None else None,
+        )
         resultado = acoes_cvm.derivar_por_acao(
             lucro_controladores=ind.get('lucro_controladores'),
             pl_controladores=ind.get('pl_controladores'),
@@ -1708,6 +1713,24 @@ class MarketEngine:
             divulgados=divulgados,
             recalculado=recalculado,
         )
+        if por_acao is not None:
+            contradicao = acoes_cvm.contradicao_da_escala(
+                composicao,
+                por_acao.escala,
+                especie=dados.get('especie'),
+                classes_preferenciais=dados.get('classes_preferenciais'),
+                acoes_por_unit=acoes_por_unit if eh_unit else None,
+                shares_outstanding=_as_float(dados.get('_shares_outstanding')),
+                maior_negociada=self._maior_quantidade_negociada(ticker, composicao.dt_refer),
+            )
+            if contradicao is not None:
+                # F4B-04: o LPA divulgado fixou a escala errada, então cai junto.
+                resultado = lpa = acoes_cvm.Abstencao(contradicao)
+                por_acao = None
+                dados.pop('escala_pelo_consolidado', None)
+                series_cvm.sem_valores_por_acao(
+                    (dados.get('serie_cvm') or {}).get('exercicios') or (), contradicao
+                )
         self._registrar_abstencoes_por_acao(dados, resultado, lpa)
         campos: dict[str, Any] = {}
         if not isinstance(lpa, acoes_cvm.Abstencao):
@@ -1760,6 +1783,13 @@ class MarketEngine:
             dados['divergencia_acoes_motivo'] = acoes_cvm.MOTIVO_COMPARACAO_CLASSES
         campos.update({'vpa': por_acao.vpa, 'pvp': por_acao.pvp})
         return {k: v for k, v in campos.items() if v is not None}
+
+    def _maior_quantidade_negociada(self, ticker: str, desde: str) -> float | None:
+        """Maior quantidade de títulos num pregão depois de `desde`; só a leitura do banco a tem.
+
+        Na análise corrente, a conferência da escala é a do yfinance (F4B-04).
+        """
+        return None
 
     @staticmethod
     def _registrar_abstencoes_por_acao(

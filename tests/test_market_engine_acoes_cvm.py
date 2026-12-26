@@ -94,7 +94,8 @@ def test_escala_em_milhares_vira_unidades(monkeypatch):
         pl_controladores=10_000_000.0,
         lpa_divulgado={"especie": "ON", "conta": "3.99.01.01", "valor": 1.9},
     )
-    dados = _motor(monkeypatch, ind).buscar_dados_ticker("PETR4")
+    # F4B-04: o yfinance do caso acompanha a quantidade em unidades, senão contradiz a escala.
+    dados = _motor(monkeypatch, ind, shares=400_000.0).buscar_dados_ticker("PETR4")
     assert dados["acoes_cvm"]["escala"] == "MIL"
     assert dados["acoes_cvm"]["acoes"] == pytest.approx(1_000_000.0)
     assert dados["lpa"] == pytest.approx(2.0)
@@ -600,11 +601,12 @@ def test_lpa_dos_metodos_e_o_divulgado_da_especie(monkeypatch):
     assert dados["vpa"] == pytest.approx(10.0)
 
 
-def _por_classe(monkeypatch, ticker, linhas, *, registro=None, **ind):
+def _por_classe(monkeypatch, ticker, linhas, *, registro=None, shares=400.0, **ind):
     registro = registro or _registro(ticker, especie="PN")
     return _motor(
         monkeypatch,
         _ind(lpa_basico_por_classe=linhas, **ind),
+        shares=shares,
         referencia=FakeReferencia(_indice(registro)),
     ).buscar_dados_ticker(ticker)
 
@@ -656,6 +658,7 @@ def test_escala_vem_de_outra_especie_do_mesmo_documento(monkeypatch):
         monkeypatch,
         "TSTA4",
         {"ON": [1.9]},
+        shares=400_000.0,
         lucro_controladores=2_000_000.0,
         pl_controladores=10_000_000.0,
     )
@@ -803,7 +806,7 @@ def test_exemplo_da_ficha_por_acao(tmp_path, monkeypatch):
     )  # fmt: skip
     for ticker, especie in (("TSTP3", "ON"), ("TSTP4", "PN")):
         dados = _motor(
-            monkeypatch, {2025: petrobras},
+            monkeypatch, {2025: petrobras}, shares=12_888_732_761.0,
             referencia=FakeReferencia(_indice(_registro(ticker, especie=especie))),
         ).buscar_dados_ticker(ticker)  # fmt: skip
         assert dados["lpa"] == pytest.approx(8.54)
@@ -824,7 +827,7 @@ def test_exemplo_da_ficha_por_acao(tmp_path, monkeypatch):
         "TSTT11", classe="UNIT", especie=None, acoes_por_unit={"ON": 1, "PN": 2}
     )
     dados = _motor(
-        monkeypatch, {2025: taesa}, referencia=FakeReferencia(_indice(unit))
+        monkeypatch, {2025: taesa}, shares=344_498_907.0, referencia=FakeReferencia(_indice(unit))
     ).buscar_dados_ticker("TSTT11")
     assert dados["acoes_cvm"]["escala"] == "MIL"
     assert dados["lpa"] == pytest.approx(4.58598)

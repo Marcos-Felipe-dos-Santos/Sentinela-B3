@@ -396,6 +396,15 @@ class MotorHistorico(_FalhasDoSistema, MarketEngine):
             )
         return True
 
+    def _maior_quantidade_negociada(self, ticker: str, desde: str) -> float | None:
+        """O pregão anterior ao documento fica de fora: um grupamento entre os dois enganaria."""
+        cotacoes = b3_cotahist.cotacoes_do_codigo_ate(
+            self.conn, ticker, self.dia, PREGOES_DO_HISTORICO
+        )
+        return max(
+            (c.quantidade for c in cotacoes if c.data.isoformat() > desde), default=None
+        )
+
     def _buscar_brapi(self, ticker: str, dados: dict[str, Any]) -> bool:
         return False
 

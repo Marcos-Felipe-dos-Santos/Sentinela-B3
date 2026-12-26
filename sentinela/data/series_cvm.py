@@ -205,10 +205,16 @@ def _por_acao(
         ind.get("lucro_controladores"),
         ind.get("lucro_liquido"),
     )
+    composicao = ind.get("composicao_capital")
+    divulgados = acoes_cvm.divulgados_em_reais(
+        divulgados,
+        ind.get("lucro_controladores") or ind.get("lucro_liquido"),
+        composicao.total if composicao is not None else None,
+    )
     resultado = acoes_cvm.derivar_por_acao(
         lucro_controladores=ind.get("lucro_controladores"),
         pl_controladores=ind.get("pl_controladores"),
-        composicao=ind.get("composicao_capital"),
+        composicao=composicao,
         motivo_composicao=ind.get("composicao_motivo"),
         lpa_divulgado=acoes_cvm.divulgado_da_escala(divulgados),
         preco=None,
@@ -278,6 +284,19 @@ def _por_acao(
     if por_acao.vpa is None:
         saida["motivos"]["vpa"] = acoes_cvm.MOTIVO_ROE_SEM_PL
     return saida
+
+
+def sem_valores_por_acao(exercicios: Iterable[dict], motivo: str) -> None:
+    """Tira LPA, VPA e ações da série quando a escala da companhia foi contradita (F4B-04).
+
+    A contradição é medida no documento mais recente, mas o erro é do jeito de a companhia
+    preencher, e nada nos anos anteriores prova outra escala.
+    """
+    for item in exercicios:
+        for campo in ("lpa", "vpa", "acoes"):
+            item[campo] = None
+            item["motivos"][campo] = motivo
+        item["lpa_origem"] = None
 
 
 def exercicio(

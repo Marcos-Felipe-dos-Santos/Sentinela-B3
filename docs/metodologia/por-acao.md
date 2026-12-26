@@ -438,3 +438,23 @@ insumos obedecem à [regra D5 de bancos](bancos.md#proposta-da-fase-4--bpp-indiv
 - Repetir com controladas presentes, linha ausente, valor inválido,
   versão divergente, entrega em D e consolidado conhecido sem números.
   Todos conservam a abstenção pertinente, inclusive os casos GA2b.
+
+## Proposta da Fase 4B — escala conferida por fonte independente (F4B-04)
+
+**Status: a ratificar pelo Marcos.** Já está no código do branch da 4B, fora do piloto.
+
+- **Contradição da escala.** Depois de inferida (7.1), a escala é comparada com uma fonte de fora do documento. Ela é
+  contradita se um pregão posterior à data do documento negociou mais ações do que a companhia emitiu (COTAHIST, no
+  fechamento), ou se a razão da 7.7 com o yfinance sai da faixa (análise corrente). A CVM acima da faixa não contradiz
+  quando a espécie do ticker explica a diferença, nem com mais de uma classe preferencial. Contradita, LPA, VPA, P/L e
+  P/VP se abstêm, também na série. Sem fonte, a escala fica como inferida.
+- **LPA fora de reais por ação (exceção à 7.1).** Com 1.000 × (lucro ÷ ações declaradas) ÷ LPA divulgado em [0,1; 10], o LPA
+  divulgado se abstém. A outra escala indeterminada continua sem derrubá-lo.
+- **Efeito colateral aceito.** Desdobramento de 10 vezes ou mais depois do documento também é contradição pelo yfinance: a base
+  de ações do documento não é a do preço, e a abstenção é o resultado certo até o F4B-03.
+
+| Caso | Conta | Resultado |
+|---|---|---|
+| CBAV3, DFP 2025 | 121.040.000 ÷ 651.073 ÷ 185,91 = 1,0000; COTAHIST com 10.043.400 ações num pregão | abstém |
+| CGRA4, DFP 2025 | 1.000 × 83.855.000 ÷ 23.543.718 ÷ 4.032 = 0,883 | LPA abstém |
+| PETR4, DFP 2025 | 1.000 × 8,5446 ÷ 8,54 = 1.000,5 | não muda |

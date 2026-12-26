@@ -28,6 +28,23 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
   tela, como nas mudanças de tela anteriores.
 - **Falta do F4-19:** guarda do banco real nos testes (URI e ATTACH) e fronteira int64.
 
+### F4B-04 — LPA publicado por lote de mil ações (BUG-4B-05)
+- **Status:** sucesso parcial.
+- **O que foi feito:** a escala inferida é conferida por fonte de fora do documento. No fechamento, pelo COTAHIST do banco: um
+  pregão não negocia mais ações do que a companhia emitiu. Na análise corrente, pelo yfinance, na faixa da 7.7. Contradita, LPA,
+  VPA, P/L e P/VP da CVM e os valores por ação da série se abstêm. O LPA cerca de 1.000 vezes o lucro por ação do
+  documento também se abstém: na DFP de 2025 são quatro companhias, 4537 (CGRA4), 18414 (PDTC3), 26948 e 26328.
+- **Diferença do aceite:** a fila pede que a falta de confirmação abstenha. O fechamento não tem o yfinance; se a falta
+  abstivesse, todas as empresas perderiam o VPA. Aqui só a contradição abstém. Papel pouco negociado pode continuar sem
+  conferência.
+- **Confirmação completa, proposta:** o FRE da CVM traz a quantidade em unidades (CBAV3: 651.072.697). Comparado com a
+  DFP de 2025, confere em 319 companhias e difere mais de 10 vezes em 14; seis diferem perto de 1.000
+  vezes (CBAV3, códigos 7595, 16438, 17868, 21520 e 27197). As outras oito não foram investigadas. Exige gravar mais uma tabela do FRE, com migração: só depois do piloto, com backup.
+- **Para o Marcos revisar:** a 7.1 da ficha por ação diz que escala indeterminada não derruba o LPA divulgado. A regra nova abre
+  exceção para a razão de mil vezes. A PDTC3 perde um LPA que parece certo (0,0876), porque o erro dela parece estar no lucro.
+- **Testes existentes alterados:** quatro casos de `tests/test_market_engine_acoes_cvm.py` usavam 400 ações no yfinance contra
+  milhões na CVM; a quantidade do yfinance passou a acompanhar a do caso.
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos
@@ -40,6 +57,7 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - Efeito do F4B-08 no backtest com o banco real: quantos ativos têm provento e evento na mesma ex.
 - Fechamento retroativo da mesma data, antes e depois, em cópia do banco (regra 2 da fila). F4B-09 e F4B-16 não
   mudam fórmula, mas a contagem de falhas e o tempo do fechamento precisam ser comparados.
+- F4B-04: quantas empresas do banco o COTAHIST contradiz. A CBAV3 tem pregão de 10.043.400 ações contra 651.073 (auditoria).
 - Disco cheio só foi simulado em teste.
 
 ## Testes

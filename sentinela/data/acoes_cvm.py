@@ -36,6 +36,11 @@ MOTIVO_DOCUMENTO_DIFERENTE = (
 )
 MOTIVO_ESCALA = "escala das ações indeterminada"
 MOTIVO_ESCALA_NAO_CONFIRMADA = "escala inferida pelo lucro consolidado sem a confirmação da quantidade do yfinance (7.7)"
+MOTIVO_ESCALA_CONTRADITA = "escala das ações contradita por fonte independente"
+MOTIVO_LPA_FORA_DE_REAIS = (
+    "LPA divulgado cerca de 1.000 vezes o lucro por ação do documento: LPA por lote de mil "
+    "ou lucro em escala errada"
+)
 MOTIVO_TOTAL = "total de ações da Composição do Capital ≤ 0"
 MOTIVO_UNIT = "unit sem composição oficial (ações por unit)"
 MOTIVO_COMPARACAO_CLASSES = (
@@ -64,6 +69,7 @@ MOTIVOS_DO_DIVULGADO = (
     MOTIVO_LUCRO_ZERO,
     MOTIVO_SINAL_NAO_CONFERIVEL,
     MOTIVO_CLASSES_PREFERENCIAIS,
+    MOTIVO_LPA_FORA_DE_REAIS,
 )
 NOTA_SINAL_CONSOLIDADO = (
     "sinal conferido pelo lucro consolidado: lucro dos controladores indisponível"
@@ -192,6 +198,61 @@ def confirmar_escala(
     }
 
 
+def contradicao_da_escala(
+    composicao: Composicao,
+    escala: Escala,
+    *,
+    especie: str | None,
+    classes_preferenciais: list[str] | None,
+    acoes_por_unit: dict | None,
+    shares_outstanding: float | None,
+    maior_negociada: float | None,
+) -> str | None:
+    """Motivo se uma fonte de fora do documento contradiz a quantidade de ações (F4B-04).
+
+    LPA por lote de mil e ações em milhares se anulam na inferência: a razão dá 1 com a
+    quantidade mil vezes menor (CBAV3). Só outra fonte mostra o erro:
+
+    - COTAHIST: um pregão não negocia mais ações do que a companhia emitiu;
+    - yfinance: a razão da 7.7 fora da faixa. A quantidade dele pode ser só a da classe, então
+      a CVM **acima** da faixa só contradiz se a espécie também estiver, e nunca com mais de
+      uma classe preferencial, cuja quantidade a CVM não separa.
+
+    Sem nenhuma das duas fontes a escala fica como inferida: ausência não é contradição.
+    """
+    emitidas = (composicao.on + composicao.pn) * escala.fator
+    por_papel = sum(acoes_por_unit.values()) if acoes_por_unit else 1
+    if maior_negociada is not None and _finito(maior_negociada):
+        negociadas = maior_negociada * por_papel
+        if negociadas > emitidas:
+            return (
+                f"{MOTIVO_ESCALA_CONTRADITA}: {negociadas:.0f} ações negociadas num pregão "
+                f"(COTAHIST) e {emitidas:.0f} emitidas pela CVM"
+            )
+    confirmacao = confirmar_escala(
+        composicao,
+        escala,
+        eh_unit=bool(acoes_por_unit),
+        acoes_por_unit=acoes_por_unit,
+        shares_outstanding=shares_outstanding,
+    )
+    razao = confirmacao["razao"]
+    if razao is None or confirmacao["confirmada"]:
+        return None
+    if razao >= FAIXA_DA_CONFIRMACAO[1]:
+        if len(set(classes_preferenciais or ())) > 1:
+            return None
+        da_especie = {"ON": composicao.on, "PN": composicao.pn}.get(especie or "")
+        if da_especie is not None and (
+            da_especie * escala.fator / shares_outstanding < FAIXA_DA_CONFIRMACAO[1]
+        ):
+            return None
+    return (
+        f"{MOTIVO_ESCALA_CONTRADITA}: {confirmacao['acoes_cvm']:.0f} pela CVM e "
+        f"{confirmacao['acoes_yfinance']:.0f} pelo yfinance"
+    )
+
+
 @dataclass(frozen=True)
 class LpaDivulgado:
     """LPA básico divulgado de uma classe, coerente com o sinal do lucro (ficha, 7.1 e 7.6)."""
@@ -294,6 +355,30 @@ def divulgados_coerentes(
         else:
             resultado[classe] = LpaDivulgado(valor, nota)
     return resultado
+
+
+def divulgados_em_reais(
+    divulgados: dict[str, LpaDivulgado | Abstencao],
+    lucro: float | None,
+    acoes: float | None,
+) -> dict[str, LpaDivulgado | Abstencao]:
+    """Tira o LPA divulgado cerca de 1.000 vezes o lucro por ação do documento (F4B-04).
+
+    Com a quantidade em unidades, a razão perto de 1/1.000 (na `FAIXA_DA_ESCALA`) diz que o LPA
+    está por lote de mil (CGRA4) ou que o lucro está na escala monetária errada (PDTC3). O
+    documento não diz qual, e nenhum dos dois serve aos métodos. Outra escala indeterminada
+    continua sem derrubar o divulgado (7.1).
+    """
+    if not _finito(lucro) or not lucro or not _finito(acoes) or acoes <= 0:
+        return divulgados
+    minimo, maximo = FAIXA_DA_ESCALA
+    return {
+        classe: Abstencao(MOTIVO_LPA_FORA_DE_REAIS)
+        if isinstance(achado, LpaDivulgado)
+        and minimo <= 1_000 * lucro / acoes / achado.valor <= maximo
+        else achado
+        for classe, achado in divulgados.items()
+    }
 
 
 def divulgado_da_escala(
