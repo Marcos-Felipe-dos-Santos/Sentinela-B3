@@ -2,12 +2,17 @@
 {% import "_lentes.html" as l %}
 {% block titulo %}{{ a.ticker }} em {{ faixa.dia | data }}{% endblock %}
 
-{% block conteudo %}
+{% block cabeca %}
+<div class="titulo">
 <h1 class="ticker">{{ a.ticker }}</h1>
-{% include "_faixa.html" %}
 {{ l.preco(a.preco) }}
+</div>
+{% include "_faixa.html" %}
+{% endblock %}
 
-<section>
+{% block conteudo %}
+
+<section class="avisos">
 <h2>Avisos</h2>
 {% if a.divergente %}<p class="aviso">Este dia rodou mais de uma vez, com resultados diferentes. A tabela mostra o primeiro; os outros estão no detalhe da lente.</p>{% endif %}
 {% if a.avisos is none %}<p>Indisponíveis: {{ a.motivo_avisos }}. A falta de aviso aqui não significa que está tudo certo.</p>
@@ -24,11 +29,11 @@
 </section>
 
 {% if sob_demanda %}
-<section id="agora">
+<section id="agora" class="quadro">
 <h2>Analisar agora</h2>
 <p>Consulta as fontes na internet neste momento. A primeira análise demora mais, porque baixa os arquivos oficiais. O resultado aparece aqui, não é gravado e não muda o fechamento.</p>
 <form method="post" action="/ativos/{{ a.ticker }}/analise" hx-post="/ativos/{{ a.ticker }}/analise" hx-target="#resultado" hx-disabled-elt="find button">
-<button>Analisar {{ a.ticker }} agora</button>
+<button class="principal">Analisar {{ a.ticker }} agora</button>
 <span class="espera" role="status">Analisando. Pode demorar alguns minutos.</span>
 </form>
 <div id="resultado" aria-live="polite"></div>
@@ -45,6 +50,16 @@
 {% endfor %}
 </nav>
 {% if h.registros %}
+{% if h.grafico %}
+<figure class="grafico">
+<figcaption><span class="legenda valor-da-lente">{{ h.lente }}</span> <span class="legenda preco-do-dia">Preço</span></figcaption>
+<div class="eixo" aria-hidden="true"><span>{{ h.grafico.maximo | reais }}</span><span>{{ h.grafico.minimo | reais }}</span></div>
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Valor da lente {{ h.lente }} e preço em cada fechamento; os números estão na tabela">
+<path class="preco-do-dia" d="{{ h.grafico.preco }}"/><path class="valor-da-lente" d="{{ h.grafico.valor }}"/>
+</svg>
+<div class="datas" aria-hidden="true"><span>{{ h.grafico.primeiro | data }}</span><span>{{ h.grafico.ultimo | data }}</span></div>
+</figure>
+{% endif %}
 <div class="rolagem"><table>
 <caption>{{ h.lente }}: {% if h.registros | length < h.total %}{{ h.registros | length }} registros mais recentes de {{ h.total }}{% else %}{{ h.total }} {{ "registro" if h.total == 1 else "registros" }}{% endif %}</caption>
 <thead><tr><th>Fechamento</th><th class="num">Valor</th><th class="num">Distância ao preço</th><th>Observação</th></tr></thead>

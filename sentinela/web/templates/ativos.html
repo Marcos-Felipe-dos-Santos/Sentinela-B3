@@ -1,6 +1,6 @@
 {% extends "_dia.html" %}
 {% block titulo %}Ativos de {{ faixa.dia | data }}{% endblock %}
-{% block conteudo %}
+{% block cabeca %}
 <h1>Ativos</h1>
 {% include "_faixa.html" %}
 <form method="get" class="filtros" role="search"
@@ -13,17 +13,20 @@
 <select id="situacao" name="situacao"><option value="">Todas</option>
 {% for codigo, nome in filtros.items() %}<option value="{{ codigo }}"{% if codigo == situacao %} selected{% endif %}>{{ nome }}</option>{% endfor %}
 </select></div>
-<button>Filtrar</button>
+<button class="principal">Filtrar</button>
 </form>
+{% endblock %}
+{% block conteudo %}
 <div id="lista">
 <p class="nota" aria-live="polite">{{ ativos | length }} de {{ total }} {{ "ativo" if total == 1 else "ativos" }}, em ordem alfabética.</p>
 {% if ativos %}
-<div class="rolagem"><table>
+<div class="rolagem"><table class="empilha">
 <thead><tr><th>Ativo</th><th>Situação</th><th>Lentes com valor</th><th>Lentes abstidas</th></tr></thead>
 <tbody>{% for a in ativos %}
 <tr><th scope="row"><a class="ticker" href="/ativos/{{ a.ticker }}?dia={{ faixa.dia }}">{{ a.ticker }}</a></th>
-<td>{{ a.situacao }}{% if a.motivo %}<span class="detalhe">{{ a.motivo }}</span>{% endif %}</td>
-<td>{{ a.com_valor | join(", ") or "nenhuma" }}</td><td>{{ a.abstidas | join(", ") or "nenhuma" }}</td></tr>
+<td data-rotulo="Situação"><span class="situacao {{ a.codigo }}">{{ a.situacao }}</span>{% if a.motivo %}<span class="detalhe">{{ a.motivo }}</span>{% endif %}</td>
+<td data-rotulo="Com valor">{% for x in a.com_valor %}<span class="lente cheia">{{ x }}</span> {% else %}<span class="vazio">nenhuma</span>{% endfor %}</td>
+<td data-rotulo="Abstidas">{% for x in a.abstidas %}<span class="lente">{{ x }}</span> {% else %}<span class="vazio">nenhuma</span>{% endfor %}</td></tr>
 {% endfor %}</tbody></table></div>
 {% elif total %}<p>Nenhum ativo com esse filtro. <a href="/ativos?dia={{ faixa.dia }}">Ver todos</a></p>
 {% else %}<p>Este fechamento não gravou nenhum ativo.</p>{% endif %}

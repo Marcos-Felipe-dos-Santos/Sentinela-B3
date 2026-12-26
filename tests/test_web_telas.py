@@ -279,6 +279,57 @@ def test_telas_sem_rotulo_agregado_nem_sugestao(cliente):
         assert "não use para decisão" in texto
 
 
+# --- Desenhos --------------------------------------------------------------------------------
+
+
+def _registro(dia, valor, preco=10.0, recalculo=False):
+    return {
+        "dia": dia, "valor": valor, "preco": preco, "recalculo": recalculo,
+        "abstencao": "motivo" if valor is None else None,
+    }  # fmt: skip
+
+
+def test_grafico_interrompe_a_linha_no_dia_sem_valor():
+    registros = [
+        _registro("2026-12-11", 20.0),
+        _registro("2026-12-11", 99.0, recalculo=True),
+        _registro("2026-12-10", None),
+        _registro("2026-12-09", 15.0),
+        _registro("2026-12-08", 10.0),
+    ]
+    grafico = visao._grafico(registros)
+    assert grafico["valor"] == "M0.00 95.00h0L33.33 50.00M100.00 5.00h0"
+    assert (grafico["minimo"], grafico["maximo"]) == (10.0, 20.0)
+    assert (grafico["primeiro"], grafico["ultimo"]) == ("2026-12-08", "2026-12-11")
+    assert visao._grafico(registros[:3]) is None
+    assert visao._grafico([]) is None
+
+
+def test_regua_poe_o_preco_no_meio_e_usa_uma_escala_so():
+    def posicoes(*distancias):
+        lentes = [{"distancia": d, "abstencao": None} for d in distancias]
+        return [x["regua"] for x in visao._com_regua(lentes)]
+
+    assert posicoes(0.0, 10.0, -20.0) == [50, 72.5, 5]
+    assert posicoes(-50.0, 100.0) == [27.5, 95]
+    assert posicoes(None, float("nan")) == [None, None]
+    assert visao._com_regua([{"distancia": 5.0, "abstencao": "x"}])[0]["regua"] is None
+
+
+def test_barra_de_cobertura_soma_o_todo():
+    assert visao._barra(1, 2, 1) == {"calculada": 25.0, "falhou": 50.0}
+    assert visao._barra(None, 0, None) is None
+
+
+def test_ativo_desenha_regua_e_historico_so_com_valor(cliente):
+    html = _tela(cliente, "/ativos/AAAA3?lente=Graham")
+    assert html.count('class="regua"') == 2
+    assert 'class="grafico"' in html
+    vazio = _tela(cliente, "/ativos/CCCC3")
+    assert 'class="regua"' not in vazio
+    assert 'class="grafico"' not in vazio
+
+
 # --- Formatos --------------------------------------------------------------------------------
 
 

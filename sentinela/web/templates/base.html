@@ -11,16 +11,21 @@
 </head>
 <body>
 <a class="pular" href="#conteudo">Ir para o conteúdo</a>
+<p class="ressalva"><span class="largura"><strong>Resultados em revisão metodológica: não use para decisão.</strong> Não é consultoria financeira.</span></p>
 <header class="topo">
 <div class="largura">
-<a class="marca" href="/">Sentinela <span>B3</span></a>
+<a class="marca" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 12 18.5 5.5"/><circle class="ponto" cx="12" cy="12" r="3"/></svg>Sentinela <span>B3</span></a>
 {% block navegacao %}<nav aria-label="Principal"><a href="/">Resumo</a> <a href="/ativos">Ativos</a></nav>{% endblock %}
 </div>
 </header>
-<p class="ressalva"><span class="largura"><strong>Resultados em revisão metodológica: não use para decisão.</strong> Não é consultoria financeira.</span></p>
 <p id="sem-conexao" class="aviso largura" role="alert" hidden>O servidor local não respondeu. O que está na tela pode estar desatualizado.</p>
-<main id="conteudo" class="largura">
+<main id="conteudo">
+<div class="cabeca"><div class="largura">
+{% block cabeca %}{% endblock %}
+</div></div>
+<div class="largura corpo">
 {% block conteudo %}{% endblock %}
+</div>
 </main>
 </body>
 </html>

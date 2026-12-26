@@ -68,6 +68,7 @@ REGIMES = {
     "SEM_TAXA": "sem taxa de desconto",
 }
 DIMENSOES = {"ativo": "Ativo", "classe": "Classe", "setor": "Setor", "grupo": "Grupo"}
+ALCANCE_MINIMO = 20.0  # % em cada lado da régua: diferença pequena parece pequena
 NAO_INFORMADO = "não informado"
 
 
@@ -259,6 +260,12 @@ def _risco(digest: Mapping) -> dict[str, Any]:
             "categoria": a.get("categoria"),
             "peso": a.get("peso"),
             "limite": a.get("limite"),
+            "barra": {
+                "peso": round(100 * min(max(a["peso"], 0), 1), 2),
+                "limite": round(100 * min(max(a["limite"], 0), 1), 2),
+            }
+            if _finito(a.get("peso")) and _finito(a.get("limite"))
+            else None,
         }
         for a in risco.get("alertas") or []
     ]
@@ -278,6 +285,19 @@ def _risco(digest: Mapping) -> dict[str, Any]:
     }
 
 
+def _barra(calculadas: object, abstidas: int, falhas: object) -> dict | None:
+    """Fim de cada trecho da barra, em porcentagem; o resto dela são as abstenções."""
+    feitas = calculadas if _finito(calculadas) else 0
+    falhou = falhas if _finito(falhas) else 0
+    total = feitas + abstidas + falhou
+    if not total:
+        return None
+    return {
+        "calculada": round(100 * feitas / total, 2),
+        "falhou": round(100 * (feitas + falhou) / total, 2),
+    }
+
+
 def _contagens(contagens: Mapping | None) -> dict[str, Any] | None:
     ativos = (contagens or {}).get("ativos")
     if not isinstance(ativos, Mapping):
@@ -294,6 +314,8 @@ def _contagens(contagens: Mapping | None) -> dict[str, Any] | None:
         }
         for nome, c in sorted((contagens.get("por_lente") or {}).items())
     ]
+    for lente in lentes:
+        lente["barra"] = _barra(lente["calculadas"], lente["abstidas"], lente["falhas"])
     return {
         "analisados": ativos.get("analisados"),
         "com_valor": ativos.get("com_lente_calculada"),
@@ -384,6 +406,7 @@ def registro(bruto: Mapping) -> dict[str, Any]:
         "abstencao": abstencao,
         "valor": resultado.get("valor"),
         "distancia": resultado.get("distancia_ao_preco_pct"),
+        "preco": resultado.get("preco"),
         "regime": REGIMES.get(resultado.get("regime"), resultado.get("regime")),
         "tipo_valor": resultado.get("tipo_valor"),
         "criterio": criterio
@@ -399,6 +422,25 @@ def registro(bruto: Mapping) -> dict[str, Any]:
     }
 
 
+def _com_regua(lentes: list[dict]) -> list[dict]:
+    """Posição de cada valor numa régua de 0 a 100 com o preço em 50, na mesma escala."""
+    distancias = [
+        x["distancia"]
+        for x in lentes
+        if x["abstencao"] is None and _finito(x["distancia"])
+    ]
+    alcance = max(ALCANCE_MINIMO, *(abs(d) for d in distancias), 0)
+    return [
+        x
+        | {
+            "regua": round(50 + 45 * x["distancia"] / alcance, 2)
+            if x["abstencao"] is None and _finito(x["distancia"])
+            else None
+        }
+        for x in lentes
+    ]
+
+
 def ativo(bruto: Mapping) -> dict[str, Any]:
     lentes = [
         registro(x) | {"recalculos": [registro(r) for r in x["recalculos"]]}
@@ -412,7 +454,7 @@ def ativo(bruto: Mapping) -> dict[str, Any]:
         "avisos": bruto["avisos"],
         "motivo_avisos": bruto["motivo_avisos"],
         "preco": _preco(bruto["lentes"]),
-        "lentes": lentes,
+        "lentes": _com_regua(lentes),
     }
 
 
@@ -441,7 +483,7 @@ def analise(bruta: Mapping) -> dict[str, Any]:
         "quando": instante.strftime("%d/%m/%Y às %H:%M"),
         "motivo": bruta["motivo"],
         "avisos": bruta["avisos"],
-        "lentes": lentes,
+        "lentes": _com_regua(lentes),
         "preco": {
             "valor": preco,
             "origem": None if preco is None else _origem_do_preco(bruta),
@@ -450,11 +492,58 @@ def analise(bruta: Mapping) -> dict[str, Any]:
     }
 
 
-def historico(bruto: Mapping) -> dict[str, Any]:
+def _grafico(registros: list[dict]) -> dict[str, Any] | None:
+    """Linhas do valor da lente e do preço, do dia mais antigo ao mais novo.
+
+    Só as execuções originais entram. Um dia sem valor interrompe a linha, em vez de ligá-la.
+    """
+    dias = sorted(
+        (r for r in registros if not r["recalculo"]),
+        key=lambda registro: registro["dia"],
+    )
+    series = {
+        campo: [
+            r[campo] if r["abstencao"] is None and _finito(r[campo]) else None
+            for r in dias
+        ]
+        for campo in ("valor", "preco")
+    }
+    numeros = [n for serie in series.values() for n in serie if n is not None]
+    if sum(n is not None for n in series["valor"]) < 2:
+        return None
+    menor, maior = min(numeros), max(numeros)
+    altura = (maior - menor) or 1
+
+    def linha(serie: list) -> str:
+        partes, solto = [], True
+        for i, n in enumerate(serie):
+            if n is None:
+                solto = True
+                continue
+            x = 100 * i / (len(serie) - 1)
+            y = 95 - 90 * (n - menor) / altura
+            # "h0" faz o dia isolado aparecer como ponto
+            partes.append(f"{'M' if solto else 'L'}{x:.2f} {y:.2f}{'h0' * solto}")
+            solto = False
+        return "".join(partes)
+
     return {
+        "valor": linha(series["valor"]),
+        "preco": linha(series["preco"]),
+        "minimo": menor,
+        "maximo": maior,
+        "primeiro": dias[0]["dia"],
+        "ultimo": dias[-1]["dia"],
+    }
+
+
+def historico(bruto: Mapping) -> dict[str, Any]:
+    registros = [registro(r) for r in bruto["registros"]]
+    return {
+        "grafico": _grafico(registros),
         "lente": bruto["lente"],
         "total": bruto["total"],
-        "registros": [registro(r) for r in bruto["registros"]],
+        "registros": registros,
     }
 
 
@@ -463,6 +552,7 @@ def lista(ativos: list[dict]) -> list[dict]:
     return [
         {
             "ticker": a["ticker"],
+            "codigo": a["situacao"],
             "situacao": SITUACOES[a["situacao"]],
             "motivo": a["motivo"],
             "com_valor": [x["lente"] for x in a["lentes"] if x["abstencao"] is None],

@@ -10,21 +10,33 @@
 </ul>
 {% endmacro %}
 
-{% block conteudo %}
+{% block cabeca %}
 <h1>Resumo do dia</h1>
 {% include "_faixa.html" %}
+{% if r.contagens %}
+<dl class="numeros">
+<div><dt>Ativos analisados</dt><dd>{{ r.contagens.analisados | numero(0) }}</dd></div>
+<div><dt>Com alguma lente calculada</dt><dd><a href="/ativos?dia={{ faixa.dia }}&amp;situacao=com_valor">{{ r.contagens.com_valor | numero(0) }}</a></dd></div>
+<div><dt>Sem nenhum valor</dt><dd>{{ r.contagens.so_abstencoes | numero(0) }}</dd></div>
+<div{% if r.contagens.falhas %} class="com-falha"{% endif %}><dt>Com falha</dt><dd><a href="/ativos?dia={{ faixa.dia }}&amp;situacao=falha">{{ r.contagens.falhas | numero(0) }}</a></dd></div>
+</dl>
+{% endif %}
+{% endblock %}
+
+{% block conteudo %}
 {% if r.aviso_digest %}<p class="aviso">Atenção: {{ r.aviso_digest }}.</p>{% endif %}
 {% if r.motivo_digest %}<p class="aviso">Mudanças, problemas, fontes e concentração indisponíveis: {{ r.motivo_digest }}.</p>{% endif %}
 
 {% if not r.motivo_digest %}
-<section class="destaque">
+<div class="colunas principal-e-lado">
+<section class="quadro">
 <h2>O que mudou nos ativos que você acompanha</h2>
 {% if r.sem_pregao %}<p class="nota">Sem pregão desde o último fechamento.</p>{% endif %}
 {% if r.acompanhados %}{{ mudancas(r.acompanhados) }}{% else %}<p>Nenhuma lente mudou de situação neste fechamento.</p>{% endif %}
 <p class="nota">Uma mudança só aparece no segundo fechamento seguido. Variação de preço ou de valor não entra aqui.</p>
 </section>
 
-<section id="problemas">
+<section id="problemas" class="quadro">
 <h2>Problemas abertos</h2>
 {% if r.problemas %}
 <ul class="problemas">
@@ -43,64 +55,65 @@
 {% endif %}
 </section>
 
-<section>
+<section class="quadro">
 <h2>O que mudou no resto do universo</h2>
 {% if r.universo | length > 12 %}
 <details><summary>{{ r.universo | length }} mudanças</summary>{{ mudancas(r.universo) }}</details>
 {% elif r.universo %}{{ mudancas(r.universo) }}
 {% else %}<p>Nenhuma lente mudou de situação neste fechamento.</p>{% endif %}
 </section>
+</div>
 
 <section>
 <h2>Fontes de dados</h2>
 {% if r.saude %}
-<div class="rolagem"><table>
-<thead><tr><th>Fonte</th><th>Estado</th><th>Coberta até</th><th>Esperada</th><th class="num">Atraso</th><th class="num">Tolerado</th></tr></thead>
-<tbody>
+<ul class="fontes">
 {% for f in r.saude %}
-<tr><th scope="row">{{ f.nome }}</th>
-<td><span class="estado {{ f.codigo }}">{{ f.estado }}</span>{% if f.motivo %}<span class="detalhe">{{ f.motivo }}</span>{% endif %}</td>
-<td>{{ f.coberta | data }}</td><td>{{ f.esperada | data }}</td>
-<td class="num">{{ f.atraso | numero(0) }}</td><td class="num">{{ f.tolerancia | numero(0) }}</td></tr>
+<li class="{{ 'com-problema' if f.codigo in ('falha', 'atrasada') }}">
+<h3>{{ f.nome }}</h3> <span class="estado {{ f.codigo }}">{{ f.estado }}</span>
+{% if f.motivo %}<p class="detalhe">{{ f.motivo }}</p>{% endif %}
+<dl><div><dt>Coberta até</dt><dd>{{ f.coberta | data }}</dd></div><div><dt>Esperada</dt><dd>{{ f.esperada | data }}</dd></div>
+<div><dt>Atraso</dt><dd>{{ f.atraso | numero(0) }}</dd></div><div><dt>Tolerado</dt><dd>{{ f.tolerancia | numero(0) }}</dd></div></dl>
+</li>
 {% endfor %}
-</tbody></table></div>
+</ul>
 {% else %}<p>Este fechamento não registrou coleta de fontes.</p>{% endif %}
 </section>
 
-<section>
+<div class="colunas">
+<section class="quadro">
 <h2>Concentração da carteira</h2>
 {% if r.risco.motivo %}<p>Indisponível: {{ r.risco.motivo }}.</p>
 {% else %}
 {% if r.risco.alertas %}
 <div class="rolagem"><table>
 <thead><tr><th>Dimensão</th><th>Categoria</th><th class="num">Peso</th><th class="num">Limite</th></tr></thead>
-<tbody>{% for x in r.risco.alertas %}<tr><td>{{ x.dimensao }}</td><th scope="row">{{ x.categoria }}</th><td class="num">{{ x.peso | razao_pct }}</td><td class="num">{{ x.limite | razao_pct }}</td></tr>{% endfor %}</tbody>
+<tbody>{% for x in r.risco.alertas %}<tr class="com-barra"><td>{{ x.dimensao }}</td><th scope="row">{{ x.categoria }}</th><td class="num">{{ x.peso | razao_pct }}</td><td class="num">{{ x.limite | razao_pct }}</td></tr>
+{% if x.barra %}<tr class="linha-da-barra" aria-hidden="true"><td colspan="4"><svg class="barra"><rect class="fundo" width="100%" height="8" rx="4"/><rect class="peso" width="{{ x.barra.peso }}%" height="8" rx="4"/><line x1="{{ x.barra.limite }}%" x2="{{ x.barra.limite }}%" y1="0" y2="14"/></svg></td></tr>{% endif %}{% endfor %}</tbody>
 </table></div>
 {% else %}<p>Nenhum peso acima do limite.</p>{% endif %}
 {% if r.risco.mudancas %}<ul class="simples">{% for x in r.risco.mudancas %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
 {% if r.risco.fora %}<h3>Fora do cálculo</h3><ul class="simples">{% for x in r.risco.fora %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
-<p class="nota">Cotações do pregão de {{ r.risco.data_preco | data }}. Descreve o peso atual, não sugere alocação.</p>
+<p class="nota">{% if r.risco.alertas %}O traço na barra é o limite. {% endif %}Cotações do pregão de {{ r.risco.data_preco | data }}. Descreve o peso atual, não sugere alocação.</p>
 {% endif %}
 </section>
 {% endif %}
 
-<section>
+<section class="quadro">
 <h2>Cobertura da análise</h2>
 {% if r.contagens %}
-<dl class="numeros">
-<div><dt>Ativos analisados</dt><dd>{{ r.contagens.analisados | numero(0) }}</dd></div>
-<div><dt>Com alguma lente calculada</dt><dd><a href="/ativos?dia={{ faixa.dia }}&amp;situacao=com_valor">{{ r.contagens.com_valor | numero(0) }}</a></dd></div>
-<div><dt>Sem nenhum valor</dt><dd>{{ r.contagens.so_abstencoes | numero(0) }}</dd></div>
-<div><dt>Com falha</dt><dd><a href="/ativos?dia={{ faixa.dia }}&amp;situacao=falha">{{ r.contagens.falhas | numero(0) }}</a></dd></div>
-</dl>
 {% if r.contagens.lentes %}
-<div class="rolagem"><table>
-<thead><tr><th>Lente</th><th class="num">Calculadas</th><th class="num">Abstidas</th><th class="num">Falhas</th><th>Motivos das abstenções</th></tr></thead>
-<tbody>{% for l in r.contagens.lentes %}
-<tr><th scope="row">{{ l.lente }}</th><td class="num">{{ l.calculadas | numero(0) }}</td><td class="num">{{ l.abstidas | numero(0) }}</td><td class="num">{{ l.falhas | numero(0) }}</td>
-<td>{% if l.motivos %}<details><summary>{{ l.motivos | length }} {{ "motivo" if l.motivos | length == 1 else "motivos" }}</summary><ul class="simples">{% for m, n in l.motivos %}<li>{{ n }}: {{ m }}</li>{% endfor %}</ul></details>{% else %}nenhuma abstenção{% endif %}</td></tr>
-{% endfor %}</tbody></table></div>
-{% endif %}
+<ul class="cobertura">
+{% for l in r.contagens.lentes %}
+<li><h3>{{ l.lente }}</h3>
+<p class="contagem"><span class="legenda calculada">{{ l.calculadas | numero(0) }} com valor</span> <span class="legenda abstida">{{ l.abstidas | numero(0) }} {{ "abstida" if l.abstidas == 1 else "abstidas" }}</span>{% if l.falhas %} <span class="legenda falhou">{{ l.falhas | numero(0) }} com falha</span>{% endif %}</p>
+{% if l.barra %}<svg class="barra" aria-hidden="true"><rect class="abstida" width="100%" height="8"/><rect class="falhou" width="{{ l.barra.falhou }}%" height="8"/><rect class="calculada" width="{{ l.barra.calculada }}%" height="8"/></svg>{% endif %}
+{% if l.motivos %}<details><summary>{{ l.motivos | length }} {{ "motivo" if l.motivos | length == 1 else "motivos" }} de abstenção</summary><ul class="simples">{% for m, n in l.motivos %}<li>{{ n }}: {{ m }}</li>{% endfor %}</ul></details>{% endif %}
+</li>
+{% endfor %}
+</ul>
+{% else %}<p>Nenhuma lente registrada neste fechamento.</p>{% endif %}
 {% else %}<p>Indisponível: {{ r.motivo_contagens }}.</p>{% endif %}
 </section>
+{% if not r.motivo_digest %}</div>{% endif %}
 {% endblock %}
