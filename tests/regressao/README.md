@@ -21,6 +21,14 @@ loop com a evidência ("não reproduzido").
 O CI roda a suíte com `-rxX`, que lista os bugs abertos (xfailed) em cada execução. Para ver
 a falha de cada um: `python -m pytest tests/regressao -q --runxfail`.
 
+## Registro da Fase 4B, adiantada em paralelo ao piloto (26/12/2026)
+
+Origem: auditoria completa de 22/12/2026. Itens e limites em `docs/loop/diario-4b-paralelo.md`.
+
+| ID | Sintoma | Evidência | Teste | Corrige | Estado |
+|---|---|---|---|---|---|
+| BUG-4B-01 | Provento com a mesma data ex de um desdobramento era dividido pelo preço da base nova: 10% de retorno num caso que é 0% | `backtesting/backtest_pit.py` (`retorno_total`) | `test_bug_4b_01_provento_e_desdobramento_na_mesma_ex.py` | F4B-08 | corrigido |
+
 ## Registro
 
 A evidência aponta o código no momento do registro; depois da correção a linha pode não existir.
