@@ -6,7 +6,12 @@ import pytest
 
 from backtesting.backtest_pit import retorno_total
 
-D, COM, EX, T = date(2020, 1, 31), date(2020, 6, 30), date(2020, 7, 1), date(2021, 1, 29)
+D, COM, EX, T = (
+    date(2020, 1, 31),
+    date(2020, 6, 30),
+    date(2020, 7, 1),
+    date(2021, 1, 29),
+)
 
 
 def _retorno(precos, fator, *, valor=10, com=COM, ex_evento=EX, **opcoes):
@@ -49,7 +54,11 @@ def test_evento_posterior_continua_na_base_de_antes():
 def test_evento_entre_o_ultimo_negocio_e_a_ex_nao_entra_na_conta_do_provento():
     # Desdobramento 2:1 em 29/06 sem negócio nesse dia; o provento de 5 já é por ação nova.
     saida = _retorno(
-        {D: 100, EX: 45, T: 45}, 2, valor=5, com=date(2020, 6, 26), ex_evento=date(2020, 6, 29)
+        {D: 100, EX: 45, T: 45},
+        2,
+        valor=5,
+        com=date(2020, 6, 26),
+        ex_evento=date(2020, 6, 29),
     )
     assert saida["retorno"] == pytest.approx(0)
 

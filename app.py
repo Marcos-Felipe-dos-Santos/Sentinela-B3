@@ -120,6 +120,57 @@ def _linhas_lentes(analise: dict) -> list[dict]:
     return linhas
 
 
+def _avisos_da_analise(analise: dict, dados: dict) -> list[str]:
+    """Avisos que os motores produzem fora das lentes, sem repetição e na ordem deles."""
+    perfil = dados.get("perfil_fonte") or {}
+    vp_fii = dados.get("vp_fii") or {}
+    pvp = vp_fii.get("abstencao_pvp")
+    candidatos = [
+        *(analise.get("riscos") or []),
+        analise.get("aviso_liquidez"),
+        analise.get("aviso_alavancagem"),
+        *(analise.get("avisos_rendimento") or []),
+        perfil.get("aviso"),
+        *(perfil.get("avisos") or []),
+        f"P/VP fora do resultado: {pvp}" if pvp else None,
+    ]
+    return list(dict.fromkeys(str(aviso) for aviso in candidatos if aviso))
+
+
+def _cotacao(dados: Optional[Dict[str, Any]]) -> float | None:
+    """Preço atual finito e positivo; sem ele, `None`, nunca zero."""
+    preco = (dados or {}).get("preco_atual")
+    if (
+        isinstance(preco, numbers.Real)
+        and not isinstance(preco, bool)
+        and math.isfinite(preco)
+        and preco > 0
+    ):
+        return float(preco)
+    return None
+
+
+def _linhas_carteira(carteira: list[dict], cotacoes: dict[str, float | None]) -> list[dict]:
+    """Posições com o valor atual só onde há cotação; sem ela, situação própria."""
+    linhas = []
+    for posicao in carteira:
+        preco, medio = cotacoes.get(posicao["ticker"]), posicao["preco_medio"]
+        linhas.append(
+            {
+                "ticker": posicao["ticker"],
+                "quantidade": posicao["quantidade"],
+                "preco_medio": medio,
+                "Preço Atual": preco,
+                "Valor Atual": None if preco is None else posicao["quantidade"] * preco,
+                "Rentabilidade %": (preco / medio - 1) * 100
+                if preco is not None and medio > 0
+                else None,
+                "Situação": "sem cotação" if preco is None else "cotado",
+            }
+        )
+    return linhas
+
+
 def _plotar_metodos(lentes: dict, preco_atual: float):
     pares = [
         (nome, lente["valor"])
@@ -363,6 +414,16 @@ if modo == "Terminal":
                     _safe_df_for_display(pd.DataFrame(_linhas_lentes(analise))),
                     use_container_width=True,
                 )
+                avisos = _avisos_da_analise(analise, dados)
+                if avisos:
+                    # o cifrão escapado não vira fórmula no Markdown do Streamlit
+                    lista = "\n".join(f"- {a}" for a in avisos).replace("$", "\\$")
+                    st.warning(f"**Avisos desta análise**\n\n{lista}")
+                if riscos_dados:
+                    st.caption(
+                        f"Há {len(riscos_dados)} aviso(s) sobre os dados em "
+                        "“Qualidade dos Dados”, acima."
+                    )
                 fig_metodos = _plotar_metodos(
                     analise.get("lentes", {}), dados.get("preco_atual", 0)
                 )
@@ -485,27 +546,16 @@ elif modo == "Carteira":
     
     carteira = db.listar_carteira()
     if carteira:
-        df = pd.DataFrame(carteira)
-        
-        # Atualização em tempo real
-        precos_atuais = {}
+        cotacoes = {}
         with st.spinner("Atualizando cotações..."):
-            for ticker in df['ticker']:
-                d = buscar_dados_ticker_cached(ticker)
-                p = d.get('preco_atual', 0) if d else 0
-                precos_atuais[ticker] = p
-        
-        df['Preço Atual'] = df['ticker'].map(precos_atuais)
-        df['Total Investido'] = df['quantidade'] * df['preco_medio']
-        df['Valor Atual'] = df['quantidade'] * df['Preço Atual']
-        
-        df['Rentabilidade %'] = df.apply(
-            lambda x: ((x['Preço Atual'] / x['preco_medio']) - 1) * 100 if x['preco_medio'] > 0 else 0, 
-            axis=1
-        )
+            for posicao in carteira:
+                ticker = posicao["ticker"]
+                cotacoes[ticker] = _cotacao(buscar_dados_ticker_cached(ticker))
 
+        linhas = _linhas_carteira(carteira, cotacoes)
+        numericas = ["preco_medio", "Preço Atual", "Valor Atual", "Rentabilidade %"]
         st.dataframe(
-            _safe_df_for_display(df[['ticker', 'quantidade', 'preco_medio', 'Preço Atual', 'Valor Atual', 'Rentabilidade %']]),
+            _safe_df_for_display(pd.DataFrame(linhas).astype(dict.fromkeys(numericas, float))),
             column_config={
                 "preco_medio": st.column_config.NumberColumn("PM", format="R$ %.2f"),
                 "Preço Atual": st.column_config.NumberColumn("Preço Atual", format="R$ %.2f"),
@@ -514,9 +564,21 @@ elif modo == "Carteira":
             },
             hide_index=True
         )
-        
-        total = df['Valor Atual'].sum()
-        st.metric("Patrimônio Total", f"R$ {total:,.2f}")
+
+        sem_cotacao = [linha["ticker"] for linha in linhas if linha["Valor Atual"] is None]
+        if sem_cotacao:
+            st.warning(
+                f"Sem cotação agora: {', '.join(sem_cotacao)}. "
+                "Essas posições estão fora do total abaixo."
+            )
+        if len(sem_cotacao) == len(linhas):
+            st.metric("Patrimônio Total", "—")
+        else:
+            total = sum(linha["Valor Atual"] or 0 for linha in linhas)
+            st.metric(
+                "Patrimônio com cotação (parcial)" if sem_cotacao else "Patrimônio Total",
+                f"R$ {total:,.2f}",
+            )
 
         with st.expander("🗑️ Remover Ativo da Carteira"):
             ticker_remover = st.text_input(
@@ -524,7 +586,9 @@ elif modo == "Carteira":
                 key="remover_ticker"
             ).upper().strip()
             if st.button("Remover", key="btn_remover"):
-                if ticker_remover:
+                if ticker_remover and ticker_remover not in cotacoes:
+                    st.error(f"{ticker_remover} não está na carteira: nada foi removido.")
+                elif ticker_remover:
                     if db.remover_posicao(ticker_remover):
                         st.success(f"{ticker_remover} removido da carteira.")
                         time.sleep(0.5)

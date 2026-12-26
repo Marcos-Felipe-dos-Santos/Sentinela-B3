@@ -29,6 +29,8 @@ Origem: auditoria completa de 22/12/2026. Itens e limites em `docs/loop/diario-4
 |---|---|---|---|---|---|
 | BUG-4B-01 | Provento com a mesma data ex de um desdobramento era dividido pelo preço da base nova: 10% de retorno num caso que é 0% | `backtesting/backtest_pit.py` (`retorno_total`) | `test_bug_4b_01_provento_e_desdobramento_na_mesma_ex.py` | F4B-08 | corrigido |
 | BUG-4B-02 | Disco cheio, ZIP estragado, erro de leitura do banco ou universo vazio viravam abstenção, e o dia podia sair `concluido` | `sentinela/services/historico.py` (provedores da CVM), `sentinela/services/fechamento.py` (`executar`) | `test_bug_4b_02_falha_de_leitura_sai_concluido.py` | F4B-09 | corrigido |
+| BUG-4B-03 | Os avisos dos motores (`riscos`, liquidez, alavancagem, rendimento e fonte do perfil) não apareciam no Terminal | `app.py` | `test_bug_4b_03_avisos_dos_motores_fora_da_tela.py` | F4B-16 | corrigido |
+| BUG-4B-04 | Posição sem cotação aparecia com preço zero e −100%, e reduzia o patrimônio; remover ticker ausente dizia que removeu | `app.py` (aba Carteira) | `test_bug_4b_04_carteira_sem_cotacao.py` | F4B-16 | corrigido |
 
 ## Registro
 

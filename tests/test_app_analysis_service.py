@@ -29,7 +29,8 @@ APP = Path(__file__).resolve().parents[1] / "app.py"
 AST_ANTERIOR = "a53439c2bf6c8b34d778754e7d3a81cccd0cb1fd5fcdb8fc9bfa110605590b4f"
 # Gemini D1: Config sem reset destrutivo; trecho anterior à Config preservado.
 # F4-A11 (BUG-4-11): aba Carteira mostra o erro da inclusão e da remoção; resto igual.
-RENDER_ANTERIOR = "527f5edd57f0af190a71a13f96d4166896c721e79af179627bb6e265bda93258"
+# F4B-16 (26/12/2026): avisos dos motores no Terminal e posição sem cotação na Carteira; resto igual.
+RENDER_ANTERIOR = "9e88a980ac9352b24a37b395df015cd20387651dbd0ccd61a408989634216271"
 
 
 ORQUESTRACAO_ANTERIOR = """

@@ -13,7 +13,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
-from test_servico_historico import CADASTRO, banco  # noqa: F401 - fixture
+import test_servico_historico
+from test_servico_historico import CADASTRO
 
 import cvm_fii_provider
 import cvm_provider
@@ -21,6 +22,8 @@ from sentinela import cli
 from sentinela.data.pit import remontagem
 from sentinela.data.providers import macro
 from sentinela.services import analyze_asset, fechamento, historico
+
+banco = test_servico_historico.banco  # fixture
 
 D = datetime(2020, 3, 2, 15, tzinfo=UTC)
 
@@ -49,11 +52,18 @@ DISCO_CHEIO = OSError(errno.ENOSPC, "No space left on device")
     ],
 )
 def test_falha_do_disco_nao_vira_abstencao(
-    banco, tmp_path, monkeypatch, alvo, nome, erro  # noqa: F811
+    banco,
+    tmp_path,
+    monkeypatch,
+    alvo,
+    nome,
+    erro,
 ):
     monkeypatch.setattr(alvo, nome, _falhar(erro))
     motor = _motor(banco, tmp_path)
-    with pytest.raises(historico.FalhaDeLeitura, match="falha de leitura na análise de AMER3"):
+    with pytest.raises(
+        historico.FalhaDeLeitura, match="falha de leitura na análise de AMER3"
+    ):
         motor.buscar_dados_ticker_em("AMER3", D)
 
 
@@ -65,7 +75,7 @@ def test_falha_do_disco_nao_vira_abstencao(
         (cvm_fii_provider.proveniencia, "registrar_arquivo"),
     ],
 )
-def test_falha_do_disco_no_informe_do_fii(banco, tmp_path, monkeypatch, alvo, nome):  # noqa: F811
+def test_falha_do_disco_no_informe_do_fii(banco, tmp_path, monkeypatch, alvo, nome):
     motor = _motor(banco, tmp_path)
     caminho = tmp_path / "inf_mensal_fii_2020.zip"
     with zipfile.ZipFile(caminho, "w") as zf:
@@ -82,11 +92,15 @@ def test_falha_do_disco_no_informe_do_fii(banco, tmp_path, monkeypatch, alvo, no
     )
     with pytest.raises(OSError, match="No space left"):
         leituras[nome](motor.cvm_fii)
-    with pytest.raises(historico.FalhaDeLeitura):  # a cascata engoliu o erro; o motor cobra
+    with pytest.raises(
+        historico.FalhaDeLeitura
+    ):  # a cascata engoliu o erro; o motor cobra
         motor.buscar_dados_ticker_em("TSTE11", D)
 
 
-def test_secao_do_informe_que_falha_na_leitura_do_complemento(banco, tmp_path, monkeypatch):  # noqa: F811
+def test_secao_do_informe_que_falha_na_leitura_do_complemento(
+    banco, tmp_path, monkeypatch
+):
     provedor = _motor(banco, tmp_path).cvm_fii
     monkeypatch.setattr(cvm_fii_provider.zipfile, "ZipFile", _falhar(DISCO_CHEIO))
     with pytest.raises(OSError):
@@ -95,7 +109,9 @@ def test_secao_do_informe_que_falha_na_leitura_do_complemento(banco, tmp_path, m
 
 
 def test_erro_do_banco_na_serie_macro_e_falha_e_tabela_ausente_nao(
-    banco, tmp_path, monkeypatch  # noqa: F811
+    banco,
+    tmp_path,
+    monkeypatch,
 ):
     motor = _motor(banco, tmp_path)
     ausente = sqlite3.OperationalError("no such table: series_macro")
@@ -109,7 +125,7 @@ def test_erro_do_banco_na_serie_macro_e_falha_e_tabela_ausente_nao(
         motor.buscar_dados_ticker_em("AMER3", D)
 
 
-def test_ausencia_legitima_continua_abstencao(banco, tmp_path):  # noqa: F811
+def test_ausencia_legitima_continua_abstencao(banco, tmp_path):
     # O banco não tem ITR nem DFP de anos anteriores: documento ausente, não falha do disco.
     motor = _motor(banco, tmp_path)
     dados = motor.buscar_dados_ticker_em("AMER3", D)
@@ -145,7 +161,7 @@ def _fechar(conn, tmp_path, monkeypatch):
         )  # fmt: skip
 
 
-def test_disco_cheio_no_fechamento_sai_com_falhas(banco, tmp_path, monkeypatch):  # noqa: F811
+def test_disco_cheio_no_fechamento_sai_com_falhas(banco, tmp_path, monkeypatch):
     assert _fechar(banco, tmp_path / "a", monkeypatch).estado == fechamento.CONCLUIDO
     monkeypatch.setattr(remontagem, "zip_cia_em", _falhar(DISCO_CHEIO))
     execucao = _fechar(banco, tmp_path / "b", monkeypatch)
@@ -163,6 +179,10 @@ def test_universo_vazio_nao_termina_concluido(tmp_path: Path, capsys, vigiados):
          "--saida", str(tmp_path / "saida"), "--watchlist", str(lista),
          "--as-of", "2026-12-01T07:00:00-03:00"]
     )  # fmt: skip
-    assert json.loads(capsys.readouterr().out)["estado"] == fechamento.CONCLUIDO_COM_FALHAS
-    incidentes = (tmp_path / "saida" / "fechamento" / "incidentes.jsonl").read_text("utf-8")
+    assert (
+        json.loads(capsys.readouterr().out)["estado"] == fechamento.CONCLUIDO_COM_FALHAS
+    )
+    incidentes = (tmp_path / "saida" / "fechamento" / "incidentes.jsonl").read_text(
+        "utf-8"
+    )
     assert "universo_vazio" in incidentes
