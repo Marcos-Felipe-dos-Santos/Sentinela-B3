@@ -17,11 +17,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from scripts import exemplo_interface
-from sentinela.api import __main__ as linha_de_comando
 from sentinela.api import leitura
 from sentinela.api.app import criar_app
 from sentinela.data.store import resultados
 from sentinela.services import fechamento
+from sentinela.web import __main__ as linha_de_comando
 
 ULTIMO = exemplo_interface.ULTIMO.isoformat()
 HOJE = date(2026, 12, 13)

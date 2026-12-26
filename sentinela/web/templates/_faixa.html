@@ -1,0 +1,15 @@
+{% set abertos = r.problemas | length if aba == "resumo" else 0 %}
+<div class="faixa{% if faixa.com_problema %} com-problema{% endif %}">
+<p>Fechamento de <strong>{{ faixa.dia | dia_por_extenso }}</strong>, {{ faixa.idade }}: <strong>{{ faixa.estado }}</strong>
+{%- if abertos %}, com <a href="#problemas">{{ abertos }} {{ "problema aberto" if abertos == 1 else "problemas abertos" }}</a>{% endif %}.</p>
+<form method="get" class="seletor">
+<label for="dia">Dia</label>
+<select id="dia" name="dia">
+{% for d in dias %}
+<option value="{{ d }}"{% if d == faixa.dia %} selected{% endif %}>{{ d | data }}</option>
+{% endfor %}
+</select>
+<button>Ver</button>
+</form>
+</div>
+{% for texto in faixa.avisos %}<p class="aviso">{{ texto }}</p>{% endfor %}

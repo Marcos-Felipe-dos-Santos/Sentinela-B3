@@ -1,0 +1,74 @@
+{% extends "_dia.html" %}
+{% block titulo %}{{ a.ticker }} em {{ faixa.dia | data }}{% endblock %}
+
+{% macro ficha(l) %}
+<dl class="ficha">
+<div><dt>Versão</dt><dd>{{ l.versao }}</dd></div>
+{% if l.premissas %}<div><dt>Premissas</dt><dd>{{ l.premissas | join("; ") }}</dd></div>{% endif %}
+<div><dt>Registro</dt><dd><code>{{ l.hash }}</code></dd></div>
+<div><dt>Execução</dt><dd><code>{{ l.execucao }}</code></dd></div>
+</dl>
+{% if l.janela %}<h4>Janela e insumos gravados</h4><pre tabindex="0">{{ l.janela }}</pre>{% endif %}
+{% endmacro %}
+
+{% block conteudo %}
+<h1 class="ticker">{{ a.ticker }}</h1>
+{% include "_faixa.html" %}
+<p class="preco">{% if a.preco.valor is not none %}Preço <strong>{{ a.preco.valor | reais }}</strong>{% else %}Preço não gravado: {{ a.preco.motivo }}{% endif %}{% if a.preco.origem %}<span class="detalhe">{{ a.preco.origem }}</span>{% endif %}</p>
+
+<section>
+<h2>Avisos</h2>
+{% if a.divergente %}<p class="aviso">Este dia rodou mais de uma vez, com resultados diferentes. A tabela mostra o primeiro; os outros estão no detalhe da lente.</p>{% endif %}
+{% if a.avisos is none %}<p>Indisponíveis: {{ a.motivo_avisos }}. A falta de aviso aqui não significa que está tudo certo.</p>
+{% elif a.avisos %}<ul class="simples">{% for x in a.avisos %}<li>{{ x }}</li>{% endfor %}</ul>
+{% else %}<p>Nenhum aviso.</p>{% endif %}
+</section>
+
+<section>
+<h2>Lentes</h2>
+{% if a.motivo %}<p class="aviso">{{ a.situacao }}: {{ a.motivo }}.</p>{% endif %}
+{% if a.lentes %}
+<div class="lentes">
+{% for l in a.lentes %}
+<article>
+<h3>{{ l.lente }}</h3>
+{% if l.abstencao %}<p class="abstencao"><strong>Sem valor.</strong> {{ l.abstencao }}</p>
+{% else %}
+<p class="valor">{{ l.valor | reais }}{% if l.tipo_valor %}<span class="detalhe">{{ l.tipo_valor }}</span>{% endif %}</p>
+<p>{{ l.distancia | pontos_pct }} <span class="detalhe em-linha">de distância ao preço</span></p>
+{% if l.regime %}<p class="detalhe">Regime: {{ l.regime }}</p>{% endif %}
+{% endif %}
+{% if l.criterio %}<p>Critério: {{ l.criterio }}</p>{% endif %}
+<details><summary>Detalhe<span class="so-leitor"> de {{ l.lente }}</span></summary>
+{{ ficha(l) }}
+{% for r in l.recalculos %}<h4>Nova execução no mesmo dia</h4><p>{% if r.abstencao %}Sem valor. {{ r.abstencao }}{% else %}{{ r.valor | reais }}{% endif %}</p>{{ ficha(r) }}{% endfor %}
+</details>
+</article>
+{% endfor %}
+</div>
+<p class="nota">Cada lente parte de hipóteses próprias. Os valores não se somam, não formam média e não são recomendação.</p>
+{% endif %}
+</section>
+
+<section id="historico">
+<h2>Histórico</h2>
+{% if h %}
+<nav class="abas" aria-label="Lente do histórico">
+{% for nome in nomes %}
+<a href="/ativos/{{ a.ticker }}?dia={{ faixa.dia }}&amp;lente={{ nome | urlencode }}#historico"{% if nome == h.lente %} aria-current="true"{% endif %}
+ hx-get="/ativos/{{ a.ticker }}?dia={{ faixa.dia }}&amp;lente={{ nome | urlencode }}" hx-target="#historico" hx-select="#historico" hx-swap="outerHTML">{{ nome }}</a>
+{% endfor %}
+</nav>
+{% if h.registros %}
+<div class="rolagem"><table>
+<caption>{{ h.lente }}: {% if h.registros | length < h.total %}{{ h.registros | length }} registros mais recentes de {{ h.total }}{% else %}{{ h.total }} {{ "registro" if h.total == 1 else "registros" }}{% endif %}</caption>
+<thead><tr><th>Fechamento</th><th class="num">Valor</th><th class="num">Distância ao preço</th><th>Observação</th></tr></thead>
+<tbody>{% for x in h.registros %}
+<tr{% if x.dia == faixa.dia %} class="atual"{% endif %}><th scope="row"><a href="/ativos/{{ a.ticker }}?dia={{ x.dia }}&amp;lente={{ h.lente | urlencode }}">{{ x.dia | data }}</a></th>
+{% if x.abstencao %}<td class="num">sem valor</td><td class="num">sem valor</td>{% else %}<td class="num">{{ x.valor | reais }}</td><td class="num">{{ x.distancia | pontos_pct }}</td>{% endif %}
+<td>{% if x.recalculo %}Nova execução no mesmo dia. {% endif %}{{ x.abstencao or "" }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<p>Nenhum registro da lente {{ h.lente }} para este ativo.</p>{% endif %}
+{% else %}<p>Nenhum fechamento gravou lente para este ativo.</p>{% endif %}
+</section>
+{% endblock %}

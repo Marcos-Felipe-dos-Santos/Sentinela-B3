@@ -44,6 +44,10 @@ class BancoIndisponivel(RuntimeError):
     """O banco não existe, não abre ou não tem as tabelas esperadas."""
 
 
+class SemFechamento(LookupError):
+    """O dia pedido não tem fechamento, ou o banco não tem nenhum terminado."""
+
+
 @contextmanager
 def abrir(banco: Path) -> Iterator[sqlite3.Connection]:
     """Conexão somente leitura; qualquer erro do SQLite vira `BancoIndisponivel`."""
@@ -134,6 +138,19 @@ def ultimo_terminado(conn: sqlite3.Connection) -> str | None:
         "SELECT MAX(dia) FROM fechamentos WHERE estado IN (?, ?)", ESTADOS_TERMINADOS
     ).fetchone()
     return linha[0]
+
+
+def resolver_dia(conn: sqlite3.Connection, dia: date | None) -> tuple[str, str]:
+    """O dia pedido (ou o último terminado) e o estado dele."""
+    texto = ultimo_terminado(conn) if dia is None else dia.isoformat()
+    if texto is None:
+        raise SemFechamento("nenhum fechamento terminado no banco")
+    linha = conn.execute(
+        "SELECT estado FROM fechamentos WHERE dia = ?", (texto,)
+    ).fetchone()
+    if linha is None:
+        raise SemFechamento(f"sem fechamento registrado em {texto}")
+    return texto, linha[0]
 
 
 def situacao(conn: sqlite3.Connection, hoje: date) -> dict[str, Any]:
@@ -247,6 +264,14 @@ def ativos_do_dia(conn: sqlite3.Connection, dia: str) -> list[dict]:
     return ativos
 
 
+def filtrar(ativos: list[dict], busca: str, situacao: str | None) -> list[dict]:
+    """Os ativos com o trecho no ticker e na situação pedida, na mesma ordem."""
+    trecho = busca.strip().upper()
+    return [
+        a for a in ativos if trecho in a["ticker"] and situacao in (None, a["situacao"])
+    ]
+
+
 def _registro(registro: resultados.Registro) -> dict[str, Any]:
     return {
         "id": registro.id,
@@ -302,6 +327,18 @@ def ativo_no_dia(conn: sqlite3.Connection, ticker: str, dia: str) -> dict[str, A
         "motivo_avisos": MOTIVO_AVISOS,
         "lentes": lentes,
     }
+
+
+def lentes_do_ativo(conn: sqlite3.Connection, ticker: str) -> list[str]:
+    """As lentes que os fechamentos já gravaram para o ativo, em ordem alfabética."""
+    return [
+        nome
+        for (nome,) in conn.execute(
+            "SELECT DISTINCT metodo FROM resultados_analise "
+            "WHERE ticker = ? AND execucao_id LIKE ? ORDER BY metodo",
+            (ticker, resultados.PREFIXO_FECHAMENTO + "%"),
+        )
+    ]
 
 
 def historico_do_ativo(

@@ -38,7 +38,9 @@ def _lente(nome: str, valor: float | None, preco: float, motivo: str | None = No
         "valor": valor,
         "abstencao": motivo,
         "regime": METODOS[nome].regime.value,
-        "janela": {},
+        "janela": {}
+        if valor is None
+        else {"exercicios": [2021, 2022, 2023, 2024, 2025]},
         "premissas": ["premissa fictícia"],
         "unidade": "BRL",
         "distancia_ao_preco_pct": None if valor is None else 100 * (valor / preco - 1),
@@ -163,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m scripts.exemplo_interface")
     parser.add_argument("pasta", type=Path)
     banco, saida = gerar(parser.parse_args(argv).pasta)
-    print(f"python -m sentinela.api --banco {banco} --saida {saida}")
+    print(f"python -m sentinela.web --banco {banco} --saida {saida}")
     return 0
 
 

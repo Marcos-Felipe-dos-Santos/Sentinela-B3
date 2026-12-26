@@ -38,6 +38,7 @@ include = ["sentinela*", "backtesting*", "scripts*"]
 [tool.setuptools.package-data]
 "sentinela.data.referencia" = ["*.csv"]
 "sentinela.data.store" = ["migrations/*.sql"]
+"sentinela.web" = ["templates/*.html", "static/*"]
 
 
 [tool.mutmut]

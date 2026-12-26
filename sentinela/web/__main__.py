@@ -1,4 +1,4 @@
-"""`python -m sentinela.api`: sobe a API local em 127.0.0.1, sem opção de outro endereço."""
+"""`python -m sentinela.web`: sobe as telas e a API em 127.0.0.1, sem opção de outro endereço."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from pathlib import Path
 
 import uvicorn
 
-from sentinela.api.app import criar_app
 from sentinela.data.store import unico
+from sentinela.web.app import criar_app
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m sentinela.api")
+    parser = argparse.ArgumentParser(prog="python -m sentinela.web")
     parser.add_argument("--banco", type=Path, default=Path(unico.BANCO_UNICO))
     parser.add_argument("--saida", type=Path, default=Path("outputs"))
     parser.add_argument("--porta", type=int, default=8000)

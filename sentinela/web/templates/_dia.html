@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block navegacao %}
+<nav aria-label="Principal">
+<a href="/?dia={{ faixa.dia }}"{% if aba == "resumo" %} aria-current="page"{% endif %}>Resumo</a>
+<a href="/ativos?dia={{ faixa.dia }}"{% if aba == "ativos" %} aria-current="page"{% endif %}>Ativos</a>
+</nav>
+{% endblock %}
