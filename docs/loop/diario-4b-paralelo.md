@@ -1,0 +1,44 @@
+# Diário da Fase 4B adiantada em paralelo ao piloto
+
+Fila proposta de 24/12/2026, ainda sem ativar. O Marcos escolheu em 26/12/2026 («Interface nova e 4B») começar
+agora, em branch separado, sem PR e sem merge. Este arquivo fica fora da fila e do diário da Fase 4 para não
+criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a`.
+**Executor:** claude-code (Opus 5.6), na nuvem. Sem revisão independente até agora e sem mutação.
+
+### F4B-08 — provento e desdobramento na mesma data ex (BUG-4B-01)
+- **Status:** sucesso.
+- **O que foi feito:** o provento é devido por ação da data com; o divisor passou a incluir o evento da mesma ex.
+- **Para o Marcos revisar:** a ficha do backtest (§5 e exemplo 13) definia o divisor só com eventos posteriores à ex.
+  A regra nova está marcada «a ratificar».
+
+### F4B-09 — falha de leitura conta como falha (BUG-4B-02)
+- **Status:** sucesso parcial.
+- **O que foi feito:** erro do sistema nos ZIPs remontados da CVM ou no banco vira falha do ativo; universo vazio abre
+  incidente, mesmo com watchlist. Documento ausente continua abstenção.
+- **Teste existente alterado:** `test_comando_de_fechamento_no_banco_vazio` esperava `concluido` com banco vazio, o
+  contrário do aceite deste item; agora espera `concluido_com_falhas`.
+- **Fora do alcance:** erro de leitura no calendário anual de proventos (`market_engine`, contexto da lente de qualidade)
+  segue como abstenção; cadastro da CVM ausente (`data/fontes/cad_cia_aberta.csv`) segue como cadastro vazio.
+
+### F4B-16 — avisos na tela e carteira sem cotação (BUG-4B-03 e BUG-4B-04)
+- **Status:** sucesso parcial.
+- **O que foi feito:** os avisos dos motores aparecem no Terminal; posição sem cotação sai marcada e fora do total, sem
+  −100%; remover ticker ausente não diz que removeu.
+- **Teste existente alterado:** o hash `RENDER_ANTERIOR` de `tests/test_app_analysis_service.py`, que congela o texto da
+  tela, como nas mudanças de tela anteriores.
+- **Falta do F4-19:** guarda do banco real nos testes (URI e ATTACH) e fronteira int64.
+
+### F4B-01 — tabela de referência
+- **Status:** em andamento; `docs/decisoes/referencia-4b.md`.
+
+## Sem medir até o piloto acabar
+
+- Efeito do F4B-08 no backtest com o banco real: quantos ativos têm provento e evento na mesma ex.
+- Fechamento retroativo da mesma data, antes e depois, em cópia do banco (regra 2 da fila). F4B-09 e F4B-16 não
+  mudam fórmula, mas a contagem de falhas e o tempo do fechamento precisam ser comparados.
+- Disco cheio só foi simulado em teste.
+
+## Testes
+
+Base em `56b1cfa`: 6.821 passam e 1 falha (`test_script_wsl_log_sem_escrita_tem_codigo_proprio`, só porque a nuvem roda
+como root). Depois dos três itens e da junção com `35d8f8a`: a mesma falha única.
