@@ -132,7 +132,7 @@ def test_o_mesmo_formulario_nao_soma_duas_vezes(cliente, exemplo):
     assert _registrar(cliente, "AAAA3", "10", "20", chave).status_code == 200
     repetida = _registrar(cliente, "AAAA3", "10", "20", chave)
     assert repetida.status_code == 422
-    assert "já tinha sido registrada" in repetida.text
+    assert "já tinha sido registrado" in repetida.text
     assert _posicoes(exemplo[0])["AAAA3"][0] == 110
 
 
@@ -180,6 +180,46 @@ def test_preco_em_portugues(texto, valor):
     assert carteira.preco(texto) == pytest.approx(valor)
 
 
+# --- Saída ---------------------------------------------------------------------------------
+
+
+def _sair(cliente, ticker, quantidade, chave=None):
+    dados = {"quantidade": quantidade, "chave": chave or _chave(cliente)}
+    return cliente.post(f"/carteira/{ticker}/saida", data=dados, headers=BOTAO)
+
+
+def test_saida_parcial_mantem_o_preco_medio(cliente, exemplo):
+    chave = _chave(cliente)
+    resposta = _sair(cliente, "AAAA3", "40", chave)
+    assert "Saída de AAAA3 registrada." in resposta.text
+    assert _posicoes(exemplo[0]) == {"AAAA3": (60, 18.5), "FFFF11": (12, 101.3)}
+    assert _sair(cliente, "AAAA3", "40", chave).status_code == 422
+    assert _posicoes(exemplo[0])["AAAA3"] == (60, 18.5)
+
+
+def test_saida_de_tudo_tira_da_carteira(cliente, exemplo):
+    assert "FFFF11 removido da carteira." in _sair(cliente, "FFFF11", "12").text
+    assert set(_posicoes(exemplo[0])) == {"AAAA3"}
+
+
+@pytest.mark.parametrize(
+    ("ticker", "quantidade", "trecho"),
+    [
+        ("AAAA3", "101", "a posição tem 100; não dá para tirar 101"),
+        ("AAAA3", "0", "quantidade deve"),
+        ("AAAA3", "-1", "quantidade deve"),
+        ("AAAA3", "", "quantidade deve"),
+        ("BBBB4", "1", "BBBB4 não está na carteira"),
+    ],
+)
+def test_saida_invalida_nao_muda_nada(cliente, exemplo, ticker, quantidade, trecho):
+    antes = _posicoes(exemplo[0])
+    resposta = _sair(cliente, ticker, quantidade)
+    assert resposta.status_code == 422
+    assert trecho in resposta.text
+    assert _posicoes(exemplo[0]) == antes
+
+
 # --- Remoção ---------------------------------------------------------------------------------
 
 
@@ -194,7 +234,9 @@ def test_remover_so_o_ativo_pedido(cliente, exemplo):
 # --- Proteções -------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("rota", ["/carteira", "/carteira/AAAA3/remover"])
+@pytest.mark.parametrize(
+    "rota", ["/carteira", "/carteira/AAAA3/saida", "/carteira/AAAA3/remover"]
+)
 @pytest.mark.parametrize(
     "cabecalhos",
     [
@@ -257,5 +299,6 @@ def test_gravacao_recusada_avisa_e_o_formulario_pode_ser_reenviado(
         assert resposta.status_code == 503
         assert "não foi gravada" in resposta.text
         assert cliente.post("/carteira/AAAA3/remover", headers=BOTAO).status_code == 503
+        assert _sair(cliente, "AAAA3", "1").status_code == 503
     assert _registrar(cliente, "AAAA3", "10", "20", chave).status_code == 200
     assert _posicoes(exemplo[0])["AAAA3"][0] == 110

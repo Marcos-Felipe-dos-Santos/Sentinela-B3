@@ -18,9 +18,10 @@
 {% if feito %}<p class="confirmacao" role="status">{{ feito }}</p>{% endif %}
 <section id="posicoes">
 <h2>Posições</h2>
+{% if recusada %}<p class="aviso" role="alert">Saída de {{ recusada[0] }} não registrada: {{ recusada[2] }}.</p>{% endif %}
 {% if p.linhas %}
 <div class="rolagem"><table class="empilha">
-<thead><tr><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço médio</th><th class="num">Preço</th><th class="num">Valor</th><th class="num">Variação</th><th>Peso</th><th><span class="so-leitor">Remover</span></th></tr></thead>
+<thead><tr><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço médio</th><th class="num">Preço</th><th class="num">Valor</th><th class="num">Variação</th><th>Peso</th><th><span class="so-leitor">Alterar</span></th></tr></thead>
 <tbody>{% for x in p.linhas %}
 <tr><th scope="row"><a class="ticker" href="/ativos/{{ x.ticker | urlencode }}">{{ x.ticker }}</a>{% if x.desde %}<span class="detalhe">desde {{ x.desde | data }}</span>{% endif %}</th>
 <td class="num" data-rotulo="Quantidade">{{ x.quantidade | numero(0) }}</td>
@@ -29,10 +30,15 @@
 <td class="num" data-rotulo="Valor">{{ x.valor | reais if x.valor is not none else "sem valor" }}</td>
 <td class="num" data-rotulo="Variação">{{ x.variacao | pontos_pct if x.variacao is not none else "sem valor" }}</td>
 <td class="peso-da-posicao" data-rotulo="Peso">{% if x.peso is not none %}{{ x.peso | razao_pct }}<svg class="barra" aria-hidden="true"><rect class="fundo" width="100%" height="8" rx="4"/><rect class="calculada" width="{{ x.largura }}%" height="8" rx="4"/></svg>{% else %}sem valor{% endif %}</td>
-<td class="remover"><details><summary>Remover<span class="so-leitor"> {{ x.ticker }}</span></summary>
-<form method="post" action="/carteira/{{ x.ticker | urlencode }}/remover"><p class="detalhe">Apaga a quantidade e o preço médio.</p><button>Remover {{ x.ticker }}</button></form></details></td></tr>
+<td class="remover"><details{% if recusada and recusada[0] == x.ticker %} open{% endif %}><summary>Alterar<span class="so-leitor"> {{ x.ticker }}</span></summary>
+<form method="post" action="/carteira/{{ x.ticker | urlencode }}/saida">
+<input type="hidden" name="chave" value="{{ chave }}">
+<label for="saida-{{ x.ticker }}">Quantidade que saiu</label>
+<input id="saida-{{ x.ticker }}" name="quantidade" value="{{ recusada[1] if recusada and recusada[0] == x.ticker }}" maxlength="11" required inputmode="numeric" autocomplete="off">
+<button>Registrar saída</button></form>
+<form method="post" action="/carteira/{{ x.ticker | urlencode }}/remover"><p class="detalhe">Ou apague a posição inteira, com o preço médio.</p><button>Remover {{ x.ticker }}</button></form></details></td></tr>
 {% endfor %}</tbody></table></div>
-<p class="nota">A variação compara o preço de fechamento com o preço médio cadastrado. Não inclui proventos, e um desdobramento ou grupamento depois da entrada precisa ser ajustado por você.</p>
+<p class="nota">A variação compara o preço de fechamento com o preço médio cadastrado. Não inclui proventos, e um desdobramento ou grupamento depois da entrada precisa ser ajustado por você. A saída de uma parte não muda o preço médio, e o ganho ou a perda dela não fica gravado.</p>
 {% else %}<p>Nenhuma posição cadastrada. Registre a primeira abaixo.</p>{% endif %}
 </section>
 

@@ -98,7 +98,10 @@ section { margin-top: 3rem; }
 #posicoes th .detalhe { font-weight: 500; white-space: nowrap; }
 .remover { padding-right: 0; white-space: nowrap; }
 .remover p { white-space: normal; }
-.remover button { width: 100%; margin-top: .25rem; }
+.remover form { width: 13rem; }
+.remover :focus-visible { outline-offset: -2px; }
+.remover input:not([type=hidden]), .remover button { display: block; width: 100%; margin-top: .4rem; }
+.remover form { margin-top: .75rem; }
 .cadastro { display: grid; gap: 1rem; margin-bottom: 1rem; }
 .cadastro label { display: block; margin-bottom: .2rem; }
 .cadastro input { width: 100%; }

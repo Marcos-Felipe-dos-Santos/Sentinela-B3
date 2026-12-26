@@ -79,23 +79,50 @@ class Cadastro:
             pass
         return DatabaseManager(db_path=str(self._banco))
 
+    def _conferir(self, chave: str) -> None:
+        if not chave:
+            raise EntradaInvalida("formulário incompleto; abra a página de novo")
+        if chave in self._usadas:
+            raise EntradaInvalida(
+                "este formulário já tinha sido registrado; confira a posição na tabela"
+            )
+
     def registrar(self, ticker: str, qtd: str, valor: str, chave: str) -> str:
         """Soma uma entrada à posição e devolve o ticker; chave repetida não soma de novo."""
         codigo = ticker_b3.normalizar(ticker)
         if codigo is None:
             raise EntradaInvalida("o ticker deve ter o formato da B3, como PETR4")
         n, p = quantidade(qtd), preco(valor)
-        if not chave:
-            raise EntradaInvalida("formulário incompleto; abra a página de novo")
         with self._trava:
-            if chave in self._usadas:
-                raise EntradaInvalida(
-                    "esta entrada já tinha sido registrada; confira a posição abaixo"
-                )
+            self._conferir(chave)
             if not self._gerente().adicionar_posicao(codigo, n, p):
                 raise NaoGravado("a entrada não foi gravada: o banco recusou")
             self._usadas.add(chave)
         return codigo
+
+    def reduzir(self, ticker: str, qtd: str, chave: str) -> bool:
+        """Tira parte da posição, sem mudar o preço médio; `True` se ela zerou e saiu da carteira.
+
+        Mais do que a posição tem é recusado: o `DatabaseManager` apagaria a linha em silêncio.
+        """
+        n = quantidade(qtd)
+        with self._trava:
+            self._conferir(chave)
+            gerente = self._gerente()
+            posicao = next(
+                (p for p in gerente.listar_carteira() if p["ticker"] == ticker), None
+            )
+            if posicao is None:
+                raise EntradaInvalida(f"{ticker} não está na carteira")
+            if n > posicao["quantidade"]:
+                raise EntradaInvalida(
+                    f"a posição tem {posicao['quantidade']}; não dá para tirar {n}"
+                )
+            # Na redução o preço não entra na conta, mas a validação exige um positivo.
+            if not gerente.adicionar_posicao(ticker, -n, 1.0):
+                raise NaoGravado("a saída não foi gravada: o banco recusou")
+            self._usadas.add(chave)
+        return n == posicao["quantidade"]
 
     def remover(self, ticker: str) -> None:
         with self._trava:

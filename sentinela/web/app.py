@@ -249,7 +249,7 @@ def criar_app(
     cadastro = carteira.Cadastro(banco)
 
     def _carteira(
-        codigo: int = 200, erro: str | None = None, feito=None, digitado=None
+        codigo: int = 200, erro=None, feito=None, digitado=None, saida_recusada=None
     ):
         with leitura.abrir(banco) as conn:
             posicoes = leitura.carteira(conn)
@@ -261,14 +261,17 @@ def criar_app(
         return _pagina(
             "carteira.html", codigo, aba="carteira", p=visao.carteira(posicoes), dia=dia,
             risco=risco, erro=erro, feito=feito, chave=cadastro.nova_chave(),
+            recusada=saida_recusada,
             digitado={"ticker": "", "quantidade": "", "preco": ""} | (digitado or {}),
         )  # fmt: skip
 
     @app.get("/carteira", response_class=HTMLResponse, include_in_schema=False)
-    def pagina_carteira(entrada: str = "", removido: str = ""):
+    def pagina_carteira(entrada: str = "", saida: str = "", removido: str = ""):
         feito = None
         if codigo := ticker_b3.normalizar(entrada):
             feito = f"Entrada de {codigo} registrada."
+        elif codigo := ticker_b3.normalizar(saida):
+            feito = f"Saída de {codigo} registrada."
         elif codigo := ticker_b3.normalizar(removido):
             feito = f"{codigo} removido da carteira."
         return _carteira(feito=feito)
@@ -289,6 +292,21 @@ def criar_app(
         except carteira.NaoGravado as erro:
             return _carteira(503, erro=str(erro), digitado=digitado)
         return RedirectResponse(f"/carteira?entrada={codigo}", 303)
+
+    @app.post("/carteira/{ticker}/saida", include_in_schema=False)
+    def registrar_saida(ticker: str, corpo: Formulario):
+        codigo, qtd = api.validar_ticker(ticker), ""
+        try:
+            digitado = carteira.campos(corpo)
+            qtd = digitado.get("quantidade", "")
+            zerou = cadastro.reduzir(codigo, qtd, digitado.get("chave", ""))
+        except carteira.EntradaInvalida as erro:
+            return _carteira(422, saida_recusada=(codigo, qtd, str(erro)))
+        except carteira.NaoGravado as erro:
+            return _carteira(503, saida_recusada=(codigo, qtd, str(erro)))
+        return RedirectResponse(
+            f"/carteira?{'removido' if zerou else 'saida'}={codigo}", 303
+        )
 
     @app.post("/carteira/{ticker}/remover", include_in_schema=False)
     def remover_posicao(ticker: str, _corpo: Formulario):
