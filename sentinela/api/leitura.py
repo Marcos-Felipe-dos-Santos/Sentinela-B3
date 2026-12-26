@@ -1,6 +1,6 @@
 """Leitura dos fechamentos gravados, para a API e as telas (Fase 7).
 
-Nada aqui calcula, analisa ou grava. O banco abre em modo somente leitura, com uma conexão curta
+Nada aqui analisa ou grava. O banco abre em modo somente leitura, com uma conexão curta
 por pedido, e o digest vem do arquivo `<saida>/digest/<D>.json`. O que falta sai com o motivo,
 nunca como zero ou lista vazia sem explicação.
 """
@@ -353,3 +353,34 @@ def historico_do_ativo(
         "total": len(registros),
         "registros": [_registro(r) for r in registros[:limite]],
     }
+
+
+def carteira(conn: sqlite3.Connection) -> dict[str, Any]:
+    """As posições cadastradas e o fechamento de cada uma no último pregão gravado.
+
+    O pregão é um só para todas: ativo sem negócio nele fica sem preço, e não com um mais antigo.
+    """
+    ultimo = conn.execute(
+        "SELECT data FROM precos WHERE tipo_mercado = '010' ORDER BY data DESC LIMIT 1"
+    ).fetchone()
+    pregao = ultimo[0] if ultimo else None
+    posicoes = []
+    for ticker, quantidade, preco_medio, desde in conn.execute(
+        "SELECT ticker, quantidade, preco_medio, data_aporte FROM carteira_real "
+        "ORDER BY ticker"
+    ).fetchall():
+        preco = conn.execute(
+            "SELECT fechamento_centavos / 100.0 / fator_cotacao FROM precos "
+            "WHERE codigo_negociacao = ? AND tipo_mercado = '010' AND data = ?",
+            (ticker, pregao),
+        ).fetchone()
+        posicoes.append(
+            {
+                "ticker": ticker,
+                "quantidade": quantidade,
+                "preco_medio": preco_medio,
+                "desde": desde,
+                "preco": preco[0] if preco else None,
+            }
+        )
+    return {"pregao": pregao, "posicoes": posicoes}

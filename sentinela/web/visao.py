@@ -560,3 +560,55 @@ def lista(ativos: list[dict]) -> list[dict]:
         }
         for a in ativos
     ]
+
+
+# --- Carteira --------------------------------------------------------------------------------
+
+
+def _positivo(valor: object) -> bool:
+    return _finito(valor) and valor > 0
+
+
+def carteira(bruta: Mapping) -> dict[str, Any]:
+    """Posições com valor, variação e peso; um preço que falta tira o total e os pesos."""
+    linhas = []
+    for p in bruta["posicoes"]:
+        qtd, medio, preco = (
+            v if _positivo(v) else None
+            for v in (p["quantidade"], p["preco_medio"], p["preco"])
+        )
+        linhas.append(
+            p
+            | {
+                "preco": preco,
+                "custo": qtd * medio if qtd and medio else None,
+                "valor": qtd * preco if qtd and preco else None,
+                "variacao": 100 * (preco / medio - 1) if preco and medio else None,
+            }
+        )
+
+    def total(campo: str) -> float | None:
+        valores = [x[campo] for x in linhas]
+        return math.fsum(valores) if valores and None not in valores else None
+
+    valor, custo = total("valor"), total("custo")
+    for linha in linhas:
+        peso = linha["valor"] / valor if valor else None
+        linha |= {"peso": peso, "largura": peso and round(100 * peso, 2)}
+    return {
+        "pregao": bruta["pregao"],
+        "linhas": linhas,
+        "sem_preco": [x["ticker"] for x in linhas if x["preco"] is None]
+        if bruta["pregao"]
+        else [],
+        "valor": valor,
+        "custo": custo,
+        "variacao": 100 * (valor / custo - 1) if valor and custo else None,
+    }
+
+
+def concentracao(fechamento: Mapping) -> dict[str, Any]:
+    """O quadro do digest do dia; sem digest, o motivo."""
+    if fechamento["digest"] is None:
+        return {"motivo": fechamento["motivo_digest"]}
+    return _risco(fechamento["digest"])

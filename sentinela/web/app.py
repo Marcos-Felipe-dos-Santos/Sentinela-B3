@@ -14,20 +14,20 @@ from pathlib import Path
 from threading import Lock
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exception_handlers import (
     http_exception_handler,
     request_validation_exception_handler,
 )
 from fastapi.exceptions import RequestValidationError, StarletteHTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from sentinela.api import app as api
 from sentinela.api import leitura
 from sentinela.domain import ticker as ticker_b3
-from sentinela.web import sob_demanda, visao
+from sentinela.web import carteira, sob_demanda, visao
 
 PASTA = Path(__file__).parent
 DIAS_NO_SELETOR = 90
@@ -46,6 +46,7 @@ TITULOS_DE_ERRO = {
     403: "Pedido recusado",
     404: "Não encontrado",
     409: "Análise não iniciada",
+    413: "Pedido inválido",
     422: "Pedido inválido",
     502: "Análise sem resultado",
     503: "Banco indisponível",
@@ -83,6 +84,21 @@ def _da_propria_pagina(request: Request) -> bool:
     return request.headers.get("origin") == f"http://{request.headers['host']}"
 
 
+async def _formulario(request: Request) -> bytes:
+    """O corpo de um formulário curto, vindo desta aplicação."""
+    if not _da_propria_pagina(request):
+        raise HTTPException(403, "a carteira só muda pelos botões desta aplicação")
+    corpo = b""
+    async for parte in request.stream():
+        corpo += parte
+        if len(corpo) > carteira.LIMITE_DO_PEDIDO:
+            raise HTTPException(413, "formulário maior que o esperado")
+    return corpo
+
+
+Formulario = Annotated[bytes, Depends(_formulario)]
+
+
 def criar_app(
     banco: Path,
     saida: Path,
@@ -90,7 +106,7 @@ def criar_app(
     hoje: Callable[[], date] = api.hoje_local,
     analisar: Callable[[str], dict] | None = None,
 ) -> FastAPI:
-    """A API com as telas; nenhuma rota escreve no banco.
+    """A API com as telas; no banco, só o cadastro da carteira escreve.
 
     `analisar(ticker)` é a análise na hora: só o POST do botão a chama, uma de cada vez. Sem ela,
     o botão não aparece.
@@ -229,5 +245,58 @@ def criar_app(
         return _pagina(
             "_analise.html" if parcial else "analise.html", n=visao.analise(resultado)
         )
+
+    cadastro = carteira.Cadastro(banco)
+
+    def _carteira(
+        codigo: int = 200, erro: str | None = None, feito=None, digitado=None
+    ):
+        with leitura.abrir(banco) as conn:
+            posicoes = leitura.carteira(conn)
+            try:
+                dia, _ = leitura.resolver_dia(conn, None)
+                risco = visao.concentracao(leitura.fechamento_do_dia(conn, saida, dia))
+            except leitura.SemFechamento as falta:
+                dia, risco = None, {"motivo": str(falta)}
+        return _pagina(
+            "carteira.html", codigo, aba="carteira", p=visao.carteira(posicoes), dia=dia,
+            risco=risco, erro=erro, feito=feito, chave=cadastro.nova_chave(),
+            digitado={"ticker": "", "quantidade": "", "preco": ""} | (digitado or {}),
+        )  # fmt: skip
+
+    @app.get("/carteira", response_class=HTMLResponse, include_in_schema=False)
+    def pagina_carteira(entrada: str = "", removido: str = ""):
+        feito = None
+        if codigo := ticker_b3.normalizar(entrada):
+            feito = f"Entrada de {codigo} registrada."
+        elif codigo := ticker_b3.normalizar(removido):
+            feito = f"{codigo} removido da carteira."
+        return _carteira(feito=feito)
+
+    @app.post("/carteira", response_class=HTMLResponse, include_in_schema=False)
+    def registrar_entrada(corpo: Formulario):
+        digitado = {}
+        try:
+            digitado = carteira.campos(corpo)
+            codigo = cadastro.registrar(
+                *(
+                    digitado.get(c, "")
+                    for c in ("ticker", "quantidade", "preco", "chave")
+                )
+            )
+        except carteira.EntradaInvalida as erro:
+            return _carteira(422, erro=str(erro), digitado=digitado)
+        except carteira.NaoGravado as erro:
+            return _carteira(503, erro=str(erro), digitado=digitado)
+        return RedirectResponse(f"/carteira?entrada={codigo}", 303)
+
+    @app.post("/carteira/{ticker}/remover", include_in_schema=False)
+    def remover_posicao(ticker: str, _corpo: Formulario):
+        codigo = api.validar_ticker(ticker)
+        try:
+            cadastro.remover(codigo)
+        except carteira.NaoGravado as erro:
+            raise HTTPException(503, str(erro)) from erro
+        return RedirectResponse(f"/carteira?removido={codigo}", 303)
 
     return app

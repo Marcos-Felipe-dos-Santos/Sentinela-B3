@@ -1,4 +1,5 @@
 {% extends "_dia.html" %}
+{% import "_concentracao.html" as c %}
 {% block titulo %}Resumo de {{ faixa.dia | data }}{% endblock %}
 
 {% macro mudancas(lista) %}
@@ -83,19 +84,7 @@
 <div class="colunas">
 <section class="quadro">
 <h2>Concentração da carteira</h2>
-{% if r.risco.motivo %}<p>Indisponível: {{ r.risco.motivo }}.</p>
-{% else %}
-{% if r.risco.alertas %}
-<div class="rolagem"><table>
-<thead><tr><th>Dimensão</th><th>Categoria</th><th class="num">Peso</th><th class="num">Limite</th></tr></thead>
-<tbody>{% for x in r.risco.alertas %}<tr class="com-barra"><td>{{ x.dimensao }}</td><th scope="row">{{ x.categoria }}</th><td class="num">{{ x.peso | razao_pct }}</td><td class="num">{{ x.limite | razao_pct }}</td></tr>
-{% if x.barra %}<tr class="linha-da-barra" aria-hidden="true"><td colspan="4"><svg class="barra"><rect class="fundo" width="100%" height="8" rx="4"/><rect class="peso" width="{{ x.barra.peso }}%" height="8" rx="4"/><line x1="{{ x.barra.limite }}%" x2="{{ x.barra.limite }}%" y1="0" y2="14"/></svg></td></tr>{% endif %}{% endfor %}</tbody>
-</table></div>
-{% else %}<p>Nenhum peso acima do limite.</p>{% endif %}
-{% if r.risco.mudancas %}<ul class="simples">{% for x in r.risco.mudancas %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
-{% if r.risco.fora %}<h3>Fora do cálculo</h3><ul class="simples">{% for x in r.risco.fora %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
-<p class="nota">{% if r.risco.alertas %}O traço na barra é o limite. {% endif %}Cotações do pregão de {{ r.risco.data_preco | data }}. Descreve o peso atual, não sugere alocação.</p>
-{% endif %}
+{{ c.quadro(r.risco) }}
 </section>
 {% endif %}
 

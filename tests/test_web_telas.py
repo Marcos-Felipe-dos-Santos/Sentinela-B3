@@ -17,7 +17,7 @@ from sentinela.web import visao
 from sentinela.web.app import PASTA, criar_app
 
 ULTIMO = exemplo_interface.ULTIMO.isoformat()
-PAGINAS = ("/", "/ativos", "/ativos/AAAA3")
+PAGINAS = ("/", "/ativos", "/ativos/AAAA3", "/carteira")
 
 
 @pytest.fixture
@@ -78,7 +78,7 @@ def test_resumo_abre_com_o_que_mudou_nos_acompanhados(cliente):
     assert "concluído com falhas" in texto
     assert texto.index("focus falha") < texto.index("tesouro atrasada")
     assert texto.index("tesouro atrasada") < texto.index("cotahist em dia")
-    assert "AAAA3 68,1% 15,0%" in texto
+    assert "AAAA3 66,1% 15,0%" in texto
 
 
 def test_bloqueio_aparece_uma_vez_e_antes_dos_incidentes(exemplo):
@@ -267,7 +267,7 @@ def test_banco_ausente_mostra_pagina_de_erro(tmp_path):
 
 
 def test_telas_so_aceitam_leitura(cliente):
-    for rota in PAGINAS:
+    for rota in PAGINAS[:3]:
         assert cliente.post(rota).status_code == 405
 
 

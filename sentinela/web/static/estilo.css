@@ -87,6 +87,23 @@ section { margin-top: 3rem; }
 .titulo { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .5rem 2rem; margin-bottom: 1.25rem; }
 .titulo h1 { margin: 0; font-size: clamp(3rem, 9vw, 5rem); letter-spacing: -.045em; }
 
+/* Carteira */
+.confirmacao { max-width: none; margin-bottom: 1.5rem; padding: .7rem 1rem; background: var(--folha); border: 1px solid var(--linha); border-radius: 10px; font-weight: 700; }
+#posicoes .ticker { font-size: 1.125rem; text-decoration: none; }
+#posicoes .ticker:hover { text-decoration: underline; }
+#posicoes summary { padding-block: 0; }
+.peso-da-posicao { min-width: 8rem; font-variant-numeric: tabular-nums; }
+.em-reais { white-space: nowrap; }
+.numeros .em-reais { font-size: clamp(1.35rem, 3.2vw, 2.25rem); line-height: 1.5; }
+#posicoes th .detalhe { font-weight: 500; white-space: nowrap; }
+.remover { padding-right: 0; white-space: nowrap; }
+.remover p { white-space: normal; }
+.remover button { width: 100%; margin-top: .25rem; }
+.cadastro { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.cadastro label { display: block; margin-bottom: .2rem; }
+.cadastro input { width: 100%; }
+#ticker { text-transform: uppercase; }
+
 form { margin: 0; }
 label { font-size: .875rem; color: var(--apoio); }
 .cabeca label { color: var(--clara-apoio); }
@@ -233,7 +250,7 @@ button:disabled { opacity: .6; cursor: progress; }
   .principal-e-lado { grid-template-columns: 3fr 2fr; grid-template-rows: auto 1fr; }
   #problemas { grid-area: 1 / 2 / 3 / 3; }
 }
-@media (max-width: 44rem) {
+@media (max-width: 52rem) {
   .topo .largura { gap: .75rem; justify-content: space-between; }
   .numeros { grid-template-columns: 1fr 1fr; }
   .numeros > div:nth-child(3) { padding-left: 0; border-left: 0; }
@@ -249,9 +266,14 @@ button:disabled { opacity: .6; cursor: progress; }
   .contagem .legenda:first-child { margin-left: 0; }
   .empilha thead { display: none; }
   .empilha tr { display: block; padding: 1rem .75rem; border-bottom: 1px solid var(--linha); }
+  .topo nav a { padding-inline: .7rem; }
+  .marca span { display: none; }
   .empilha th, .empilha td, #lista .empilha tr > :first-child { display: block; padding: 0; border: 0; }
   .empilha td { position: relative; margin-top: .4rem; padding-left: 6rem; }
   .empilha td::before { content: attr(data-rotulo); position: absolute; left: 0; color: var(--apoio); font-size: .875rem; }
+  .empilha tr td.num { text-align: left; }
+  .empilha tr td.peso-da-posicao { padding-left: 6rem; }
+  .empilha tr td.remover { padding-left: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
   a, button, #lista tr > * { transition: background-color .15s, border-color .15s; }

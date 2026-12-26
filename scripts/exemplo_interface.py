@@ -30,6 +30,7 @@ ULTIMO = DIAS[-1]
 METODOS = {m.nome: m for m in (Graham, Bazin, Lynch, Gordon, Bancos, FiiYield)}
 RENDIMENTO_FII = FiiYield.nome
 VIGIADOS = ("AAAA3", "FFFF11")
+CARTEIRA = {"AAAA3": (100, 18.5), "FFFF11": (12, 101.3)}  # quantidade e preço médio
 
 
 def _lente(nome: str, valor: float | None, preco: float, motivo: str | None = None):
@@ -68,6 +69,11 @@ def _resultado(dia: date, lentes: dict, erro: str | None = None):
     )
 
 
+def _preco_da_aaaa3(dia: date) -> float:
+    """Fechamento fictício do pregão anterior a `dia`, igual na análise, no banco e no risco."""
+    return 20.0 + DIAS.index(dia)
+
+
 def _analise(dia: date):
     """Um caso por ticker: calcula, passa a abster, só abstém, sem lentes e falha."""
     passo = DIAS.index(dia)
@@ -75,7 +81,7 @@ def _analise(dia: date):
 
     def analisar(ticker: str):
         if ticker == "AAAA3":
-            preco = 20.0 + passo
+            preco = _preco_da_aaaa3(dia)
             return _resultado(dia, {
                 "Graham": _lente("Graham", 26.5, preco),
                 "Bazin": _lente("Bazin", 24.0, preco),
@@ -121,25 +127,27 @@ def _fontes(dia: date) -> list[fechamento.Fonte]:
     ]
 
 
-def _gravar_pregao(conn: sqlite3.Connection, pregao: date) -> None:
-    """Uma linha de preço fictícia, para o digest saber que houve pregão."""
+def _gravar_pregao(conn: sqlite3.Connection, dia: date) -> None:
+    """Preços fictícios do pregão anterior a `dia`; por eles o digest sabe que houve pregão."""
+    pregao = fechamento.dia_util_anterior(dia).isoformat()
+    centavos = {"AAAA3": round(100 * _preco_da_aaaa3(dia)), "FFFF11": 9850}
     with conn:
-        conn.execute(
+        conn.executemany(
             "INSERT INTO precos (data, codigo_negociacao, tipo_mercado, codbdi, "
             "abertura_centavos, maxima_centavos, minima_centavos, media_centavos, "
             "fechamento_centavos, negocios, quantidade, volume_centavos, fator_cotacao, "
             "fonte, coleta, hash_sha256) "
-            "VALUES (?, 'AAAA3', '010', '02', 2000, 2100, 1990, 2050, 2100, 10, 1000, "
+            "VALUES (?1, ?2, '010', '02', ?3, ?3, ?3, ?3, ?3, 10, 1000, "
             "2050000, 1, 'exemplo', 'exemplo', 'exemplo')",
-            (pregao.isoformat(),),
+            [(pregao, ticker, preco) for ticker, preco in centavos.items()],
         )
 
 
 def _concentracao(dia: date) -> dict:
     pregao = fechamento.dia_util_anterior(dia)
     return risco.concentracao([
-        risco.Posicao("AAAA3", 100, 21.0, pregao, "STOCK", "Setor A", "cnpj-a"),
-        risco.Posicao("FFFF11", 10, 98.5, pregao, "FII", "Setor F", "cnpj-f"),
+        risco.Posicao("AAAA3", CARTEIRA["AAAA3"][0], _preco_da_aaaa3(dia), pregao, "STOCK", "Indústria", "cnpj-a"),
+        risco.Posicao("FFFF11", CARTEIRA["FFFF11"][0], 98.5, pregao, "FII", "Logística", "cnpj-f"),
     ])  # fmt: skip
 
 
@@ -149,9 +157,14 @@ def gerar(pasta: Path) -> tuple[Path, Path]:
     banco, saida = pasta / "exemplo.db", pasta / "outputs"
     with closing(sqlite3.connect(banco)) as conn:
         migracoes.aplicar(conn)
+        with conn:
+            conn.executemany(
+                "INSERT INTO carteira_real VALUES (?, ?, ?, '2026-03-02')",
+                [(t, qtd, medio) for t, (qtd, medio) in CARTEIRA.items()],
+            )
         for dia in DIAS:
             as_of = datetime(dia.year, dia.month, dia.day, 8, tzinfo=fechamento.FUSO)
-            _gravar_pregao(conn, fechamento.dia_util_anterior(dia))
+            _gravar_pregao(conn, dia)
             fechamento.executar(
                 conn, as_of=as_of, agora=as_of, tickers=TICKERS, analisar=_analise(dia),
                 fontes=_fontes(dia), saida=saida, versao_codigo="0" * 40,

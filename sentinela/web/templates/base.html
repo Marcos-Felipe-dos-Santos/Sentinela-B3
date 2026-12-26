@@ -15,7 +15,7 @@
 <header class="topo">
 <div class="largura">
 <a class="marca" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 12 18.5 5.5"/><circle class="ponto" cx="12" cy="12" r="3"/></svg>Sentinela <span>B3</span></a>
-{% block navegacao %}<nav aria-label="Principal"><a href="/">Resumo</a> <a href="/ativos">Ativos</a></nav>{% endblock %}
+{% block navegacao %}<nav aria-label="Principal"><a href="/">Resumo</a> <a href="/ativos">Ativos</a> <a href="/carteira"{% if aba is defined and aba == "carteira" %} aria-current="page"{% endif %}>Carteira</a></nav>{% endblock %}
 </div>
 </header>
 <p id="sem-conexao" class="aviso largura" role="alert" hidden>O servidor local não respondeu. O que está na tela pode estar desatualizado.</p>
