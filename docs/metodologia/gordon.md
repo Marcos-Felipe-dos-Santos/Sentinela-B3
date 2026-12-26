@@ -71,7 +71,7 @@ DVA, lucro e LPA têm início/fim idênticos; o PL do ROE é o estoque imediatam
 anterior ao início desse exercício, obtido no comparativo da mesma DFP/versão.
 Ações para D0 continuam sendo as do fim do período. Datas,
 idade máxima da DFP, preço e metadados no registro §2.2. Taxa até 5 dias úteis,
-cobertura IPCA até 2 meses; Focus última edição devida/publicada. Direitos e composição vigentes, com evidência não futura.
+cobertura IPCA até 2 meses; Focus última edição devida/publicada (com a agenda do ano vazia no BCB, data da edição inferida e com aviso, BUG-4-117). Direitos e composição vigentes, com evidência não futura.
 
 A compatibilidade quantitativa entre a DFP usada e o preço é demonstrada pela
 Composição do Capital do documento de referência mais recente (ITR ou DFP), na

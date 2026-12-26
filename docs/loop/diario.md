@@ -3399,3 +3399,17 @@ Executor: claude-code. Decisão do Marcos de 06/12/2026, opção (b): só no `Mo
 - **Testes:** suíte do F4-P29. Mutação não rodada.
 - **Resíduos:** nenhum.
 - **Para o Marcos revisar:** o fechamento passa a baixar cinco ZIPs a mais por dia; a carga pula o hash já carregado.
+
+### F4-P31 — agenda do Focus vazia na virada do ano (BUG-4-117)
+
+- **Executor:** claude-code (nuvem)
+- **Status:** sucesso
+- **Bug:** BUG-4-117, o risco aberto no F4-P29. Conferido em 24/12/2026: a agenda do BCB vai até 28/12/2026 e a de 2027 vem vazia.
+- **Autorização:** pedido do Marcos de 24/12/2026 («prepare»).
+- **O que foi feito:** `macro.edicoes_focus_inferidas`, usada em `MacroProvider.pib` e em `gravar_series`. Só com a agenda do ano da coleta vazia, a edição de cada semana é inferida no primeiro dia útil, às 8h30 (Quarta-feira de Cinzas, 14h). A linha leva aviso no detalhe, na proveniência e no log. Quando a agenda oficial sair, ela prevalece.
+- **O que não muda:** o valor do PIB continua vindo só das linhas da pesquisa no BCB; sem elas, a leitura se abstém e a fonte vira incidente. Nenhuma tolerância mudou.
+- **Conferência do padrão:** a regra reproduz as agendas oficiais inteiras de 2025 e 2026 (52 edições cada). Difere em 25/07/2023 e em 14 edições de 30/01 a 30/04/2024, publicadas depois do primeiro dia útil da semana.
+- **D27:** os casos falharam antes da correção.
+- **Testes:** suíte completa, em quatro partes paralelas: 6831 passed, 1 skipped, 1 xfailed e 1 falha do ambiente (`test_script_wsl_log_sem_escrita_tem_codigo_proprio`, que só falha como root). Mutação não rodada, sem revisão independente.
+- **Resíduos:** nenhum.
+- **Para o Marcos revisar:** se o BCB publicar um dia depois do inferido, a edição fica datada na segunda até a agenda oficial corrigir. A tolerância do Focus em semana de segunda-feira de feriado foi para `pendencias.md`.
