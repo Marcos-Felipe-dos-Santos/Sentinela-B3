@@ -886,6 +886,7 @@ def executar(
     sem_coleta: bool = False,
     risco: Callable[[date], Mapping] | None = None,
     automatico: bool = False,
+    tamanho_do_universo: Callable[[], int] | None = None,
 ) -> Execucao:
     """O fechamento de D = dia local de `as_of` (ficha §1 a §4).
 
@@ -897,7 +898,9 @@ def executar(
     qualquer etapa depois da trava deixa D `falhou`, com bloqueio. `sem_coleta` (o
     `--sem-coleta` da CLI) não conta no gate, com aviso (revisão 3, d). `risco(dia)` devolve o
     quadro de concentração da carteira em D (F4-7), gravado em `<saida>/risco/` e levado ao
-    digest; sem ele, o digest diz que o risco não foi avaliado.
+    digest; sem ele, o digest diz que o risco não foi avaliado. `tamanho_do_universo()`, lido
+    depois de `tickers`, conta só o universo em D: zero abre incidente, mesmo com watchlist
+    (F4B-09).
     """
     inicio_execucao = monotonic_ns()
     dia = dia_local(as_of)
@@ -943,6 +946,11 @@ def executar(
         inicio = monotonic_ns()
         selecionados = tickers() if callable(tickers) else tickers
         fases_ns["selecao"] = monotonic_ns() - inicio
+        if tamanho_do_universo is not None and tamanho_do_universo() == 0:
+            ocorrencias.append(
+                {"nivel": INCIDENTE, "tipo": "universo_vazio", "origem": "analise",
+                 "motivo": "nenhum ativo no universo em D: só a watchlist foi analisada"}
+            )  # fmt: skip
         inicio = monotonic_ns()
         try:
             contagens, divergencias = analisar_e_gravar(

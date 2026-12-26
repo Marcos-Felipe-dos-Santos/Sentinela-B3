@@ -166,8 +166,11 @@ def _fechamento(args: argparse.Namespace) -> int:
         coleta = not (args.sem_coleta or retroativo)
         fontes = _fontes_reais(conn, args, dia, agora, vigiados) if coleta else []
 
+        tamanhos: list[int] = []
+
         def tickers() -> list[str]:
             do_universo = [linha["ticker"] for linha in universo.tickers_em(conn, dia)]
+            tamanhos.append(len(do_universo))
             return sorted(set(do_universo) | set(vigiados))
 
         def concentracao(dia_do_risco):
@@ -185,6 +188,7 @@ def _fechamento(args: argparse.Namespace) -> int:
             retroativo=retroativo, watchlist=vigiados, sem_coleta=args.sem_coleta,
             relogio_fim=lambda: datetime.now(FUSO_SP), risco=concentracao,
             automatico=args.automatico and args.as_of is None,
+            tamanho_do_universo=lambda: tamanhos[-1],
         )  # fmt: skip
     print(
         json.dumps(

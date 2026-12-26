@@ -28,6 +28,7 @@ Origem: auditoria completa de 22/12/2026. Itens e limites em `docs/loop/diario-4
 | ID | Sintoma | Evidência | Teste | Corrige | Estado |
 |---|---|---|---|---|---|
 | BUG-4B-01 | Provento com a mesma data ex de um desdobramento era dividido pelo preço da base nova: 10% de retorno num caso que é 0% | `backtesting/backtest_pit.py` (`retorno_total`) | `test_bug_4b_01_provento_e_desdobramento_na_mesma_ex.py` | F4B-08 | corrigido |
+| BUG-4B-02 | Disco cheio, ZIP estragado, erro de leitura do banco ou universo vazio viravam abstenção, e o dia podia sair `concluido` | `sentinela/services/historico.py` (provedores da CVM), `sentinela/services/fechamento.py` (`executar`) | `test_bug_4b_02_falha_de_leitura_sai_concluido.py` | F4B-09 | corrigido |
 
 ## Registro
 

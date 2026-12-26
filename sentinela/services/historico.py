@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
+import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -103,7 +104,41 @@ _COLUNAS_ENTREGA_FRE = (
 )  # fmt: skip
 
 
-class CVMProviderEm(CVMProvider):
+class FalhaDeLeitura(OSError):
+    """O disco ou o banco falhou durante a análise: erro de execução, não motivo de dado."""
+
+
+class _FalhasDoSistema:
+    """Guarda as falhas de disco dos ZIPs remontados e as do banco (F4B-09).
+
+    Os leitores da CVM tratam `OSError` como fonte ausente e se abstêm. Aqui não há rede e os
+    ZIPs foram gravados por esta execução: um `OSError` com `errno`, ou um ZIP corrompido, é
+    falha do computador. O erro segue como antes, e o motor o cobra no fim da coleta. A
+    ausência legítima (membro ou demonstração fora do arquivo) não tem `errno`.
+    """
+
+    falhas: list[Exception]
+
+    @contextmanager
+    def _vigiar(self) -> Iterator[None]:
+        if self.falhas:  # sem refazer a remontagem depois da primeira falha
+            raise self.falhas[0]
+        try:
+            yield
+        except (OSError, zipfile.BadZipFile) as erro:
+            do_sistema = isinstance(erro, zipfile.BadZipFile) or erro.errno is not None
+            if do_sistema and not self.falhas:
+                self.falhas.append(erro)
+            raise
+
+    def _anotar_falha_do_banco(self, erro: sqlite3.Error) -> None:
+        """Tabela ausente (`SQLITE_ERROR`) é abstenção; os demais códigos são falha (F4B-09)."""
+        codigo = getattr(erro, "sqlite_errorcode", None)
+        if codigo is not None and codigo & 0xFF != sqlite3.SQLITE_ERROR:
+            self.falhas.append(erro)
+
+
+class CVMProviderEm(_FalhasDoSistema, CVMProvider):
     """`CVMProvider` lendo os ZIPs remontados do banco em D, sem rede."""
 
     por_publicacao = True  # decisão 40: a entrega prova a disponibilidade, não a coleta
@@ -119,6 +154,7 @@ class CVMProviderEm(CVMProvider):
         super().__init__(cache_dir=str(diretorio / "cache"))
         self._conn, self._as_of, self._dir, self._modo = conn, as_of, diretorio, modo
         self.motivos: dict = {}
+        self.falhas = []
         # com `remontagens` compartilhado, análises do mesmo dia remontam uma vez (F3-8e)
         self._zips = _memoria(remontagens)
 
@@ -128,10 +164,11 @@ class CVMProviderEm(CVMProvider):
     def _zip(self, documento: str, ano: int) -> Path:
         chave = ("cia", documento, ano, self._as_of, self._modo, self._dir)
         if chave not in self._zips:
-            self._zips[chave] = remontagem.zip_cia_em(
-                self._conn, documento, ano, self._as_of, self._dir / documento.lower(),
-                modo=self._modo,
-            )  # fmt: skip
+            with self._vigiar():
+                self._zips[chave] = remontagem.zip_cia_em(
+                    self._conn, documento, ano, self._as_of, self._dir / documento.lower(),
+                    modo=self._modo,
+                )  # fmt: skip
         caminho, motivos = self._zips[chave]
         self.motivos.update(motivos)
         return caminho
@@ -167,14 +204,31 @@ class CVMProviderEm(CVMProvider):
                 )
             ]
         except sqlite3.Error as erro:
+            self._anotar_falha_do_banco(erro)
             return {"motivo": f"FRE indisponível no banco: {erro}", "dia": dia}
         return {"linhas": linhas, "entregas": entregas, "dia": dia}
 
     def baixar_itr(self, ano: int) -> Path:
         return self._zip("ITR", ano)
 
+    def _entregas(self, zip_path: Path) -> list[dict]:
+        with self._vigiar():
+            return super()._entregas(zip_path)
 
-class CVMFIIProviderEm(CVMFIIProvider):
+    def _read_raw(self, zip_path: Path, tipo: str) -> pd.DataFrame:
+        with self._vigiar():
+            return super()._read_raw(zip_path, tipo)
+
+    def parsear_demonstrativo(self, zip_path: Path, tipo: str, **opcoes) -> pd.DataFrame:
+        with self._vigiar():
+            return super().parsear_demonstrativo(zip_path, tipo, **opcoes)
+
+    def _registrar_arquivo(self, *registro):
+        with self._vigiar():
+            return super()._registrar_arquivo(*registro)
+
+
+class CVMFIIProviderEm(_FalhasDoSistema, CVMFIIProvider):
     """`CVMFIIProvider` lendo o Informe remontado do banco em D, sem rede."""
 
     def __init__(
@@ -188,14 +242,32 @@ class CVMFIIProviderEm(CVMFIIProvider):
         super().__init__(cache_dir=str(diretorio / "cache_fii"))
         self._conn, self._as_of, self._dir, self._modo = conn, as_of, diretorio, modo
         self._zips = _memoria(remontagens)
+        self.falhas = []
 
     def baixar_informe(self, ano: int) -> Path:
         chave = ("fii", "INFORME", ano, self._as_of, self._modo, self._dir)
         if chave not in self._zips:
-            self._zips[chave] = remontagem.zip_informe_em(
-                self._conn, ano, self._as_of, self._dir / "fii", modo=self._modo
-            )
+            with self._vigiar():
+                self._zips[chave] = remontagem.zip_informe_em(
+                    self._conn, ano, self._as_of, self._dir / "fii", modo=self._modo
+                )
         return self._zips[chave]
+
+    def _parsear_complemento(
+        self, zip_path: Path, ano: int, *, literal: bool = False
+    ) -> pd.DataFrame:
+        with self._vigiar():
+            return super()._parsear_complemento(zip_path, ano, literal=literal)
+
+    def _tabela(
+        self, zip_path: Path, parte: str, *, literal: bool = False
+    ) -> pd.DataFrame:
+        with self._vigiar():
+            return super()._tabela(zip_path, parte, literal=literal)
+
+    def _registrar_arquivo(self, *registro):
+        with self._vigiar():
+            return super()._registrar_arquivo(*registro)
 
 
 _INDICE: ContextVar[tuple[Path, date, dict] | None] = ContextVar("indice", default=None)
@@ -224,7 +296,7 @@ class ReferenciaEm:
         return self._memoria["indice"]
 
 
-class MotorHistorico(MarketEngine):
+class MotorHistorico(_FalhasDoSistema, MarketEngine):
     """A cascata em D pelo banco único; as fontes correntes não são consultadas."""
 
     def __init__(
@@ -252,6 +324,7 @@ class MotorHistorico(MarketEngine):
         self.b3_proventos = None
         self.b3_fundos = None
         self.database = None
+        self.falhas = []
 
     def _data_passada(self, as_of: datetime | None) -> bool:
         """O serviço só monta este motor para D anterior ao seu `hoje`; o relógio do sistema
@@ -262,6 +335,13 @@ class MotorHistorico(MarketEngine):
         if dia_local(as_of) != self.dia:
             raise ValueError("o motor histórico só responde pela data em que foi montado")
         dados = self.buscar_dados_ticker(ticker, as_of=as_of)
+        falhas = [*self.cvm.falhas, *self.cvm_fii.falhas, *self.falhas]
+        if falhas:
+            # F4B-09: sem isto, a falha viraria abstenção e o dia poderia sair `concluido`
+            raise FalhaDeLeitura(
+                f"falha de leitura na análise de {ticker}: "
+                f"{type(falhas[0]).__name__}: {falhas[0]}"
+            ) from falhas[0]
         if dados is not None:
             dados["modo_historico"] = self.modo
             if self.modo == leitura.EXPLORATORIO:
@@ -416,6 +496,7 @@ class MotorHistorico(MarketEngine):
         try:
             dados["selic_contexto"] = macro.selic_do_banco(self.conn, self.as_of)
         except sqlite3.Error as erro:
+            self._anotar_falha_do_banco(erro)
             dados["selic_contexto"] = {
                 "abstencao": f"series_macro indisponível: {erro}"
             }
@@ -537,6 +618,7 @@ class MotorHistorico(MarketEngine):
             try:
                 dados["ipca_serie"] = macro.ipca_serie_do_banco(self.conn, exercicios, instante)
             except sqlite3.Error as erro:
+                self._anotar_falha_do_banco(erro)
                 dados["ipca_serie"] = {"abstencao": f"series_macro indisponível: {erro}"}
         super()._contexto_janelas(dados, instante, coletado_em=coletado_em)
 
@@ -547,6 +629,7 @@ class MotorHistorico(MarketEngine):
                 self.conn, self.as_of, dados.get("janela_contabil_cvm")
             )
         except sqlite3.Error as erro:
+            self._anotar_falha_do_banco(erro)
             dados["taxa_real"] = {"abstencao": f"series_macro indisponível: {erro}"}
 
 

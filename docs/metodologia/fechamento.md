@@ -90,6 +90,8 @@ Regras gerais:
 - a contagem de analisados ficou abaixo do universo em D sem o motivo de cada diferença;
 - uma lente que calculava em D−1 abstém em D por erro de execução (exceção), e não por motivo de dado.
 
+**Falha de leitura (F4B-09, 26/12/2026).** Erro do sistema ao gravar ou ler os ZIPs remontados da CVM (disco cheio, erro de leitura, arquivo corrompido) ou ao ler o banco conta como falha de execução do ativo, e não como abstenção. Universo vazio em D abre o incidente `universo_vazio`, mesmo com watchlist. Nos dois casos o dia não termina `concluido`. Documento que a CVM não publicou, ou tabela que o banco não tem, continua abstenção com motivo.
+
 O gate do F4-9 conta pregões consecutivos sem falha silenciosa.
 
 **Incidentes** (arquivo `outputs/fechamento/incidentes.jsonl`, uma linha por evento, e seção no digest): tipo, fonte ou etapa, primeiro e último D em que ocorreu, contagem, motivo e estado (`aberto` ou `resolvido`). Um incidente aberto reaparece no topo de cada digest até ser resolvido, com a idade em dias. O job **não corrige nada sozinho**: não refaz carga com outro parâmetro, não troca de fonte e não apaga linha. A correção é do Marcos, que marca o incidente como resolvido.

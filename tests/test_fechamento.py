@@ -698,7 +698,10 @@ def _cli(tmp_path, *extra):
 
 
 def test_comando_de_fechamento_no_banco_vazio(tmp_path, capsys):
-    """Sem coleta e com banco vazio: o job conclui, grava estado e digest e mostra o motivo."""
+    """Sem coleta e com banco vazio: o job grava estado e digest e mostra o motivo.
+
+    Universo vazio não é fechamento bem-sucedido (F4B-09): sai `concluido_com_falhas`.
+    """
     vigiados = tmp_path / "watchlist.txt"
     vigiados.write_text("tste3\n\n", encoding="utf-8")
     codigo = _cli(
@@ -706,7 +709,9 @@ def test_comando_de_fechamento_no_banco_vazio(tmp_path, capsys):
     )
     saida = json.loads(capsys.readouterr().out)
     assert codigo == fechamento.SAIDA_OK
-    assert (saida["dia"], saida["estado"]) == ("2026-12-01", fechamento.CONCLUIDO)
+    assert (saida["dia"], saida["estado"]) == (
+        "2026-12-01", fechamento.CONCLUIDO_COM_FALHAS
+    )  # fmt: skip
     assert saida["contagens"]["ativos"] == {
         "analisados": 1, "com_lente_calculada": 0, "so_abstencoes": 1, "falhas": 0,
     }  # fmt: skip
