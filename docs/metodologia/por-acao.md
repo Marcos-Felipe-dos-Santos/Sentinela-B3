@@ -441,7 +441,8 @@ insumos obedecem à [regra D5 de bancos](bancos.md#proposta-da-fase-4--bpp-indiv
 
 ## Proposta da Fase 4B — escala conferida por fonte independente (F4B-04)
 
-**Status: a ratificar pelo Marcos.** Já está no código do branch da 4B, fora do piloto.
+**Status:** a exceção à 7.1 (LPA fora de reais por ação) foi aprovada pelo Marcos em 26/12/2026, com a perda do LPA da PDTC3. A
+conferência da escala por fonte independente é o F4B-04 da fila. Está no código do branch da 4B, fora do piloto.
 
 - **Contradição da escala.** Depois de inferida (7.1), a escala é comparada com uma fonte de fora do documento. Ela é
   contradita se um pregão posterior à data do documento negociou mais ações do que a companhia emitiu (COTAHIST, no
