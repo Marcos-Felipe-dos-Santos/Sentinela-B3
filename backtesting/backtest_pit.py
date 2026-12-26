@@ -13,7 +13,7 @@ import math
 import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from numbers import Real
 from pathlib import Path
 from statistics import median
@@ -235,7 +235,15 @@ def retorno_total(
                 return _abstencao(registro_ex["motivo"])
         else:
             registro_ex = por_dia[ex]
-        ajustado = valor / registro_ex["fator"]
+        # O provento é por ação da data com: o evento da mesma ex entra na base (F4B-08).
+        vespera = ex - timedelta(days=1)
+        base = ajustar(
+            sorted({inicio: 1.0, vespera: 1.0, dentro[-1][0]: 1.0}.items()), eventos
+        )
+        fator_com = next(
+            o["fator"] for o in base if o["data"] == vespera.isoformat()
+        )
+        ajustado = valor / fator_com
         reinvestimento *= 1 + ajustado / registro_ex["ajustado"]
     fator_caixa = 1.0
     if deslistagem is not None and limite < fim:
