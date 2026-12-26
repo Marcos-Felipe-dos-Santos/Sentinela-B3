@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from itertools import pairwise
 
 from sentinela.data import proventos_b3 as pb
@@ -62,6 +62,10 @@ def _fator(evento: Mapping) -> float:
     if not math.isfinite(fator) or fator <= 0:
         raise ValueError("fator oficial B3 não positivo ou não finito")
     return fator
+
+
+class SemEventoOficial(ValueError):
+    """Nenhum evento do emissor na espécie do ticker dentro do intervalo."""
 
 
 MOTIVO_SEM_ISINS_DO_EMISSOR = (
@@ -152,7 +156,9 @@ def _fator_do_par(
         encontrados.add(classe)
         evidencia.append(dict(evento))
     if not encontrados:
-        raise ValueError("base incompatível sem evento oficial B3 no par documental")
+        raise SemEventoOficial(
+            "base incompatível sem evento oficial B3 no par documental"
+        )
     if encontrados != set(componentes):
         raise ValueError("componente da unit sem evento oficial B3 no par documental")
     if len(set(fatores.values())) != 1:
@@ -283,3 +289,129 @@ def fatores_da_relacao(dados: Mapping, registros: Sequence, instante: datetime) 
         }
     except (ValueError, KeyError, TypeError, OverflowError, ZeroDivisionError) as erro:
         return {"abstencao": str(erro)}
+
+
+# 31/12 nunca tem pregão, e o fim de semana antes dele alonga a folga: um evento com data com
+# nesses dias pode só valer no ano seguinte (CYRE3, data com 30/12/2025, ex 02/01/2026).
+FOLGA_DO_ENCERRAMENTO = timedelta(days=4)
+MOTIVO_ENCERRAMENTO = (
+    "evento em ações junto do encerramento do exercício: não se demonstra se as ações do "
+    "documento já o incluem"
+)
+MOTIVO_BASE_DO_PRECO = (
+    "ações do documento mais recente fora de (0,9; 1,1) da base do exercício final, sem fator "
+    "oficial B3 que explique"
+)
+MOTIVO_BASE_DO_LPA = (
+    "base do LPA do exercício {exercicio} não demonstrada: nem antes nem depois do evento"
+)
+
+
+def _eventos_ate_o_preco(
+    dados: Mapping, fim: date, dia: date, instante: datetime
+) -> tuple[list, Mapping, frozenset[str]] | str:
+    """Eventos com data com depois da folga do encerramento e antes do pregão do preço.
+
+    Quem compra na data com ainda recebe o evento: o preço só muda de base no pregão seguinte.
+    Relação ausente ou abstida devolve o motivo; relação ruim levanta.
+    """
+    relacao = dados.get("proventos_b3")
+    if not isinstance(relacao, Mapping):
+        return "relação de eventos B3 ausente"
+    if relacao.get("abstencao"):
+        return str(relacao["abstencao"])
+    _coleta(relacao.get("coleta"), instante, relacao_por_publicacao(dados))
+    eventos = relacao.get("eventos_acoes")
+    if not isinstance(eventos, (list, tuple)):
+        raise TypeError("lista de eventos em ações ausente ou inválida")
+    data_preco = dados.get("data_preco")
+    preco_em = date.fromisoformat(str(data_preco)) if data_preco else dia
+    escolhidos = []
+    for bruto in eventos:
+        data_com = pb.ler_data(_mapa(bruto, "evento em ações").get("lastDatePrior"))
+        if data_com is None or fim - FOLGA_DO_ENCERRAMENTO <= data_com < preco_em:
+            escolhidos.append(bruto)
+    if not escolhidos:
+        return [], {}, frozenset()
+    componentes = pb._componentes(
+        dados.get("especie"),
+        dados.get("classe_ativo") == "UNIT",
+        dados.get("acoes_por_unit"),
+    )
+    if isinstance(componentes, pb.Abstencao):
+        raise TypeError(componentes.motivo)
+    return escolhidos, componentes, _isins_do_emissor(relacao)
+
+
+def fator_ate_o_preco(dados: Mapping, final: Mapping, instante: datetime) -> dict:
+    """Fator oficial entre a base do exercício final e a do preço (F4B-03).
+
+    `fator` divide LPA e VPA; `conferido` diz se a relação da B3 foi lida. As ações do
+    documento mais recente conferem o fator dos eventos até a data dele: divergência sem
+    explicação levanta `ValueError`. Sem a relação e sem divergência, o fator é 1 com o motivo.
+    """
+    dia = instante.astimezone(pb.FUSO).date()
+    fim = date.fromisoformat(final["fim"])
+    lidos = _eventos_ate_o_preco(dados, fim, dia, instante)
+
+    def fator_dos(eventos: list, componentes: Mapping, isins: frozenset) -> tuple:
+        if not eventos:
+            return 1.0, []
+        try:
+            return _fator_do_par(
+                eventos, componentes, fim - 2 * FOLGA_DO_ENCERRAMENTO, dia, dia, isins
+            )
+        except SemEventoOficial:
+            return 1.0, []
+
+    motivo, eventos, componentes, isins = None, [], {}, frozenset()
+    if isinstance(lidos, str):
+        motivo = lidos
+    else:
+        eventos, componentes, isins = lidos
+    fator, usados = fator_dos(eventos, componentes, isins)
+    if any(pb.ler_data(e["lastDatePrior"]) <= fim for e in usados):
+        raise ValueError(MOTIVO_ENCERRAMENTO)
+
+    recente = dados.get("base_acionaria_gordon")
+    razao = recente.get("razao") if isinstance(recente, Mapping) else None
+    referencia = (
+        (recente.get("proveniencia") or {}).get("periodo_referencia") if razao else None
+    )
+    if razao and referencia:
+        ate = date.fromisoformat(referencia)
+        do_documento, _ = fator_dos(
+            [e for e in usados if pb.ler_data(e["lastDatePrior"]) <= ate], componentes, isins
+        )
+        if not 0.9 < razao / do_documento < 1.1:
+            raise ValueError(MOTIVO_BASE_DO_PRECO)
+    return {
+        "fator": fator,
+        "conferido": motivo is None,
+        "eventos": usados,
+        **({"motivo": motivo} if motivo else {}),
+    }
+
+
+def fator_do_lpa(exercicio: Mapping, fator: float, acoes_por_papel: float) -> float:
+    """Quanto do `fator` do evento seguinte falta aplicar ao LPA do exercício (F4B-03).
+
+    A companhia pode publicar o LPA já na base nova e deixar as ações na antiga (SIMH3 e CYRE3
+    em 2025; o CPC 41 manda ajustar pelo evento anterior à autorização do balanço). O lucro ÷
+    ações do próprio documento diz em qual base o LPA está: perto de 1, falta o fator inteiro;
+    perto do fator, não falta nada. Sem lucro para conferir, falta o fator inteiro.
+    """
+    lucro, lpa = exercicio.get("lucro_controladores"), exercicio.get("lpa")
+    acoes = exercicio.get("acoes")
+    if fator == 1 or not all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v
+        for v in (lucro, lpa, acoes)
+    ):
+        return fator
+    razao = lucro / acoes * acoes_por_papel / lpa
+    if razao <= 0:
+        return fator
+    base = min((1.0, fator), key=lambda f: abs(math.log(razao / f)))
+    if not 0.9 < razao / base < 1.1:
+        raise ValueError(MOTIVO_BASE_DO_LPA.format(exercicio=exercicio.get("exercicio")))
+    return fator / base

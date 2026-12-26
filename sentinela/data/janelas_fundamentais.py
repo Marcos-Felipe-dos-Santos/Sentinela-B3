@@ -11,7 +11,12 @@ from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sentinela.data.fatores_acoes_b3 import fatores_da_relacao, relacao_por_publicacao
+from sentinela.data.fatores_acoes_b3 import (
+    fator_ate_o_preco,
+    fator_do_lpa,
+    fatores_da_relacao,
+    relacao_por_publicacao,
+)
 from sentinela.data.series_cvm import _meses
 
 FUSO = ZoneInfo("America/Sao_Paulo")
@@ -140,10 +145,15 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
         fatores = fatores_da_base(
             registros, reconciliacao, instante, por_publicacao=da_relacao_historica
         )
+        # F4B-03: do exercício final até a base do preço, para LPA e VPA.
+        base_do_preco = fator_ate_o_preco(dados, registros[-1], instante)
+        ate_o_preco = base_do_preco["fator"]
+        unidades = dados.get("acoes_por_unit") if dados.get("classe_ativo") == "UNIT" else None
+        por_papel = sum(unidades.values()) if unidades else 1
         perimetros = set()
         lpas, meses = [], []
         anterior = None
-        for e in registros:
+        for i, e in enumerate(registros):
             inicio, fim = date.fromisoformat(e["inicio"]), date.fromisoformat(e["fim"])
             if _meses(inicio, fim) != 12 or fim >= dia:
                 raise ValueError("exercício incompleto ou posterior ao corte")
@@ -160,7 +170,14 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
             fator = _numero(fatores.get(str(e["exercicio"])))
             if fator <= 0:
                 raise ValueError("fator oficial de evento não positivo")
-            lpas.append(_numero(e.get("lpa")) / fator)
+            # O evento logo depois do exercício pode já estar no LPA publicado (F4B-03).
+            seguinte = (
+                ate_o_preco
+                if e is registros[-1]
+                else fator / _numero(fatores[str(registros[i + 1]["exercicio"])])
+            )
+            falta = fator_do_lpa(e, seguinte, por_papel)
+            lpas.append(_numero(e.get("lpa")) / (fator * ate_o_preco) * (seguinte / falta))
             meses.append(fim.strftime("%Y-%m"))
     except (ValueError, TypeError, KeyError, OverflowError) as erro:
         motivo = {**meta, "abstencao": str(erro)}
@@ -181,6 +198,11 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
         ),
         "avisos": ["reorganização societária no período não é detectada"],
     }
+    if ate_o_preco != 1:
+        meta["base_do_preco"] = base_do_preco
+        meta["avisos"].append(
+            "LPA e VPA ajustados por evento oficial B3 depois do exercício"
+        )
     try:
         if lpas[0] <= 0 or lpas[-1] <= 0:
             raise ValueError("CAGR exige extremos positivos")
@@ -215,7 +237,7 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
             )
             / 5
         )
-        vpa = _numero(registros[-1].get("vpa"))
+        vpa = _numero(registros[-1].get("vpa")) / ate_o_preco
         if media <= 0 or vpa <= 0 or not math.isfinite(media):
             raise ValueError("LPA médio ou VPA não positivo ou inválido")
         graham = {

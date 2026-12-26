@@ -9,7 +9,7 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - **Status:** sucesso.
 - **O que foi feito:** o provento é devido por ação da data com; o divisor passou a incluir o evento da mesma ex.
 - **Para o Marcos revisar:** a ficha do backtest (§5 e exemplo 13) definia o divisor só com eventos posteriores à ex.
-  A regra nova está marcada «a ratificar».
+  Aprovada pelo Marcos em 26/12/2026.
 
 ### F4B-09 — falha de leitura conta como falha (BUG-4B-02)
 - **Status:** sucesso parcial.
@@ -40,10 +40,23 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - **Confirmação completa, proposta:** o FRE da CVM traz a quantidade em unidades (CBAV3: 651.072.697). Comparado com a
   DFP de 2025, confere em 319 companhias e difere mais de 10 vezes em 14; seis diferem perto de 1.000
   vezes (CBAV3, códigos 7595, 16438, 17868, 21520 e 27197). As outras oito não foram investigadas. Exige gravar mais uma tabela do FRE, com migração: só depois do piloto, com backup.
-- **Para o Marcos revisar:** a 7.1 da ficha por ação diz que escala indeterminada não derruba o LPA divulgado. A regra nova abre
+- **Aprovado pelo Marcos em 26/12/2026:** a 7.1 da ficha por ação diz que escala indeterminada não derruba o LPA divulgado. A regra nova abre
   exceção para a razão de mil vezes. A PDTC3 perde um LPA que parece certo (0,0876), porque o erro dela parece estar no lucro.
 - **Testes existentes alterados:** quatro casos de `tests/test_market_engine_acoes_cvm.py` usavam 400 ações no yfinance contra
   milhões na CVM; a quantidade do yfinance passou a acompanhar a do caso.
+
+### F4B-03 — Graham e Lynch na base de ações do preço (BUG-4B-06)
+- **Status:** sucesso parcial, sem medir no banco real.
+- **O que foi feito:** o fator oficial da B3 entre o exercício final e o pregão do preço ajusta LPA e VPA. As ações do documento mais
+  recente conferem: divergência fora de (0,9; 1,1) sem fator que a explique abstém. O LPA publicado já na base nova não
+  é ajustado de novo; a prova é o lucro ÷ ações do próprio documento.
+- **Casos, pela regra e pelos dados já conferidos:** SBSP3 e VITT3 calculam na base nova. CYRE3 e CYRE4 se abstêm: bonificação em outra
+  espécie. SIMH3 se abstém enquanto o aumento de capital de 2026 não tiver explicação. EGIE3 passa a se abster: a
+  oferta de ações aumentou a base em 24%, sem fator.
+- **Escolha conservadora:** evento com data com até quatro dias antes do encerramento, ou nele, abstém: não se demonstra se as
+  ações da DFP já o incluem.
+- **Sem a relação da B3:** o valor sai como antes, com o motivo em `riscos_dados`.
+- **Não corrigido:** o P/L e o P/VP da CVM (`_por_acao_cvm`) ainda usam a base da DFP com o preço de hoje.
 
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
@@ -57,6 +70,7 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - Efeito do F4B-08 no backtest com o banco real: quantos ativos têm provento e evento na mesma ex.
 - Fechamento retroativo da mesma data, antes e depois, em cópia do banco (regra 2 da fila). F4B-09 e F4B-16 não
   mudam fórmula, mas a contagem de falhas e o tempo do fechamento precisam ser comparados.
+- F4B-03: Graham e Lynch antes e depois nas 457 ações; quantas passam a se abster por oferta de ações.
 - F4B-04: quantas empresas do banco o COTAHIST contradiz. A CBAV3 tem pregão de 10.043.400 ações contra 651.073 (auditoria).
 - Disco cheio só foi simulado em teste.
 

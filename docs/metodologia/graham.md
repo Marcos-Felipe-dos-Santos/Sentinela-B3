@@ -116,3 +116,15 @@ Exemplo sintético: quantidades em unidades 100, 100, 200, 200, 200 e LPA 2, 2, 
 |Escalas documentais distintas, ambas demonstradas|Comparar quantidades convertidas em unidades|
 |Fusão/cisão/perímetro não detectados|Exibir aviso fixo, sem abstenção por reorganização|
 |IPCA mensal faltante ou não publicado até as_of|Abster Graham com motivo; não afetar o Lynch nominal|
+
+## Fase 4B — base de ações do preço (F4B-03)
+
+A fórmula não muda. Além dos pares de exercícios, a compatibilidade da base (§3) vai do exercício final ao pregão do preço:
+
+- evento oficial da B3 com data com depois do exercício e antes do pregão do preço divide LPA e VPA pelo fator;
+- as ações do documento mais recente, divididas pelo fator dos eventos até a data dele, ficam em (0,9; 1,1) da base
+  do exercício final; fora disso, abstém;
+- com evento, o lucro ÷ ações do documento mostra se o LPA publicado já está na base nova; se não estiver perto de
+  nenhuma das duas bases, abstém;
+- evento com data com até quatro dias antes do encerramento, ou nele, abstém;
+- sem a relação da B3 e sem divergência nas ações, o valor sai com o aviso de que o evento não foi conferido.

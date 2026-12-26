@@ -119,6 +119,7 @@ RISCO_SEM_LPA_CVM = 'CVM sem LPA'
 RISCO_ROE_CVM = 'CVM sem ROE'
 RISCO_CONTA_CVM = 'CVM sem'
 RISCO_ALAVANCAGEM_CVM = 'alavancagem não avaliada'
+RISCO_EVENTO_NAO_CONFERIDO = "Graham e Lynch sem conferir evento em ações entre a DFP e o preço"
 RISCO_LIMITACAO_BANCO = 'limitação do banco'
 # F2A-8: só a CVM entrega a alavancagem; a definição da brapi não é conhecida.
 _CAMPOS_SO_DA_CVM = frozenset({'divida_liq_ebitda'})
@@ -1009,6 +1010,10 @@ class MarketEngine:
             except ERROS_DO_CODIGO as erro:
                 dados["ipca_serie"] = _erro_do_codigo(erro)
         dados["janelas_fundamentais"] = entradas(dados, instante)
+        motivo = (dados.get("proventos_b3") or {}).get("abstencao")
+        if motivo and any("lpa" in dados["janelas_fundamentais"][m] for m in ("graham", "lynch")):
+            # F4B-03: o valor sai, mas ninguém conferiu se houve evento entre a DFP e o preço.
+            dados.setdefault("riscos_dados", []).append(f"{RISCO_EVENTO_NAO_CONFERIDO}: {motivo}")
 
     def _buscar_taxa_real(self, dados: dict[str, Any], *, as_of: datetime | None = None) -> None:
         """Registro aditivo, fora dos métodos e do prompt (F2B-30).
