@@ -29,7 +29,11 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - **Falta do F4-19:** guarda do banco real nos testes (URI e ATTACH) e fronteira int64.
 
 ### F4B-01 — tabela de referência
-- **Status:** em andamento; `docs/decisoes/referencia-4b.md`.
+- **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
+- **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos
+  conferidos fora da CVM; proventos só da ABEV3.
+- **Achado novo para o F4B-03:** SIMH3 e CYRE3 parecem divulgar o LPA já ajustado pelo evento, com as ações na base antiga.
+- **Falta:** relação de proventos e COTAHIST da B3, que recusa a nuvem (403). O F4B-02 depende da mesma coleta.
 
 ## Sem medir até o piloto acabar
 
