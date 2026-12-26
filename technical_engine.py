@@ -76,9 +76,9 @@ class TechnicalEngine:
         # Momento
         momento = "Neutro"
         if rsi > 70:
-            momento = "Sobrecomprado (Alto Risco)"
+            momento = "Sobrecomprado"
         elif rsi < 30:
-            momento = "Sobrevendido (Oportunidade)"
+            momento = "Sobrevendido"
 
         # CORRIGIDO: tendência hierárquica com NaN guard.
         tendencia = "Indefinida"

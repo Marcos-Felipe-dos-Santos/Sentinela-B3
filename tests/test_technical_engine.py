@@ -40,3 +40,13 @@ def test_technical_engine_short_history(engine):
     assert result['tendencia'] == 'Indefinida'
     assert result['ma50'] == 0
     assert result['ma200'] == 0
+
+
+@pytest.mark.parametrize(
+    ("passo", "momento"), [(1.0, "Sobrecomprado"), (-1.0, "Sobrevendido")]
+)
+def test_momento_descreve_sem_sugerir(engine, passo, momento):
+    # F4B-17: «Oportunidade» e «Alto Risco» soavam como recomendação.
+    precos = 500 + passo * np.arange(250) + np.tile([0.0, 1.5], 125)
+    r = engine.calcular_indicadores(pd.DataFrame({"Close": precos}))
+    assert r["momento"] == momento
