@@ -1,4 +1,6 @@
 /* A cor quente marca problema de dado, nunca preço ou lente: números não têm verde nem vermelho. */
+/* Do Manual da Marca do Banco Central do Brasil (3ª edição): azul #025c75, cinza #606062 e amarelo
+   #f8d48d. Os outros tons derivam desses, para haver contraste no claro e no escuro. */
 @font-face {
   font-family: "Manrope";
   src: url("manrope-6.0.0-latin.woff2") format("woff2");
@@ -7,23 +9,23 @@
 }
 :root {
   color-scheme: light dark;
-  --fundo: light-dark(#ffffff, #0c1315);
-  --folha: light-dark(#f1f6f5, #152124);
-  --campo: light-dark(#ffffff, #0f191b);
-  --tinta: light-dark(#10201f, #e6eeed);
-  --apoio: light-dark(#516664, #9db0ae);
-  --linha: light-dark(#d5e1df, #2a3b3e);
-  --acao: light-dark(#0b5d63, #7fd0d0);
-  --sobre-acao: light-dark(#ffffff, #06282b);
-  --suave: light-dark(#a9c9c7, #3d6467);
-  --alerta: light-dark(#a34700, #ffb56b);
-  --alerta-fundo: light-dark(#ffefdf, #37230f);
-  --cabeca: light-dark(#0b4f55, #0a3035);
-  --topo: light-dark(#083f44, #07262a);
+  --fundo: light-dark(#ffffff, #0b1519);
+  --folha: light-dark(#f0f5f7, #13242b);
+  --campo: light-dark(#ffffff, #0e1b21);
+  --tinta: light-dark(#16262d, #e6eef1);
+  --apoio: light-dark(#606062, #a3b2b8);
+  --linha: light-dark(#d3e0e5, #2a3e47);
+  --acao: light-dark(#025c75, #74c4da);
+  --sobre-acao: light-dark(#ffffff, #03242e);
+  --suave: light-dark(#9abecb, #2f6072);
+  --alerta: light-dark(#7d5700, #f8d48d);
+  --alerta-barra: light-dark(#b97f10, #f8d48d);
+  --alerta-fundo: light-dark(#fdf0d3, #382d18);
+  --cabeca: light-dark(#025c75, #02394a);
   --clara: #ffffff;
-  --clara-apoio: #b9d8d6;
-  --clara-linha: #2f7075;
-  --clara-alerta: #ffc489;
+  --clara-apoio: #cce0e6;
+  --clara-linha: #33788d;
+  --clara-alerta: #f8d48d;
 }
 * { box-sizing: border-box; min-width: 0; }
 body { margin: 0; background: var(--fundo); color: var(--tinta); font: 500 1rem/1.55 "Manrope", system-ui, "Segoe UI", sans-serif; }
@@ -37,7 +39,7 @@ a:hover { text-decoration-thickness: 2px; }
 
 /* Topo e cabeça formam um só campo de cor */
 .topo, .cabeca { color: var(--clara); }
-.topo { background: var(--topo); }
+.topo { background: var(--cabeca); border-bottom: 1px solid var(--clara-linha); }
 .topo .largura { display: flex; align-items: center; gap: 2rem; min-height: 4rem; }
 .topo a, .cabeca a { color: inherit; }
 .topo :focus-visible, .cabeca :focus-visible { outline-color: var(--clara); }
@@ -47,8 +49,8 @@ a:hover { text-decoration-thickness: 2px; }
 .marca .ponto { fill: var(--clara-alerta); stroke: none; }
 .topo nav { display: flex; gap: .25rem; }
 .topo nav a { display: flex; align-items: center; min-height: 2.75rem; padding-inline: 1rem; border-radius: 99px; text-decoration: none; }
-.topo nav a:hover { background: var(--cabeca); }
-.topo nav a[aria-current] { background: var(--clara); color: #083f44; font-weight: 700; }
+.topo nav a:hover { background: var(--clara-linha); }
+.topo nav a[aria-current] { background: var(--clara); color: #025c75; font-weight: 700; }
 .ressalva { margin: 0; max-width: none; padding-block: .5rem; font-size: .875rem; background: var(--alerta-fundo); }
 .cabeca { background: var(--cabeca); padding-block: clamp(1.75rem, 4vw, 3rem) clamp(1.75rem, 4vw, 2.75rem); }
 .cabeca .largura > :last-child { margin-bottom: 0; }
@@ -85,14 +87,14 @@ section { margin-top: 3rem; }
 form { margin: 0; }
 label { font-size: .875rem; color: var(--apoio); }
 .cabeca label { color: var(--clara-apoio); }
-input, select, button { font: inherit; color: var(--tinta); background: var(--campo); border: 1px solid light-dark(#7f9593, #58706f); border-radius: 10px; padding: .45rem .85rem; min-height: 2.75rem; }
+input, select, button { font: inherit; color: var(--tinta); background: var(--campo); border: 1px solid light-dark(#7f939b, #587079); border-radius: 10px; padding: .45rem .85rem; min-height: 2.75rem; }
 button { cursor: pointer; font-weight: 700; }
 button:hover { border-color: var(--acao); color: var(--acao); }
 .principal { background: var(--acao); border-color: var(--acao); color: var(--sobre-acao); padding-inline: 1.25rem; }
 .principal:hover { color: var(--sobre-acao); filter: brightness(1.12); }
 .cabeca select, .cabeca input { border-color: transparent; }
 .cabeca button, .cabeca button:hover { background: transparent; border-color: var(--clara-apoio); color: var(--clara); filter: none; }
-.cabeca button:hover { background: var(--topo); }
+.cabeca button:hover { background: var(--clara-linha); }
 .seletor { display: flex; align-items: center; gap: .5rem; }
 .filtros { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: 1.75rem; }
 .filtros label { display: block; margin-bottom: .2rem; }
@@ -158,7 +160,7 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 1.5rem; }
 /* Barras, réguas e gráfico: larguras em atributos do SVG, porque a política da página recusa estilo em linha */
 .barra { display: block; width: 100%; height: 14px; }
 .barra .fundo { fill: var(--linha); }
-.barra .peso, .barra .falhou { fill: var(--alerta); }
+.barra .peso, .barra .falhou { fill: var(--alerta-barra); }
 .barra .calculada { fill: var(--acao); }
 .barra .abstida { fill: var(--suave); }
 .barra line { stroke: var(--tinta); stroke-width: 2; }
@@ -170,7 +172,7 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 1.5rem; }
 .legenda { white-space: nowrap; margin-left: .75rem; }
 .legenda::before { content: ""; display: inline-block; width: .65em; height: .65em; margin-right: .4em; border-radius: 50%; background: var(--acao); }
 .legenda.abstida::before { background: var(--suave); }
-.legenda.falhou::before { background: var(--alerta); }
+.legenda.falhou::before { background: var(--alerta-barra); }
 .legenda.preco-do-dia::before { background: var(--apoio); }
 
 .preco { margin: 0; font-size: 1rem; color: var(--clara-apoio); }
