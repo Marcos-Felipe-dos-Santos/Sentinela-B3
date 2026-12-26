@@ -23,14 +23,20 @@ from datetime import date
 from fractions import Fraction
 from itertools import pairwise
 
-TIJOLO = (
-    "Direitos_Bens_Imoveis",
+TOTAL_IMOVEIS = "Direitos_Bens_Imoveis"
+# Subitens do total acima: nas 8.360 linhas de 2026 com imóveis, o total é sempre a soma deles.
+SUBITENS_IMOVEIS = (
     "Terrenos",
     "Imoveis_Renda_Acabados",
     "Imoveis_Renda_Construcao",
     "Imoveis_Venda_Acabados",
     "Imoveis_Venda_Construcao",
     "Outros_Direitos_Reais",
+)
+TOLERANCIA_IMOVEIS = 0.01  # diferença relativa entre o total e a soma dos subitens
+TIJOLO = (
+    TOTAL_IMOVEIS,
+    *SUBITENS_IMOVEIS,
     "Acoes_Sociedades_Atividades_FII",
     "Cotas_Sociedades_Atividades_FII",
 )
@@ -99,6 +105,7 @@ def posicoes(linha: Mapping) -> tuple:
 def tipo_pela_composicao(linha: Mapping) -> str | Abstencao:
     """Tijolo, papel ou fundo de fundos pela maioria estrita da base; senão, abstenção."""
     somas = {}
+    valores = {}
     for tipo, colunas in _GRUPOS:
         soma = 0.0
         for coluna in colunas:
@@ -110,8 +117,18 @@ def tipo_pela_composicao(linha: Mapping) -> str | Abstencao:
                 return Abstencao(f"{MOTIVO_TIPO_DESCONHECIDO}: {coluna} não numérico")
             if valor < 0:
                 return Abstencao(f"{MOTIVO_TIPO_DESCONHECIDO}: {coluna} negativo")
+            valores[coluna] = valor
             soma += valor
         somas[tipo] = soma
+    # F4B-24: imóveis entram uma vez, pelo total ou pelos subitens, nunca pelos dois.
+    total = valores.get(TOTAL_IMOVEIS, 0.0)
+    subitens = sum(valores.get(c, 0.0) for c in SUBITENS_IMOVEIS)
+    if total and subitens:
+        if abs(total - subitens) > TOLERANCIA_IMOVEIS * max(total, subitens):
+            return Abstencao(
+                f"{MOTIVO_TIPO_DESCONHECIDO}: total de imóveis difere da soma dos subitens"
+            )
+        somas["tijolo"] -= subitens
     base = sum(somas.values())
     if not math.isfinite(base) or base <= 0:
         return Abstencao(f"{MOTIVO_TIPO_DESCONHECIDO}: base zero")

@@ -19,7 +19,8 @@ def _composicao(**kw):
     ("valores", "tipo"),
     [
         ({"Imoveis_Renda_Acabados": 90, "CRI": 5, "FII": 5}, "tijolo"),
-        ({"Terrenos": 30, "Direitos_Bens_Imoveis": 30, "LCI": 40}, "tijolo"),
+        # F4B-24: o total já inclui os terrenos, então são 30 de imóveis e 40 de papel.
+        ({"Terrenos": 30, "Direitos_Bens_Imoveis": 30, "LCI": 40}, "papel"),
         ({"CRI_CRA": 80, "Imoveis_Renda_Acabados": 20}, "papel"),
         ({"FII": 70, "LIG": 30}, "fundo de fundos"),
     ],

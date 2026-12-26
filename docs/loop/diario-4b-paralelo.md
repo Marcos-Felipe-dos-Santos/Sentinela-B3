@@ -58,6 +58,16 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - **Sem a relação da B3:** o valor sai como antes, com o motivo em `riscos_dados`.
 - **Não corrigido:** o P/L e o P/VP da CVM (`_por_acao_cvm`) ainda usam a base da DFP com o preço de hoje.
 
+### F4B-24 — imóveis de FII contados uma vez (BUG-4B-07)
+- **Status:** sucesso.
+- **O que foi feito:** a classificação usa o total de imóveis ou os subitens, nunca os dois. Total e subitens que diferem mais de
+  1% abstêm.
+- **Prova:** Informe Mensal de 2026 da CVM (SHA-256 `6889119068d1aad456fa695670df54b037e479802cf36a604fb1f8c4c7652dbb`): nas 8.360 linhas com imóveis, o total é igual à
+  soma dos subitens. No último mês de 1.476 fundos, 16 mudam: 6 de tijolo para fundo de fundos, 3 de tijolo para papel, 3 de
+  tijolo para sem maioria, 3 de sem maioria para papel e 1 de sem maioria para fundo de fundos.
+- **Teste existente alterado:** um caso de `tests/test_fii_elegibilidade.py` somava total e terrenos; esperava tijolo e agora espera papel.
+- **Fica para depois:** o spread vigente foi calibrado com a classificação antiga (F4B-26).
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos

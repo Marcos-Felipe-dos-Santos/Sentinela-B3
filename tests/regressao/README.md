@@ -33,6 +33,7 @@ Origem: auditoria completa de 22/12/2026. Itens e limites em `docs/loop/diario-4
 | BUG-4B-04 | Posição sem cotação aparecia com preço zero e −100%, e reduzia o patrimônio; remover ticker ausente dizia que removeu | `app.py` (aba Carteira) | `test_bug_4b_04_carteira_sem_cotacao.py` | F4B-16 | corrigido |
 | BUG-4B-05 | LPA por lote de mil ações com quantidade em milhares passava como escala UNIDADE (CBAV3: VPA de R$ 6.592 em vez de R$ 6,59), e LPA por lote com quantidade em unidades seguia para os métodos (CGRA4: LPA de 4.032) | `sentinela/data/acoes_cvm.py` (`inferir_escala`), `market_engine.py` (`_por_acao_cvm`) | `test_bug_4b_05_lpa_por_lote_de_mil.py` | F4B-04 | corrigido |
 | BUG-4B-06 | Graham e Lynch usavam LPA e VPA na base de ações da DFP com o preço de depois do desdobramento (SBSP3: valor cerca de 5 vezes maior) | `sentinela/data/janelas_fundamentais.py` (`entradas`) | `test_bug_4b_06_graham_na_base_do_preco.py` | F4B-03 | corrigido |
+| BUG-4B-07 | O total de imóveis do Informe e os subitens dele somavam os dois na classificação do FII: fundo com 40% em imóveis virava tijolo | `sentinela/data/fii_elegibilidade.py` (`tipo_pela_composicao`) | `test_bug_4b_07_imoveis_em_dobro_no_fii.py` | F4B-24 | corrigido |
 
 ## Registro
 
