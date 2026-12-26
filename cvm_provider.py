@@ -475,6 +475,10 @@ class CVMProvider:
                 _cache_entregas.pop(next(iter(_cache_entregas)))
         return linhas
 
+    def _registrar_arquivo(self, *registro) -> proveniencia.Proveniencia:
+        """Registro do arquivo lido; ponto em que o motor histórico vê a falha de disco."""
+        return proveniencia.registrar_arquivo(*registro)
+
     def proveniencia_do_documento(
         self, zip_path: Path, ano: int, cnpj: str | None, dt_refer: str | None, versao: str | None
     ) -> dict | None:
@@ -483,7 +487,7 @@ class CVMProvider:
         `None` se o arquivo local não existe ou não é legível.
         """
         try:
-            arquivo = proveniencia.registrar_arquivo(
+            arquivo = self._registrar_arquivo(
                 zip_path, _DFP_URL.format(ano=ano), "DFP", str(ano)
             )
         except OSError:
@@ -1046,7 +1050,7 @@ class CVMProvider:
             ):
                 try:
                     caminho = baixar(ano)
-                    arquivo = proveniencia.registrar_arquivo(
+                    arquivo = self._registrar_arquivo(
                         caminho, url.format(ano=ano), documento, str(ano)
                     )
                     if (

@@ -126,6 +126,10 @@ class CVMFIIProvider:
                 return pd.DataFrame()
         return _ler_informe(zip_path, csv_name, literal=literal)
 
+    def _registrar_arquivo(self, *registro) -> proveniencia.Proveniencia:
+        """Registro do arquivo lido; ponto em que o motor histórico vê a falha de disco."""
+        return proveniencia.registrar_arquivo(*registro)
+
     def _proveniencia(self, zip_path: Path, ano: int, row) -> dict | None:
         """Proveniência do informe usado (F2A-32): mês, versão e `Data_Entrega` do `geral`.
 
@@ -134,7 +138,7 @@ class CVMFIIProvider:
         if isinstance(row, pd.Series):
             row = row.to_dict()  # Converte escalares do pandas para os tipos do registro.
         try:
-            arquivo = proveniencia.registrar_arquivo(
+            arquivo = self._registrar_arquivo(
                 zip_path, _INF_URL.format(ano=ano), "Informe Mensal", str(ano)
             )
         except OSError:
