@@ -30,7 +30,7 @@ O corte da análise é sempre o da regra de publicação: só entra o que foi pu
 | Cadastro de companhias (CVM) | `sentinela/data/referencia` (índice oficial) | diária, de madrugada (alterado em 09/12/2026 às 01h19) | diária | 3 dias |
 | Taxas do Tesouro Direto (CSV histórico) | `macro.gravar_series` (`tesouro`) | diária, às 07h21, com data-base do dia útil anterior (§2.1) | diária, em dia útil | 1 dia útil |
 | Feriados ANBIMA | `macro.gravar_series` (`anbima`) | anual | mensal, e no primeiro fechamento de cada ano | 1 mês |
-| Focus (BCB) | `macro.gravar_series` (`focus`) | semanal, às segundas, com a pesquisa do último dia útil até a sexta anterior (BUG-4-115) | diária, com reaproveitamento pelo hash | 1 semana |
+| Focus (BCB) | `macro.gravar_series` (`focus`) | semanal, às segundas, com a pesquisa do último dia útil até a sexta anterior (BUG-4-115; com a agenda do ano ainda vazia, a edição é inferida no primeiro dia útil da semana, BUG-4-117) | diária, com reaproveitamento pelo hash | 1 semana |
 | IPCA e agenda do IBGE | `macro.gravar_series` (`ipca`) | mensal, na data da agenda | diária na semana da divulgação; semanal no resto do mês | 1 dia depois da data da agenda |
 | Meta Selic (SGS 432) | `macro.gravar_series` (`selic`) | diária, no próprio dia (§2.1) | diária, em dia útil | 1 dia útil |
 | CDI (SGS 12) | `macro.gravar_cdi` | diária, com o dia útil anterior, na tarde do dia seguinte (§2.1) | diária, em dia útil | 2 dias úteis (decisão de 08/12/2026, tarde) |
