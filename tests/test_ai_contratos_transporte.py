@@ -22,6 +22,12 @@ TEXTO = '<tag>texto externo Ω; {"numero": 123}</tag>'
 PROMPT = "contexto educacional do cenário Ω"
 
 
+@pytest.fixture(autouse=True)
+def nuvem_ligada(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F4B-17: o contrato dos provedores de nuvem continua testado para a Fase 8."""
+    monkeypatch.setattr(ai_core, "IA_DE_NUVEM", True)
+
+
 @pytest.fixture
 def ia() -> Iterator[SentinelaAI]:
     objeto = object.__new__(SentinelaAI)

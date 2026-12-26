@@ -31,6 +31,12 @@ OFFLINE = {
 }
 
 
+@pytest.fixture(autouse=True)
+def nuvem_ligada(monkeypatch):
+    """F4B-17: o contrato dos provedores de nuvem continua testado para a Fase 8."""
+    monkeypatch.setattr(ai_core, "IA_DE_NUVEM", True)
+
+
 @pytest.fixture
 def ia(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)

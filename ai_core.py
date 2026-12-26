@@ -14,6 +14,13 @@ from sentinela.services.analyze_asset import contexto_classe_ia
 
 logger = logging.getLogger("AI")
 
+# F4B-17: Groq e Gemini desligados até a Fase 8 (decisão do Marcos de 26/12/2026). Com `False`,
+# as chaves do ambiente são ignoradas e o prompt não sai da máquina; fica só o Ollama local.
+IA_DE_NUVEM = False
+SEM_IA_LOCAL = (
+    "IA indisponível: o Ollama local não respondeu, e a IA de nuvem está desligada até a Fase 8."
+)
+
 AI_FIELD_PROVENANCE_ORDER = ("preco_atual", "dy", "pl", "pvp", "roe")
 
 
@@ -45,6 +52,8 @@ class SentinelaAI:
             pass
 
     def _setup(self):
+        if not IA_DE_NUVEM:
+            return
         # Gemini
         if os.getenv("GEMINI_API_KEY"):
             try:
@@ -227,4 +236,5 @@ Forneça uma análise estruturada, direta e em Português, contendo exatamente:
         except Exception as e:
             logger.error(f"Ollama error: {e}")
 
-        return {"content": "IA Indisponível (todos os provedores falharam).", "model": "Offline"}
+        motivo = "IA Indisponível (todos os provedores falharam)." if IA_DE_NUVEM else SEM_IA_LOCAL
+        return {"content": motivo, "model": "Offline"}

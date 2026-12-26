@@ -77,9 +77,12 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - **Teste existente alterado:** `tests/test_fator_declaracoes_por_codigo_cvm.py` lia em março de 2027 uma coleta de 2026; a leitura passou
   para o dia seguinte à coleta.
 
-### F4B-17 — vocabulário da análise técnica
-- **Status:** sucesso parcial. «Sobrevendido (Oportunidade)» e «Sobrecomprado (Alto Risco)» perderam o complemento.
-- **Não feito:** desligar a IA de nuvem muda o Streamlit em uso e fica para o Marcos decidir.
+### F4B-17 — vocabulário da análise técnica e IA de nuvem
+- **Status:** sucesso. «Sobrevendido (Oportunidade)» e «Sobrecomprado (Alto Risco)» perderam o complemento.
+- **IA de nuvem:** Groq e Gemini desligados até a Fase 8, aprovado pelo Marcos em 26/12/2026. `ai_core.IA_DE_NUVEM = False` ignora as
+  chaves do ambiente; o Ollama local segue. Sem ele, a tela diz que a nuvem está desligada. Para religar, trocar a constante.
+- **Testes existentes alterados:** os dois arquivos de contrato dos provedores ligam a constante, para o contrato seguir testado.
+- **Para a junção:** o `README.md` ainda cita Groq e Gemini como opção.
 
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
