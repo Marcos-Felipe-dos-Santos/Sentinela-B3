@@ -203,6 +203,12 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
         meta["avisos"].append(
             "LPA e VPA ajustados por evento oficial B3 depois do exercício"
         )
+    # Só na cascata real, que sempre traz as ações do documento recente; o cálculo isolado não
+    # tem relação nenhuma para conferir. O aviso vai ao resultado gravado pelo fechamento.
+    if not base_do_preco["conferido"] and "acoes_do_documento_recente" in dados:
+        meta["avisos"].append(
+            f"evento em ações entre a DFP e o preço não conferido: {base_do_preco['motivo']}"
+        )
     try:
         if lpas[0] <= 0 or lpas[-1] <= 0:
             raise ValueError("CAGR exige extremos positivos")

@@ -1097,6 +1097,46 @@ def relacao_ate(
     }
 
 
+def eventos_conhecidos(
+    conn, emissor: str, dia: date, *, ticker: str, cd_cvm: int | str | None, cnpj: str | None
+) -> dict | None:
+    """Eventos em ações que o banco já tem do emissor, mesmo com a relação velha ou recusada.
+
+    Aprovados antes do dia, com a última coleta feita até ele como evidência. Um evento gravado
+    não deixa de existir porque a coleta envelheceu; o que falta é saber se houve outro depois.
+    """
+    if cd_cvm is None:
+        return None
+    emissor = _emissor_da_coleta(conn, emissor, dia, cd_cvm, cnpj)
+    linhas = conn.execute(
+        "SELECT linha_json, coleta, fonte, hash_sha256, cd_cvm FROM eventos_societarios "
+        "WHERE emissor = ? ORDER BY linha_sha256",
+        (emissor,),
+    ).fetchall()
+    codigo = str(cd_cvm).strip().lstrip("0")
+    proprias = [linha for linha in linhas if str(linha[4] or "").strip().lstrip("0") == codigo]
+    eventos = [
+        evento
+        for texto, *_ in proprias
+        if not _aprovado_em_d_ou_depois(evento := json.loads(texto), dia, "approvedOn")
+    ]
+    if not eventos:
+        return None
+    _, coleta, fonte, hash_, _ = max(proprias, key=lambda linha: linha[1])
+    return {
+        "eventos_acoes": eventos,
+        "isins_emissor": isins_do_emissor(conn, emissor, cd_cvm, ticker, dia),
+        "coleta": coleta,
+        "aprovacao_antes_de_d": True,
+        "proveniencia": {
+            "fonte": "B3, eventos em ações (CompanyCall)",
+            "coleta": coleta,
+            "detalhe": {"url": fonte, "sha256": hash_},
+            "banco": "eventos_societarios",
+        },
+    }
+
+
 def _aprovado_em_d_ou_depois(
     registro: dict, dia: date, campo: str = "dateApproval"
 ) -> bool:

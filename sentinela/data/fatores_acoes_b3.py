@@ -169,9 +169,22 @@ def _fator_do_par(
     return fator, evidencia
 
 
+def relacao_de_eventos(dados: Mapping) -> object:
+    """A relação da B3 ou, se ela se abstém, os eventos em ações que o banco já conhece.
+
+    A coleta velha não serve ao Bazin, mas um desdobramento já gravado continua valendo
+    (`dados["eventos_acoes_b3"]`, revisão de 27/12/2026).
+    """
+    relacao = dados.get("proventos_b3")
+    if isinstance(relacao, Mapping) and not relacao.get("abstencao"):
+        return relacao
+    conhecidos = dados.get("eventos_acoes_b3")
+    return conhecidos if isinstance(conhecidos, Mapping) else relacao
+
+
 def relacao_por_publicacao(dados: Mapping) -> bool:
     """A relação B3 é o bloco montado do banco numa data passada: as duas marcas (decisão 40)."""
-    relacao = dados.get("proventos_b3")
+    relacao = relacao_de_eventos(dados)
     return (
         dados.get("disponibilidade_por_publicacao") is True
         and isinstance(relacao, Mapping)
@@ -202,7 +215,7 @@ def fatores_da_relacao(dados: Mapping, registros: Sequence, instante: datetime) 
         componentes = {}
         isins = frozenset()
         if incompativeis:
-            relacao = _mapa(dados.get("proventos_b3"), "relação de eventos B3")
+            relacao = _mapa(relacao_de_eventos(dados), "relação de eventos B3")
             if relacao.get("abstencao"):
                 raise ValueError(str(relacao["abstencao"]))
             proveniencia = _mapa(relacao.get("proveniencia"), "proveniência B3")
@@ -302,6 +315,9 @@ MOTIVO_BASE_DO_PRECO = (
     "ações do documento mais recente fora de (0,9; 1,1) da base do exercício final, sem fator "
     "oficial B3 que explique"
 )
+MOTIVO_BASE_NAO_CONFERIDA = (
+    "ações do documento mais recente não puderam ser comparadas com as do exercício final"
+)
 MOTIVO_BASE_DO_LPA = (
     "base do LPA do exercício {exercicio} não demonstrada: nem antes nem depois do evento"
 )
@@ -309,17 +325,22 @@ MOTIVO_BASE_DO_LPA = (
 
 def _eventos_ate_o_preco(
     dados: Mapping, fim: date, dia: date, instante: datetime
-) -> tuple[list, Mapping, frozenset[str]] | str:
+) -> tuple[list, Mapping, frozenset[str], str | None]:
     """Eventos com data com depois da folga do encerramento e antes do pregão do preço.
 
     Quem compra na data com ainda recebe o evento: o preço só muda de base no pregão seguinte.
-    Relação ausente ou abstida devolve o motivo; relação ruim levanta.
+    O último item é o motivo de a relação não cobrir o período até o preço; com ele, os eventos
+    são os que o banco já conhece, se houver. Relação ruim levanta.
     """
-    relacao = dados.get("proventos_b3")
+    relacao = relacao_de_eventos(dados)
     if not isinstance(relacao, Mapping):
-        return "relação de eventos B3 ausente"
+        return [], {}, frozenset(), "relação de eventos B3 ausente"
     if relacao.get("abstencao"):
-        return str(relacao["abstencao"])
+        return [], {}, frozenset(), str(relacao["abstencao"])
+    vigente = dados.get("proventos_b3")
+    motivo = None
+    if relacao is not vigente:
+        motivo = str((vigente or {}).get("abstencao") or "relação de eventos B3 ausente")
     _coleta(relacao.get("coleta"), instante, relacao_por_publicacao(dados))
     eventos = relacao.get("eventos_acoes")
     if not isinstance(eventos, (list, tuple)):
@@ -332,7 +353,7 @@ def _eventos_ate_o_preco(
         if data_com is None or fim - FOLGA_DO_ENCERRAMENTO <= data_com < preco_em:
             escolhidos.append(bruto)
     if not escolhidos:
-        return [], {}, frozenset()
+        return [], {}, frozenset(), motivo
     componentes = pb._componentes(
         dados.get("especie"),
         dados.get("classe_ativo") == "UNIT",
@@ -340,7 +361,26 @@ def _eventos_ate_o_preco(
     )
     if isinstance(componentes, pb.Abstencao):
         raise TypeError(componentes.motivo)
-    return escolhidos, componentes, _isins_do_emissor(relacao)
+    return escolhidos, componentes, _isins_do_emissor(relacao), motivo
+
+
+def _fator_dos(
+    eventos: list, componentes: Mapping, isins: frozenset[str], inicio: date, dia: date
+) -> tuple[float, list]:
+    if not eventos:
+        return 1.0, []
+    try:
+        return _fator_do_par(eventos, componentes, inicio, dia, dia, isins)
+    except SemEventoOficial:
+        return 1.0, []
+
+
+def fator_depois_do_documento(dados: Mapping, referencia: date, instante: datetime) -> float:
+    """Fator dos eventos conhecidos entre um documento da CVM e o preço; sem evento, 1."""
+    dia = instante.astimezone(pb.FUSO).date()
+    eventos, componentes, isins, _ = _eventos_ate_o_preco(dados, referencia, dia, instante)
+    inicio = referencia - 2 * FOLGA_DO_ENCERRAMENTO
+    return _fator_dos(eventos, componentes, isins, inicio, dia)[0]
 
 
 def fator_ate_o_preco(dados: Mapping, final: Mapping, instante: datetime) -> dict:
@@ -348,41 +388,31 @@ def fator_ate_o_preco(dados: Mapping, final: Mapping, instante: datetime) -> dic
 
     `fator` divide LPA e VPA; `conferido` diz se a relação da B3 foi lida. As ações do
     documento mais recente conferem o fator dos eventos até a data dele: divergência sem
-    explicação levanta `ValueError`. Sem a relação e sem divergência, o fator é 1 com o motivo.
+    explicação, ou quantidade que não pôde ser comparada, levanta `ValueError`. Sem a relação e
+    sem divergência, vale o fator dos eventos já conhecidos, com o motivo.
     """
     dia = instante.astimezone(pb.FUSO).date()
     fim = date.fromisoformat(final["fim"])
-    lidos = _eventos_ate_o_preco(dados, fim, dia, instante)
-
-    def fator_dos(eventos: list, componentes: Mapping, isins: frozenset) -> tuple:
-        if not eventos:
-            return 1.0, []
-        try:
-            return _fator_do_par(
-                eventos, componentes, fim - 2 * FOLGA_DO_ENCERRAMENTO, dia, dia, isins
-            )
-        except SemEventoOficial:
-            return 1.0, []
-
-    motivo, eventos, componentes, isins = None, [], {}, frozenset()
-    if isinstance(lidos, str):
-        motivo = lidos
-    else:
-        eventos, componentes, isins = lidos
-    fator, usados = fator_dos(eventos, componentes, isins)
+    eventos, componentes, isins, motivo = _eventos_ate_o_preco(dados, fim, dia, instante)
+    inicio = fim - 2 * FOLGA_DO_ENCERRAMENTO
+    fator, usados = _fator_dos(eventos, componentes, isins, inicio, dia)
     if any(pb.ler_data(e["lastDatePrior"]) <= fim for e in usados):
         raise ValueError(MOTIVO_ENCERRAMENTO)
 
-    recente = dados.get("base_acionaria_gordon")
+    recente = dados.get("acoes_do_documento_recente")
+    if isinstance(recente, Mapping) and not recente.get("razao"):
+        raise ValueError(MOTIVO_BASE_NAO_CONFERIDA)
+    recente = recente or dados.get("base_acionaria_gordon")
     razao = recente.get("razao") if isinstance(recente, Mapping) else None
     referencia = (
         (recente.get("proveniencia") or {}).get("periodo_referencia") if razao else None
     )
     if razao and referencia:
         ate = date.fromisoformat(referencia)
-        do_documento, _ = fator_dos(
-            [e for e in usados if pb.ler_data(e["lastDatePrior"]) <= ate], componentes, isins
-        )
+        do_documento, _ = _fator_dos(
+            [e for e in usados if pb.ler_data(e["lastDatePrior"]) <= ate],
+            componentes, isins, inicio, dia,
+        )  # fmt: skip
         if not 0.9 < razao / do_documento < 1.1:
             raise ValueError(MOTIVO_BASE_DO_PRECO)
     return {

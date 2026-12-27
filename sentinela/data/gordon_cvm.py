@@ -8,7 +8,7 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sentinela.data import acoes_cvm
+from sentinela.data import acoes_cvm, fatores_acoes_b3
 from sentinela.data.contas_cvm import (
     MOTIVO_LINHA_AUSENTE,
     Leitura,
@@ -166,6 +166,14 @@ def entradas(
                 )
             ):
                 return Abstencao(f"evidência da {nome} posterior ao as_of")
+        # A razão acima só alcança o último documento; o evento conhecido depois dele muda a
+        # base do preço e ainda não a do VPA e do provento por ação (revisão de 27/12/2026).
+        if instante is not None:
+            fator = fatores_acoes_b3.fator_depois_do_documento(
+                dados, date.fromisoformat(base["proveniencia"]["periodo_referencia"]), instante
+            )
+            if not 0.9 < fator < 1.1:
+                return Abstencao(MOTIVO_EVENTO_POSTERIOR)
         macro = dados.get("taxa_real")
         # F2B-51 (BUG-2B-30): a abstenção da taxa real chega com o motivo.
         if not macro:
@@ -275,7 +283,23 @@ def entradas(
 
 
 AVISO_EVENTOS = "evento posterior ao último documento entregue não é detectado"
+MOTIVO_EVENTO_POSTERIOR = (
+    "evento oficial em ações depois do último documento entregue: base do preço diferente"
+)
 MOTIVO_ESCALA_RECENTE = "escala das ações do documento mais recente indeterminada"
+
+
+def razao_de_acoes(base: acoes_cvm.Composicao, recente: acoes_cvm.Composicao) -> float | None:
+    """Ações do documento recente ÷ as do final, sem depender da escala inferida.
+
+    Cada documento informa em mil ou em unidade: vale a diferença de escala (1, mil ou um
+    milésimo) que deixa a razão mais perto de 1. Um grupamento de mil para um some aqui, mas
+    não bate com o fator oficial dele.
+    """
+    if not all(math.isfinite(c.total) and c.total > 0 for c in (base, recente)):
+        return None
+    razao = recente.total / base.total
+    return min((razao, razao * 1000, razao / 1000), key=lambda r: abs(math.log(r)))
 
 
 def compatibilidade_base(

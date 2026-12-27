@@ -284,3 +284,9 @@ registrada no cabeçalho, sem modificar as regras acima.
 **7.8 decidida — Marcos,20/10/2026:** a mesma regra de compatibilidade da
 revisão Gordon1.1 aplica-se à lente de bancos, conforme §3. Implementar e
 testar no F2B-3; ligar no F2B-32, sem antecipar código bancário neste item.
+
+## Fase 4B — evento depois do último documento (revisão de 27/12/2026)
+
+Evento oficial em ações da B3 com data com depois do último documento entregue e antes do pregão do preço abstém a lente, se o fator
+ficar fora de (0,9; 1,1): o provento e o VPA por ação ainda estão na base antiga. O aviso fixo continua, porque evento que a B3 não
+publicou ou que o banco não coletou segue sem detecção. Na análise corrente a B3 não é consultada para banco; a regra vale no fechamento.

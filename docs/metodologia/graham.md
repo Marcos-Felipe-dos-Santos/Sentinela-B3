@@ -128,3 +128,6 @@ A fórmula não muda. Além dos pares de exercícios, a compatibilidade da base 
   nenhuma das duas bases, abstém;
 - evento com data com até quatro dias antes do encerramento, ou nele, abstém;
 - sem a relação da B3 e sem divergência nas ações, o valor sai com o aviso de que o evento não foi conferido.
+
+Revisão de 27/12/2026: com a relação da B3 velha ou recusada, valem os eventos que o banco já conhece, com aviso no resultado. Se as
+ações do último documento não puderem ser comparadas com as do exercício final, a lente se abstém.

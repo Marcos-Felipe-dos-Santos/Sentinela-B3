@@ -94,6 +94,19 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
   série, janela do Gordon e TTM de 30/12/2026, pelos dois caminhos. Só entraram dados da CVM; as lentes completas dependem do banco real.
 - **Efeito no backtest:** as datas de janeiro a março passam a ter valor; o resultado anterior não é comparável.
 
+### Revisão independente de 27/12/2026 — base de ações (BUG-4B-10 e BUG-4B-11)
+- **Origem:** revisão do commit `bc89dfe`, pedida pelo Marcos. Quatro achados.
+- **1, alto, corrigido:** a relação de proventos velha apagava um desdobramento já gravado, e Graham e Lynch voltavam à base antiga. Os eventos
+  conhecidos do banco continuam valendo, com aviso no resultado. As ações da DFP e do último documento passaram a ser comparadas também quando o
+  Gordon se abstém ou a escala do ITR é indeterminada. Sem comparação possível, as duas lentes se abstêm.
+- **Prova:** DFP de 2025 contra o último ITR de 337 companhias listadas: a comparação antiga faltava em 119 só pela escala, e a nova faz 335.
+  Em 43 as ações mudaram mais de 10%; Graham e Lynch se abstêm nelas, salvo evento oficial que explique.
+- **2, alto, corrigido:** Gordon e Bancos se abstêm quando há evento oficial depois do último documento e antes do preço, fora de (0,9; 1,1).
+  Limite: na análise corrente, a B3 não é consultada para banco (contrato de teste existente); a guarda de Bancos vale no fechamento.
+- **3, médio, para a junção:** Graham, Lynch, Gordon e Bancos mudam de resultado e precisam de versão nova. A versão está no golden dos motores; mudar
+  exige regravá-lo, com autorização. Fazer uma vez só, depois das decisões de método.
+- **4, a medir:** validade de 14 dias sem folga. Com o item 1, o atraso passa a tirar só o Bazin.
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos

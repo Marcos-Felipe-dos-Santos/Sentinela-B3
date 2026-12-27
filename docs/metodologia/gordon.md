@@ -212,3 +212,9 @@ da ficha registrada no cabeçalho, sem mudar as regras acima.
 **Decisão do Marcos de 20/10/2026 — [DECISÃO] decidida:** revisão1.1 aprovada;
 prova quantitativa pela composição mais recente/DFP em (0,9;1,1), conferência
 yfinance até5% só informativa e aviso fixo de eventos posteriores, conforme §3.
+
+## Fase 4B — evento depois do último documento (revisão de 27/12/2026)
+
+Evento oficial em ações da B3 com data com depois do último documento entregue e antes do pregão do preço abstém a lente, se o fator
+ficar fora de (0,9; 1,1): o provento e o VPA por ação ainda estão na base antiga. O aviso fixo continua, porque evento que a B3 não
+publicou ou que o banco não coletou segue sem detecção.

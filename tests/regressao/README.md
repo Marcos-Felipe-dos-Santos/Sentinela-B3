@@ -36,6 +36,8 @@ Origem: auditoria completa de 22/12/2026. Itens e limites em `docs/loop/diario-4
 | BUG-4B-07 | O total de imóveis do Informe e os subitens dele somavam os dois na classificação do FII: fundo com 40% em imóveis virava tijolo | `sentinela/data/fii_elegibilidade.py` (`tipo_pela_composicao`) | `test_bug_4b_07_imoveis_em_dobro_no_fii.py` | F4B-24 | corrigido |
 | BUG-4B-08 | Coleta de proventos anterior a uma recusa da B3, ou com mais de 14 dias, valia como relação completa no Bazin e no perfil | `sentinela/data/providers/b3_proventos.py` (`relacao_ate`) | `test_bug_4b_08_provento_velho_no_bazin.py` | F4B-06 | corrigido |
 | BUG-4B-09 | De 01/01 até a entrega da DFP, empresas e bancos de exercício civil ficavam sem CVM e sem nenhuma lente (DD-101) | Levantamento da virada, 27/12/2026 | Vale a última DFP entregue, com aviso, até 15 meses do encerramento; documento entregue sem números segue bloqueando | `test_bug_4b_09_virada_do_ano_sem_dfp.py` | Decisão de 27/12/2026 | corrigido |
+| BUG-4B-10 | A relação de proventos velha ou recusada apagava o desdobramento que o banco já conhecia; sem o Gordon, uma oferta de ações passava sem conferência | Revisão independente de 27/12/2026 | Os eventos gravados valem com aviso; as ações da DFP e do último documento são sempre comparadas | `test_bug_4b_10_evento_conhecido_com_relacao_velha.py` | F4B-03 e F4B-06 | corrigido |
+| BUG-4B-11 | Gordon e Bancos na base antiga entre um desdobramento e o documento que o mostra | Revisão independente de 27/12/2026 | Evento oficial depois do último documento abstém as duas lentes | `test_bug_4b_11_gordon_e_bancos_na_base_antiga.py` | F4B-03 | corrigido |
 
 ## Registro
 

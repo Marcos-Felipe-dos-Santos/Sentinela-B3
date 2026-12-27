@@ -1403,6 +1403,21 @@ class MarketEngine:
             if callable(obter_gordon):
                 instante_gordon = as_of if as_of is not None else datetime.now(UTC)
                 fato = obter_gordon(cd_cvm, ind, instante_gordon)
+                obter_recente = getattr(cvm, "composicao_mais_recente", None)
+                recente = {"abstencao": "composição recente indisponível"}
+                if callable(obter_recente) and ind.get("cvm_dt_refer") and ind.get("cnpj"):
+                    # Fora do Gordon também: Graham e Lynch conferem a base mesmo se a DVA abstém.
+                    recente = obter_recente(
+                        ind["cnpj"], instante_gordon, int(ind["cvm_dt_refer"][:4])
+                    )
+                    final, ultima = ind.get("composicao_capital"), recente.get("composicao")
+                    dados["acoes_do_documento_recente"] = {
+                        "razao": gordon_cvm.razao_de_acoes(final, ultima)
+                        if final is not None and ultima is not None
+                        else None,
+                        "proveniencia": recente.get("proveniencia"),
+                        "motivo": recente.get("abstencao"),
+                    }
                 if "abstencao" not in fato:
                     acoes = dados.get("acoes_cvm") or {}
                     doc = acoes.get("documento") or {}
@@ -1410,14 +1425,6 @@ class MarketEngine:
                         doc.get("cnpj") == fato.get("cnpj")
                         and doc.get("dt_refer") == fato.get("fim")
                         and str(doc.get("versao")) == str(fato.get("versao"))
-                    )
-                    obter_recente = getattr(cvm, "composicao_mais_recente", None)
-                    recente = (
-                        obter_recente(
-                            ind["cnpj"], instante_gordon, int(fato["fim"][:4])
-                        )
-                        if callable(obter_recente)
-                        else {"abstencao": "composição recente indisponível"}
                     )
                     base = {"compativel": False, "avisos": [gordon_cvm.AVISO_EVENTOS]}
                     if (

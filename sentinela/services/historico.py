@@ -424,6 +424,8 @@ class MotorHistorico(_FalhasDoSistema, MarketEngine):
             return
         modelo = dados.get("modelo_bpp")
         if modelo != "empresa":
+            if modelo == "banco":  # a lente de bancos confere a base do preço
+                self._eventos_conhecidos(ticker, dados)
             dados["proventos_b3"] = {
                 "abstencao": f"fora do escopo do Bazin: modelo {modelo}"
                 if modelo
@@ -457,6 +459,7 @@ class MotorHistorico(_FalhasDoSistema, MarketEngine):
         )
         if "abstencao" in relacao:
             dados["proventos_b3"] = {"abstencao": relacao["abstencao"]}
+            self._eventos_conhecidos(ticker, dados)
             return
         pregoes = b3_proventos.pregoes_da_data_ex(
             self.conn, relacao["registros"], max(anteriores)
@@ -467,6 +470,14 @@ class MotorHistorico(_FalhasDoSistema, MarketEngine):
             "pregoes": pregoes,
             "conferencia_yfinance": None,
         }
+
+    def _eventos_conhecidos(self, ticker: str, dados: dict[str, Any]) -> None:
+        eventos = b3_proventos.eventos_conhecidos(
+            self.conn, ticker[:4], self.dia, ticker=ticker,
+            cd_cvm=dados.get("cd_cvm"), cnpj=dados.get("cnpj"),
+        )  # fmt: skip
+        if eventos is not None:
+            dados["eventos_acoes_b3"] = eventos
 
     def _buscar_liquidez(self, ticker: str, dados: dict[str, Any]) -> None:
         """As regras da cascata corrente sobre os pregões guardados antes de D."""
