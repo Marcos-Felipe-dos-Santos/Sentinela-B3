@@ -364,3 +364,14 @@ def test_eventos_do_digest_tem_texto():
         digest.E6_ENTRA, digest.E6_SAI, digest.VERSAO_NOVA,
     }  # fmt: skip
     assert codigos == set(visao.EVENTOS)
+
+
+def test_todo_tipo_de_incidente_do_fechamento_tem_nome_na_tela():
+    import inspect
+
+    from sentinela.services import fechamento
+    from sentinela.web import visao
+
+    gravados = set(re.findall(r'"tipo": "(\w+)"', inspect.getsource(fechamento)))
+    assert gravados
+    assert gravados <= set(visao.TIPOS)

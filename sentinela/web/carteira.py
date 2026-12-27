@@ -16,8 +16,9 @@ from urllib.parse import parse_qs
 from sentinela.api import leitura
 from sentinela.domain import ticker as ticker_b3
 
-INTEIRO = re.compile(r"\d{1,9}|\d{1,3}(\.\d{3}){1,2}")
-COM_VIRGULA = re.compile(r"(\d{1,9}|\d{1,3}(\.\d{3}){1,2}),\d{1,4}")
+# Com ponto de milhar, o primeiro grupo não começa por zero: `0.500` não é 500.
+INTEIRO = re.compile(r"\d{1,9}|[1-9]\d{0,2}(\.\d{3}){1,2}")
+COM_VIRGULA = re.compile(r"(\d{1,9}|[1-9]\d{0,2}(\.\d{3}){1,2}),\d{1,4}")
 SEM_VIRGULA = re.compile(r"\d{1,9}(\.\d{1,2})?")
 LIMITE_DO_PEDIDO = 4096
 
@@ -124,7 +125,13 @@ class Cadastro:
             self._usadas.add(chave)
         return n == posicao["quantidade"]
 
-    def remover(self, ticker: str) -> None:
+    def remover(self, ticker: str, confirmo: str) -> None:
+        """Apaga a posição inteira; sem a confirmação marcada, recusa: não há como desfazer."""
+        if confirmo != "sim":
+            raise EntradaInvalida("marque a confirmação para apagar a posição inteira")
         with self._trava:
-            if not self._gerente().remover_posicao(ticker):
+            gerente = self._gerente()
+            if ticker not in {p["ticker"] for p in gerente.listar_carteira()}:
+                raise EntradaInvalida(f"{ticker} não está na carteira")
+            if not gerente.remover_posicao(ticker):
                 raise NaoGravado("a posição não foi removida: o banco recusou")

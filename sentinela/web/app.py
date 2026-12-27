@@ -279,7 +279,12 @@ def criar_app(
     cadastro = carteira.Cadastro(banco)
 
     def _carteira(
-        codigo: int = 200, erro=None, feito=None, digitado=None, saida_recusada=None
+        codigo: int = 200,
+        erro=None,
+        feito=None,
+        digitado=None,
+        saida_recusada=None,
+        erro_na_remocao=None,
     ):
         with leitura.abrir(banco) as conn:
             posicoes = leitura.carteira(conn)
@@ -291,7 +296,7 @@ def criar_app(
         return _pagina(
             "carteira.html", codigo, aba="carteira", p=visao.carteira(posicoes), dia=dia,
             risco=risco, erro=erro, feito=feito, chave=cadastro.nova_chave(),
-            recusada=saida_recusada, q=_risco(posicoes), pode_calcular=calcular_risco is not None,
+            recusada=saida_recusada, nao_removida=erro_na_remocao, q=_risco(posicoes), pode_calcular=calcular_risco is not None,
             digitado={"ticker": "", "quantidade": "", "preco": ""} | (digitado or {}),
         )  # fmt: skip
 
@@ -339,10 +344,12 @@ def criar_app(
         )
 
     @app.post("/carteira/{ticker}/remover", include_in_schema=False)
-    def remover_posicao(ticker: str, _corpo: Formulario):
+    def remover_posicao(ticker: str, corpo: Formulario):
         codigo = api.validar_ticker(ticker)
         try:
-            cadastro.remover(codigo)
+            cadastro.remover(codigo, carteira.campos(corpo).get("confirmo", ""))
+        except carteira.EntradaInvalida as erro:
+            return _carteira(422, erro_na_remocao=(codigo, str(erro)))
         except carteira.NaoGravado as erro:
             raise HTTPException(503, str(erro)) from erro
         return RedirectResponse(f"/carteira?removido={codigo}", 303)

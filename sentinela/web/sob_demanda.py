@@ -41,10 +41,15 @@ def _avisos(dados: Mapping) -> list[str]:
     """Todos os avisos que os motores calculam, inclusive os que o `app.py` não mostra."""
     from data_quality import DataQualityReport
 
+    perfil = dados.get("perfil_fonte") or {}
+    pvp = (dados.get("vp_fii") or {}).get("abstencao_pvp")
     avisos = [
         *(dados.get("riscos") or []),
         *(dados[campo] for campo in CAMPOS_DE_AVISO if dados.get(campo)),
         *(dados.get("avisos_rendimento") or []),
+        *([perfil["aviso"]] if perfil.get("aviso") else []),
+        *(perfil.get("avisos") or []),
+        *([f"P/VP fora do resultado: {pvp}"] if pvp else []),
         *DataQualityReport(dict(dados)).validacao_cruzada(),
         *(dados.get("riscos_dados") or []),
     ]

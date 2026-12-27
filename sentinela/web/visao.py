@@ -55,6 +55,9 @@ TIPOS = {
     "janela": "Horário",
     "sem_coleta": "Sem coleta",
     "retroativo": "Retroativo",
+    "lacuna": "Lacuna nos dados",
+    "banco": "Banco de dados",
+    "universo_vazio": "Nenhum ativo para analisar",
 }
 SAUDE = {
     "falha": "falha",

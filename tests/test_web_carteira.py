@@ -12,6 +12,7 @@ from sentinela.web import carteira, visao
 from sentinela.web.app import criar_app
 
 BOTAO = {"sec-fetch-site": "same-origin"}
+CONFIRMO = {"confirmo": "sim"}
 
 
 @pytest.fixture
@@ -141,6 +142,8 @@ def test_o_mesmo_formulario_nao_soma_duas_vezes(cliente, exemplo):
     [
         ("PETR", "10", "20", "formato da B3"),
         ("AAAA3", "0", "20", "quantidade deve"),
+        ("AAAA3", "0.500", "20", "quantidade deve"),
+        ("AAAA3", "10", "0.500,00", "preço deve"),
         ("AAAA3", "-5", "20", "quantidade deve"),
         ("AAAA3", "1,5", "20", "quantidade deve"),
         ("AAAA3", "10", "1.234", "preço deve"),
@@ -224,11 +227,24 @@ def test_saida_invalida_nao_muda_nada(cliente, exemplo, ticker, quantidade, trec
 
 
 def test_remover_so_o_ativo_pedido(cliente, exemplo):
-    resposta = cliente.post("/carteira/AAAA3/remover", headers=BOTAO)
+    resposta = cliente.post("/carteira/AAAA3/remover", data=CONFIRMO, headers=BOTAO)
     assert "AAAA3 removido da carteira." in resposta.text
     assert set(_posicoes(exemplo[0])) == {"FFFF11"}
     assert cliente.get("/carteira/FFFF11/remover").status_code in (404, 405)
     assert set(_posicoes(exemplo[0])) == {"FFFF11"}
+
+
+def test_remover_sem_confirmar_ou_fora_da_carteira_nao_apaga(cliente, exemplo):
+    antes = _posicoes(exemplo[0])
+    assert 'name="confirmo" value="sim" required' in cliente.get("/carteira").text
+    resposta = cliente.post("/carteira/AAAA3/remover", headers=BOTAO)
+    assert resposta.status_code == 422
+    assert "AAAA3 não foi removido: marque a confirmação" in resposta.text
+    resposta = cliente.post("/carteira/ZZZZ3/remover", data=CONFIRMO, headers=BOTAO)
+    assert resposta.status_code == 422
+    assert "ZZZZ3 não está na carteira" in resposta.text
+    assert "removido da carteira" not in resposta.text
+    assert _posicoes(exemplo[0]) == antes
 
 
 # --- Proteções -------------------------------------------------------------------------------
@@ -253,6 +269,7 @@ def test_outro_site_nao_muda_a_carteira(cliente, exemplo, rota, cabecalhos):
         "quantidade": "1",
         "preco": "1",
         "chave": _chave(cliente),
+        "confirmo": "sim",
     }
     assert cliente.post(rota, data=dados, headers=cabecalhos).status_code == 403
     assert _posicoes(exemplo[0]) == antes
@@ -273,7 +290,7 @@ def test_so_a_tabela_da_carteira_muda(cliente, exemplo):
 
     antes = resto()
     _registrar(cliente, "BBBB4", "3", "10")
-    cliente.post("/carteira/AAAA3/remover", headers=BOTAO)
+    cliente.post("/carteira/AAAA3/remover", data=CONFIRMO, headers=BOTAO)
     assert resto() == antes
 
 
@@ -298,7 +315,12 @@ def test_gravacao_recusada_avisa_e_o_formulario_pode_ser_reenviado(
         resposta = _registrar(cliente, "AAAA3", "10", "20", chave)
         assert resposta.status_code == 503
         assert "não foi gravada" in resposta.text
-        assert cliente.post("/carteira/AAAA3/remover", headers=BOTAO).status_code == 503
+        assert (
+            cliente.post(
+                "/carteira/AAAA3/remover", data=CONFIRMO, headers=BOTAO
+            ).status_code
+            == 503
+        )
         assert _sair(cliente, "AAAA3", "1").status_code == 503
     assert _registrar(cliente, "AAAA3", "10", "20", chave).status_code == 200
     assert _posicoes(exemplo[0])["AAAA3"][0] == 110

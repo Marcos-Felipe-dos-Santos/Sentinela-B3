@@ -309,3 +309,14 @@ def test_analise_nao_altera_o_banco_dos_fechamentos(exemplo):
     cliente = _cliente(exemplo, Motor())
     assert cliente.post(ROTA, headers=BOTAO).status_code == 200
     assert hashlib.sha256(exemplo[0].read_bytes()).hexdigest() == antes
+
+
+def test_avisos_do_perfil_e_do_pvp_do_fii_aparecem():
+    dados = {
+        "ticker": "FFFF11",
+        "perfil_fonte": {"aviso": "DY de reserva", "avisos": ["DY divergente"]},
+        "vp_fii": {"abstencao_pvp": "VP fora da faixa"},
+    }
+    avisos = sob_demanda._avisos(dados)
+    assert {"DY de reserva", "DY divergente"} <= set(avisos)
+    assert "P/VP fora do resultado: VP fora da faixa" in avisos
