@@ -289,30 +289,26 @@ def test_conferir_diz_o_que_falta_sem_expor_a_carteira(com_fii):
     assert "ZZZZ3" not in texto
 
 
-@pytest.mark.parametrize("caso", ["sem_cotacao", "corte_divergente"])
-def test_conferir_tira_os_tickers_do_motivo_real_do_risco(com_fii, caso):
-    tickers = ("AAAA3", "SAIU11", "FORA-DO-PADRAO")
-    with closing(sqlite3.connect(com_fii[0])) as conn, conn:
-        conn.execute(
-            "INSERT INTO carteira_real VALUES (?, 1, 1, '2026-01-02')", tickers[2:]
-        )
-    dias = (ULTIMO, ULTIMO.replace(day=10))
-    precos = [None] if caso == "sem_cotacao" else [10.0, 11.0]
-    quadro = servico.concentracao(
+@pytest.mark.parametrize("citado", ["AAAA3", "SAIU11", "FORA-DO-PADRAO"])
+@pytest.mark.parametrize("precos", [[None], [10.0, 11.0]])
+def test_conferir_tira_o_ticker_do_motivo_real_do_risco(com_fii, precos, citado):
+    if citado != "SAIU11":  # este já saiu da carteira: só o formato o reconhece
+        with closing(sqlite3.connect(com_fii[0])) as conn, conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO carteira_real VALUES (?, 1, 1, '2026-01-02')",
+                (citado,),
+            )
+    motivo = servico.concentracao(
         [
-            servico.Posicao(t, 1, preco, dia, "STOCK", "Setor", "cnpj")
-            for t in tickers
-            for preco, dia in zip(precos, dias, strict=False)
+            servico.Posicao(citado, 1, p, ULTIMO, "STOCK", "Setor", "cnpj")
+            for p in precos
         ]
-    )
-    motivo = quadro["motivo"]
-    assert "AAAA3" in motivo
+    )["motivo"]
+    assert citado in motivo
     _mudar(com_fii, lambda r: r.update(carteira={"motivo": motivo}))
     linhas, _ = conferir.conferir(*com_fii, ULTIMO)
-    (linha,) = [x for x in linhas if x.startswith("FALTA  risco: ")]
-    assert motivo.split(":")[0] in linha
-    assert "[ativo]" in linha
-    assert not [t for t in tickers if t in "\n".join(linhas)]
+    assert f"FALTA  risco: {motivo.replace(citado, '[ativo]')}" in linhas
+    assert citado not in "\n".join(linhas)
 
 
 def test_conferir_acusa_a_tela_que_quebra(com_fii):
