@@ -84,6 +84,16 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - **Testes existentes alterados:** os dois arquivos de contrato dos provedores ligam a constante, para o contrato seguir testado.
 - **Para a junção:** o `README.md` ainda cita Groq e Gemini como opção.
 
+### Regra de janeiro — última DFP entregue até a seguinte sair (BUG-4B-09)
+- **Status:** sucesso. Decisão do Marcos de 27/12/2026: manter a DD-101 durante o piloto e mudá-la depois. Fora da fila proposta.
+- **O que foi feito:** sem DFP do exercício anterior entregue, o seletor usa a de dois anos antes, com aviso em `riscos_dados`. Vale na análise de
+  hoje e na data passada. O limite é de 15 meses do encerramento, o mesmo de Gordon e Bancos: 31/03 para o exercício civil.
+- **Continua se abstendo:** DFP entregue sem números legíveis (F4-H01), arquivo sem índice de entregas, falha de rede e companhia que
+  passa de 31/03 sem entregar.
+- **Prova com os arquivos da CVM de 27/12/2026:** SBSP3, PETR4, ABEV3, ITUB4, BBAS3 e WEGE3 têm em 04/01/2027 os mesmos LPA, VPA, modelo,
+  série, janela do Gordon e TTM de 30/12/2026, pelos dois caminhos. Só entraram dados da CVM; as lentes completas dependem do banco real.
+- **Efeito no backtest:** as datas de janeiro a março passam a ter valor; o resultado anterior não é comparável.
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos

@@ -90,6 +90,8 @@ _COLUNAS_COMPOSICAO = {
 }
 
 
+# Vida da DFP mais recente, a mesma de `methods/gordon.py` e `methods/bancos.py`.
+MESES_DA_DFP = 15
 # F2B-32: sem PL de empresa nem de banco no BPP consolidado, ou com os dois (conflito).
 MOTIVO_MODELO_DO_BPP = (
     "BPP consolidado sem PL só de empresa ou só de banco (ausente ou conflitante)"
@@ -370,6 +372,12 @@ class VigenteSemNumeros(OSError):
     O bloqueio pertence ao período (decisão 47): o consumidor se abstém dele em vez de
     recuar a uma referência ou versão anterior.
     """
+
+
+def _mais_meses(dia: date, meses: int) -> date:
+    """O mesmo dia `meses` depois, ou o último do mês, se ele não existir."""
+    ano, mes = divmod(dia.year * 12 + dia.month - 1 + meses, 12)
+    return date(ano, mes + 1, min(dia.day, calendar.monthrange(ano, mes + 1)[1]))
 
 
 def _menos_um_ano(dia: date) -> date:
@@ -1411,11 +1419,12 @@ class CVMProvider:
         """Inclui exercício não civil encerrado com DFP entregue antes da referência.
 
         Sem índice de entregas, a série anual se abstém por falta de prova. Só o ano: sem
-        exercício do ano comprovado, o anterior (as datas passadas leem pelo recorte, F3-3d).
+        exercício do ano comprovado, o anterior (as datas passadas leem pelo recorte, F3-3d) ou,
+        enquanto a DFP dele não foi entregue, o de dois anos antes (`_dfp_da_espera`).
         """
         arquivo = self._dfp_do_ano(referencia.year)
         if arquivo is None:
-            return referencia.year - 1
+            return self._ano_da_espera(cd_cvm, referencia)
         try:
             self._entregas(arquivo)
         except StopIteration as exc:
@@ -1425,7 +1434,7 @@ class CVMProvider:
             for dt_refer in self._vigentes_do_arquivo(arquivo, cd_cvm, referencia)
         ):
             # sem entrega da companhia no ano: o arquivo de outras não decide o exercício
-            return referencia.year - 1
+            return self._ano_da_espera(cd_cvm, referencia)
         # F4-H01: o último período entregue sem números bloqueia; não recua ao anterior
         bloqueio = self._bloqueio_do_periodo(
             arquivo, cd_cvm, referencia, "DFP", referencia.year
@@ -1448,7 +1457,8 @@ class CVMProvider:
         """Exercício, versão e DT_REFER da DFP comprovada no corte diário.
 
         Considera entregas com `DT_RECEB < referencia`. Sem documento anual comprovado
-        no ano corrente, tenta o anterior. Sem prova nele, a leitura se abstém.
+        no ano corrente, tenta o anterior. Se a DFP dele ainda não foi entregue, vale a
+        última comprovada, dentro do prazo (`_dfp_da_espera`). Sem prova, a leitura se abstém.
         """
         arquivo = self._dfp_do_ano(referencia.year)
         if arquivo is not None:
@@ -1461,10 +1471,55 @@ class CVMProvider:
         achado = self._versao_comprovada(
             self.baixar_dfp(anterior), cd_cvm, referencia, anterior
         )
+        if achado is None and not (
+            arquivo is not None
+            and any(
+                dt_refer[:4] == str(referencia.year)
+                for dt_refer in self._vigentes_do_arquivo(arquivo, cd_cvm, referencia)
+            )
+        ):
+            achado = self._dfp_da_espera(cd_cvm, referencia)
         if achado is None:
             raise ValueError(
                 f"DFP do exercício anterior ({anterior}) sem versão entregue antes do corte"
             )
+        return achado
+
+    def _ano_da_espera(self, cd_cvm: int, referencia: date) -> int:
+        achado = self._dfp_da_espera(cd_cvm, referencia)
+        return achado[0] if achado is not None else referencia.year - 1
+
+    def _dfp_da_espera(self, cd_cvm: int, referencia: date) -> tuple[int, str, str] | None:
+        """A DFP de dois anos antes, enquanto a do ano anterior não foi entregue.
+
+        Decisão do Marcos de 27/12/2026, no lugar da abstenção sazonal da DD-101. Vale até 15
+        meses depois do encerramento, o limite que Gordon e Bancos já aplicam: para o exercício
+        civil, 31/03, o último dia do prazo da DFP. Um documento entregue no ano anterior, mesmo
+        sem números legíveis (F4-H01), ou um arquivo sem índice de entregas impedem o recuo.
+        """
+        anterior = referencia.year - 1
+        if referencia > _mais_meses(date(anterior - 1, 12, 31), MESES_DA_DFP):
+            return None  # nenhum encerramento de dois anos antes ainda está no prazo
+        arquivo = self._dfp_do_ano(anterior)
+        if arquivo is None:
+            return None
+        antigo = self._dfp_do_ano(anterior - 1)
+        if antigo is None:
+            return None
+        try:
+            entregas = self._entregas(arquivo)
+        except StopIteration:
+            return None
+        # o documento entregue sem números não traz o CNPJ nas demonstrações dele: vale o antigo
+        cnpjs = self._cnpjs_da_companhia(arquivo, cd_cvm) | self._cnpjs_da_companhia(antigo, cd_cvm)
+        if any(
+            dt_refer[:4] == str(anterior)
+            for dt_refer in versoes_vigentes(entregas, cd_cvm, referencia, cnpjs)
+        ):
+            return None
+        achado = self._versao_comprovada(antigo, cd_cvm, referencia, anterior - 1)
+        if achado is None or referencia > _mais_meses(date.fromisoformat(achado[2]), MESES_DA_DFP):
+            return None
         return achado
 
     def _dfp_do_ano(self, ano: int) -> Path | None:

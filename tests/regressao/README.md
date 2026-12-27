@@ -35,6 +35,7 @@ Origem: auditoria completa de 22/12/2026. Itens e limites em `docs/loop/diario-4
 | BUG-4B-06 | Graham e Lynch usavam LPA e VPA na base de ações da DFP com o preço de depois do desdobramento (SBSP3: valor cerca de 5 vezes maior) | `sentinela/data/janelas_fundamentais.py` (`entradas`) | `test_bug_4b_06_graham_na_base_do_preco.py` | F4B-03 | corrigido |
 | BUG-4B-07 | O total de imóveis do Informe e os subitens dele somavam os dois na classificação do FII: fundo com 40% em imóveis virava tijolo | `sentinela/data/fii_elegibilidade.py` (`tipo_pela_composicao`) | `test_bug_4b_07_imoveis_em_dobro_no_fii.py` | F4B-24 | corrigido |
 | BUG-4B-08 | Coleta de proventos anterior a uma recusa da B3, ou com mais de 14 dias, valia como relação completa no Bazin e no perfil | `sentinela/data/providers/b3_proventos.py` (`relacao_ate`) | `test_bug_4b_08_provento_velho_no_bazin.py` | F4B-06 | corrigido |
+| BUG-4B-09 | De 01/01 até a entrega da DFP, empresas e bancos de exercício civil ficavam sem CVM e sem nenhuma lente (DD-101) | Levantamento da virada, 27/12/2026 | Vale a última DFP entregue, com aviso, até 15 meses do encerramento; documento entregue sem números segue bloqueando | `test_bug_4b_09_virada_do_ano_sem_dfp.py` | Decisão de 27/12/2026 | corrigido |
 
 ## Registro
 
