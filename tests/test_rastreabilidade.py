@@ -246,12 +246,12 @@ def test_ticker_valido_e_normalizado():
 
 
 def test_variacao_sobre_o_preco_esta_em_pontos_percentuais():
-    # Mediana 122,47 (Graham; Bazin 133,33 a 6% desde o F2B-31; Gordon 30,60) sobre preço
+    # Mediana 122,47 (Graham; Bazin 133,33 a 6% desde o F2B-31; Gordon 50,252) sobre preço
     # 100: o motor já devolve o upside em pontos percentuais
     html = _html(_acao())
     assert "Distância ao preço: 22.474487%" in html
     assert "Distância ao preço: 33.333333%" in html
-    assert "Distância ao preço: -69.400000%" in html
+    assert "Distância ao preço: -49.748000%" in html
     assert "2.250" not in html
 
 

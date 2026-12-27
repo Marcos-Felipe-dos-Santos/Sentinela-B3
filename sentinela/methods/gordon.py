@@ -1,6 +1,7 @@
-"""Gordon2.0.0, ficha1.1: fluxo DVA dos controladores e desconto real.
+"""Gordon 2.2, ficha 1.2: fluxo DVA dos controladores e desconto real.
 
-ROE nominal sobre PL inicial; crescimento por Fisher antes do teto PIB real.
+ROE nominal sobre PL inicial; crescimento por Fisher antes do teto PIB real. Se o teto atua,
+o payout projetado é o compatível com o crescimento limitado (decisão de 27/12/2026).
 O fluxo anual está na moeda-base do fim do exercício. Sem fonte, abstém.
 """
 
@@ -26,6 +27,12 @@ AVISO_EVENTOS = "evento posterior ao último documento entregue não é detectad
 MOTIVO_K_NAO_MAIOR_QUE_G = "k não maior que g"
 MOTIVO_NAO_FINITO = "resultado não finito"
 MOTIVO_LPA_NAO_POSITIVO = "LPA não positivo"
+PAYOUT_MINIMO_COM_TETO = 0.20
+MOTIVO_PAYOUT_BAIXO = (
+    "payout observado abaixo de 20% com o teto do PIB atuando: sem política de distribuição "
+    "que se possa projetar"
+)
+ALERTA_TETO = "teto PIB altera retenção e payout projetados; observado preservado"
 
 
 @dataclass(frozen=True)
@@ -50,6 +57,7 @@ class Gordon(ValuationMethod):
         "valor justo = D0 dos controladores × (1 + g real) ÷ (k real − g real)",
         "k real = NTN-B integral + prêmio das ações; risco Brasil já no título",
         "ROE nominal sobre PL inicial e payout DVA; Fisher antes do teto PIB real",
+        "com o teto PIB, payout projetado = 1 − g nominal ÷ ROE; observado abaixo de 20% abstém",
         "LPA positivo, DFP anual, proventos brutos e perímetro dos controladores comprovados",
         "DVA anual como aproximação do fluxo recorrente: hipótese, não prova de estabilidade futura",
     )
@@ -105,7 +113,17 @@ class Gordon(ValuationMethod):
         g = min(g_bruto, teto)
         if not k > g:
             return abster(MOTIVO_K_NAO_MAIOR_QUE_G)
-        d1 = d0 * (1 + g)
+        teto_atuou = g < g_bruto
+        g_efetivo, payout_projetado = g_nominal, payout
+        if teto_atuou:
+            if payout < PAYOUT_MINIMO_COM_TETO:
+                return abster(MOTIVO_PAYOUT_BAIXO)
+            # Crescendo menos, a companhia retém menos: o lucro não retido é distribuído.
+            g_efetivo = (1 + g) * (1 + inputs.inflacao.valor) - 1
+            payout_projetado = 1 - g_efetivo / roe
+            if not 0 < payout_projetado <= 1:
+                return abster("payout projetado incompatível fora de (0,1]")
+        d1 = d0 * (payout_projetado / payout) * (1 + g)
         valor = d1 / (k - g)
         if not math.isfinite(d1) or not math.isfinite(valor):
             return abster(MOTIVO_NAO_FINITO)
@@ -123,8 +141,10 @@ class Gordon(ValuationMethod):
                 Intermediario("g_real_bruto", RateReal(g_bruto)),
                 Intermediario("g", RateReal(g)),
                 Intermediario("teto_pib_real", RateReal(teto)),
+                Intermediario("g_nominal_efetivo", RateNominal(g_efetivo)),
+                Intermediario("payout_projetado", Ratio(payout_projetado)),
                 Intermediario("k", RateReal(k)),
                 Intermediario("dividendo_proximo", BRL(d1)),
             ),
-            alertas=(AVISO_EVENTOS,),
+            alertas=(AVISO_EVENTOS, ALERTA_TETO) if teto_atuou else (AVISO_EVENTOS,),
         )

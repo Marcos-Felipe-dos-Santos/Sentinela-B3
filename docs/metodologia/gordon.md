@@ -1,6 +1,6 @@
-# Gordon no regime real — versão 1.1
+# Gordon no regime real — versão 1.2
 
-**Status:** versão 1.1 aprovada pelo Marcos em 20/10/2026, com a regra de
+**Status:** versão 1.2 aprovada pelo Marcos em 27/12/2026 (payout coerente com o teto, última seção). Versão 1.1 aprovada pelo Marcos em 20/10/2026, com a regra de
 compatibilidade quantitativa da seção 3. A versão 1.0 foi aprovada em
 19/10/2026 após auditoria FICHA do Claude sobre a 0.3, “pode seguir” (D30).
 **Executor da revisão:** Codex.
@@ -218,3 +218,27 @@ yfinance até5% só informativa e aviso fixo de eventos posteriores, conforme §
 Evento oficial em ações da B3 com data com depois do último documento entregue e antes do pregão do preço abstém a lente, se o fator
 ficar fora de (0,9; 1,1): o provento e o VPA por ação ainda estão na base antiga. O aviso fixo continua, porque evento que a B3 não
 publicou ou que o banco não coletou segue sem detecção.
+
+## Fase 4B — payout coerente com o teto (versão 1.2, decisão do Marcos de 27/12/2026)
+
+Quando o teto do PIB atua (`g_r < g_r_bruto`), o payout observado deixa de ser compatível com o crescimento projetado. A lente passa a usar,
+como a de bancos já faz:
+
+- `g_N = (1 + g_r) × (1 + π) − 1`;
+- `p_projetado = 1 − g_N / ROE_N`;
+- `D1_real = D0 × (p_projetado / p) × (1 + g_r)`.
+
+Com o teto atuando, payout observado abaixo de 20% abstém: o mínimo obrigatório usual (25% do lucro depois da reserva legal) equivale a
+23,75%, e abaixo de 20% a DVA não mostra uma política de distribuição que se possa projetar. O limite é estrito: 20% exatos calculam. Sem o
+teto, nada muda, qualquer que seja o payout. `p_projetado` fora de (0,1] abstém. O payout observado continua na saída, com um aviso.
+
+Exemplo sintético, independente do código: ROE 30%, payout 40%, D0 = R$ 2, π = 4%, teto 2%, k real 12%. O crescimento bruto é
+1,18 ÷ 1,04 − 1 = 13,46%, limitado a 2%; `g_N` = 1,02 × 1,04 − 1 = 6,08%; `p_projetado` = 1 − 0,0608 ÷ 0,30 = 79,7333%.
+`D1` = 2 × 0,797333 ÷ 0,40 × 1,02 = 4,0664; valor = 4,0664 ÷ 0,10 = **R$ 40,664**. A regra anterior dava 2,04 ÷ 0,10 = R$ 20,40.
+
+## Fase 4B — ano-base de 2025 atípico (decisão do Marcos de 27/12/2026)
+
+A Lei 15.270/2025 levou parte das companhias a antecipar dividendos para 2025. O payout de 2025 continua sendo o da conta; a lente só avisa
+e mostra a mediana dos payouts da DVA de 2021 a 2024. O aviso sai quando o exercício usado é o de 2025, há pelo menos três anos anteriores
+com lucro positivo e proventos lidos, e o payout de 2025 passa de 1,5 vez a mediana e fica ao menos 20 pontos acima dela. O valor não muda.
+A mediana é contexto: a DVA costuma registrar só o dividendo mínimo, e o complemento aprovado depois fica fora.

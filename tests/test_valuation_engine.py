@@ -469,8 +469,9 @@ def test_fair_value_usa_mediana_com_tres_metodos() -> None:
     Valores calculados manualmente (a Selic de 5% não entra no Bazin desde o F2B-31):
       Graham ≈ 106.07  (sqrt(22.5 * 10 * 50))
       Bazin  = 166.67  ((0.10 * 100) / 0.06)
-      Gordon = 30.60 (DVA3/ação, kreal12%, greal2%)
-    Mediana = 106.07 | Média ≈ 101.11
+      Gordon = 50.252 (DVA 3/ação, k real 12%, g real 2%; payout de 30% para
+               1 − 0,0761 ÷ 0,15 = 49,27%, BUG-4B-12)
+    Mediana = 106.07
     """
     dados = {
         "ticker": "DIVG3",
@@ -486,7 +487,7 @@ def test_fair_value_usa_mediana_com_tres_metodos() -> None:
 
     assert resultado["lentes"]["Graham"]["valor"] == pytest.approx(106.06601717798213)
     assert resultado["lentes"]["Bazin"]["valor"] == pytest.approx(166.66666666666669)
-    assert resultado["lentes"]["Gordon"]["valor"] == pytest.approx(30.6)
+    assert resultado["lentes"]["Gordon"]["valor"] == pytest.approx(50.252)
     assert not {"fair_value", "upside"} & resultado.keys()
 
 

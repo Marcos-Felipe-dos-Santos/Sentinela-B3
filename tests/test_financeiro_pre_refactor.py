@@ -97,7 +97,7 @@ def test_a_tres_lentes_conservam_seus_valores_sem_sintese(selic):
     metodos = {n: l["valor"] for n, l in r["lentes"].items() if l["valor"] is not None}
     assert set(metodos) == {"Graham", "Bazin", "Gordon"}
     assert len(set(metodos.values())) == 3
-    assert metodos == pytest.approx({"Graham": 150, "Bazin": 100, "Gordon": 30.6})
+    assert metodos == pytest.approx({"Graham": 150, "Bazin": 100, "Gordon": 37.315})
     assert not {"fair_value", "upside", "score_final"} & r.keys()
 
 
@@ -138,13 +138,13 @@ TAXAS_F5 = (0.03, 0.10, 0.1475, 0.20)
 def test_b_mediana_de_tres_metodos_pela_selic(selic):
     # F-4 e F-5 — veio da seção A (F2B-7). Era, com Selic de 10%, Graham 150,00 · Bazin
     # 60,00 (DY ÷ Selic) · Gordon 51,54 (Selic + prêmio) → mediana 60,00. Com a taxa real
-    # (F2B-1, Gordon 30,60) e o critério fixo de 6% do Bazin (F2B-31, ficha 1.0): Bazin
+    # (F2B-1, Gordon 30,60; 37,315 com o payout coerente, BUG-4B-12) e o critério fixo de 6% do Bazin (F2B-31, ficha 1.0): Bazin
     # 100,00 e mediana 100,00, a mesma em qualquer Selic.
     r = _processar(_acao(), selic=selic)
     assert set(_metodos(r)) == {"Graham", "Bazin", "Gordon"}
     assert r["lentes"]["Bazin"]["valor"] == pytest.approx(100.0, abs=0.01)
     assert r["lentes"]["Graham"]["valor"] == pytest.approx(150.0, abs=0.01)
-    assert r["lentes"]["Gordon"]["valor"] == pytest.approx(30.6, abs=0.01)
+    assert r["lentes"]["Gordon"]["valor"] == pytest.approx(37.315, abs=0.01)
     assert "fair_value" not in r
 
 
@@ -195,7 +195,8 @@ def test_b_fii_compara_dy_com_a_selic_liquida_de_ir():
 def test_b_gordon_desconta_pela_selic_nominal_mais_premio():
     # resolvida no F2B-1: DVA3/ação, payout30%, ROE12%, Fisher e teto2%.
     # g nominal8,4% -> real2,7488...%, limitado a2%; kreal12%.
-    esperado = 3.06 / 0.10
+    # BUG-4B-12: g nominal 1,02 × 1,055 − 1 = 7,61%; payout projetado 1 − 0,0761 ÷ 0,12.
+    esperado = 3.06 * ((1 - 0.0761 / 0.12) / 0.30) / 0.10
     assert _metodos(_processar(_acao()))["Gordon"] == pytest.approx(esperado, abs=0.01)
 
 
@@ -205,7 +206,7 @@ def test_b_gordon_acompanha_a_selic_um_para_um():
     # resolvida no F2B-1: Selic só move os métodos nominais remanescentes.
     baixa = _metodos(_processar(_acao(), selic=0.10))["Gordon"]
     alta = _metodos(_processar(_acao(), selic=0.15))["Gordon"]
-    assert alta == pytest.approx(30.6, abs=0.01)
+    assert alta == pytest.approx(37.315, abs=0.01)
     assert alta == baixa
 
 
