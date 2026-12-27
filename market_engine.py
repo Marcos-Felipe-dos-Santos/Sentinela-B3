@@ -1469,6 +1469,12 @@ class MarketEngine:
                         ),
                         avisos=base["avisos"],
                     )
+                    atipico = gordon_cvm.ano_base_atipico(
+                        fato, (dados.get("serie_cvm") or {}).get("exercicios") or ()
+                    )
+                    if atipico is not None:
+                        fato["ano_base_atipico"] = atipico
+                        fato["avisos"] = [*fato["avisos"], atipico["aviso"]]
                     dados["janela_contabil_cvm"] = (
                         date.fromisoformat(fato["inicio"]),
                         date.fromisoformat(fato["fim"]),

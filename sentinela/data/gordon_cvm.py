@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
+from statistics import median
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -282,6 +284,58 @@ def entradas(
         }
     except (KeyError, TypeError, ValueError, OverflowError, ZeroDivisionError) as erro:
         return Abstencao(f"insumo ausente ou inválido do Gordon: {erro}")
+
+
+ANO_BASE_ATIPICO = 2025  # Lei 15.270/2025: dividendos antecipados (decisão de 27/12/2026)
+MINIMO_DE_ANTERIORES = 3
+
+
+def _numero(valor: object) -> float | None:
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not math.isfinite(valor):
+        return None
+    return float(valor)
+
+
+def ano_base_atipico(fonte: Mapping, exercicios: Iterable[Mapping]) -> dict | None:
+    """Payout de 2025 bem acima da mediana de 2021 a 2024: só contexto, o valor não muda.
+
+    Ficha Gordon, seção do ano-base: pelo menos três anos anteriores com lucro positivo e
+    proventos lidos; acima de 1,5 vez a mediana e ao menos 20 pontos maior.
+    """
+    if fonte.get("modelo") != "empresa" or str(fonte.get("fim"))[:4] != str(ANO_BASE_ATIPICO):
+        return None
+    lucro, total = (
+        _numero(fonte.get(c)) for c in ("lucro_controladores", "proventos_controladores")
+    )
+    if lucro is None or total is None or lucro <= 0:
+        return None
+    anteriores = {}
+    for e in exercicios:
+        ano = e.get("exercicio")
+        lucro_do_ano, proventos = _numero(e.get("lucro_controladores")), _numero(e.get("proventos"))
+        if (
+            ano in range(ANO_BASE_ATIPICO - 4, ANO_BASE_ATIPICO)
+            and lucro_do_ano is not None
+            and lucro_do_ano > 0
+            and proventos is not None
+            and proventos >= 0
+        ):
+            anteriores[str(ano)] = proventos / lucro_do_ano
+    if len(anteriores) < MINIMO_DE_ANTERIORES:
+        return None
+    payout, mediana = total / lucro, median(anteriores.values())
+    if payout <= 1.5 * mediana or payout - mediana < 0.20:
+        return None
+    return {
+        "payout": payout,
+        "mediana": mediana,
+        "anteriores": anteriores,
+        "aviso": (
+            f"ano-base atípico: payout de {ANO_BASE_ATIPICO} de {payout:.0%}, contra mediana de "
+            f"{mediana:.0%} de {ANO_BASE_ATIPICO - 4} a {ANO_BASE_ATIPICO - 1}; o valor não foi "
+            "ajustado"
+        ),
+    }
 
 
 AVISO_EVENTOS = "evento posterior ao último documento entregue não é detectado"
