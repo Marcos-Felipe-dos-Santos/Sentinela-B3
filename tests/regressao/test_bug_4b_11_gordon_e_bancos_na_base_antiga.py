@@ -17,11 +17,13 @@ from tests.test_gordon_cvm import _dados
 AS_OF = datetime(2026, 10, 20, 15, tzinfo=UTC)
 
 
-def _entradas(modelo, *eventos, chave="proventos_b3", ultimo="2026-06-30"):
+def _entradas(modelo, *eventos, chave="proventos_b3", ultimo="2026-06-30", razao=None):
     d = _dados() if modelo == "empresa" else enriquecer_bancos({})
     d["base_acionaria_gordon"]["proveniencia"].update(
         periodo_referencia=ultimo, data_entrega="2026-08-10"
     )
+    if razao is not None:
+        d["base_acionaria_gordon"]["razao"] = razao
     d |= {"especie": "ON", "data_preco": "2026-10-19"}
     d[chave] = {
         "coleta": AS_OF.isoformat(), "isins_emissor": [ISIN], "eventos_acoes": list(eventos),
@@ -59,3 +61,12 @@ def test_evento_depois_do_ultimo_documento_abstem(modelo, chave, fator):
 )
 def test_sem_evento_relevante_segue_calculando(modelo, chave, eventos):
     assert isinstance(_entradas(modelo, *eventos, chave=chave), dict)
+
+
+@CASOS
+@pytest.mark.parametrize(("razao", "abstem"), [(1.08, True), (1.0, False)])
+def test_a_tolerancia_soma_os_dois_trechos(modelo, chave, razao, abstem):
+    """Duas bonificações de 8%, uma antes e outra depois do último documento."""
+    evento = _evento("BONIFICACAO", "8", com="15/09/2026", approvedOn="01/09/2026")
+    r = _entradas(modelo, evento, chave=chave, razao=razao)
+    assert isinstance(r, gordon_cvm.Abstencao) is abstem

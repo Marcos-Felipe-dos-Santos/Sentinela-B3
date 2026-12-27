@@ -105,6 +105,8 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
   Limite: na análise corrente, a B3 não é consultada para banco (contrato de teste existente); a guarda de Bancos vale no fechamento.
 - **3, médio, para a junção:** Graham, Lynch, Gordon e Bancos mudam de resultado e precisam de versão nova. A versão está no golden dos motores; mudar
   exige regravá-lo, com autorização. Fazer uma vez só, depois das decisões de método.
+- **Segunda revisão (`904d080`):** achados altos conferidos. Dois ajustes baixos feitos depois: a tolerância de 10% de Gordon e Bancos vale para a
+  soma dos dois trechos, e o aviso da DFP não entregue vai também ao resultado de Graham e Lynch.
 - **4, a medir:** validade de 14 dias sem folga. Com o item 1, o atraso passa a tirar só o Bazin.
 
 ### F4B-01 — tabela de referência

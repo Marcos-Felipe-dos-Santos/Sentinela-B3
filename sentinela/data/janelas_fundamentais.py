@@ -20,6 +20,9 @@ from sentinela.data.fatores_acoes_b3 import (
 from sentinela.data.series_cvm import _meses
 
 FUSO = ZoneInfo("America/Sao_Paulo")
+AVISO_DFP_NAO_ENTREGUE = (
+    "demonstração anual de {usada} em uso: a de {esperada} ainda não foi entregue à CVM"
+)
 
 
 def _mapa(valor: object) -> Mapping:
@@ -202,6 +205,10 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
         meta["base_do_preco"] = base_do_preco
         meta["avisos"].append(
             "LPA e VPA ajustados por evento oficial B3 depois do exercício"
+        )
+    if registros[-1]["exercicio"] == dia.year - 2:
+        meta["avisos"].append(
+            AVISO_DFP_NAO_ENTREGUE.format(usada=dia.year - 2, esperada=dia.year - 1)
         )
     # Só na cascata real, que sempre traz as ações do documento recente; o cálculo isolado não
     # tem relação nenhuma para conferir. O aviso vai ao resultado gravado pelo fechamento.

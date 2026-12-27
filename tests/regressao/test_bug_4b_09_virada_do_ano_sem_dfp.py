@@ -14,8 +14,10 @@ import pytest
 
 import market_engine
 from cvm_provider import CVMProvider
+from sentinela.data.janelas_fundamentais import entradas
 from tests.regressao.test_bug_4_23_dfp_ano_anterior_fora_do_corte import _dfp
 from tests.test_cvm_series import CD_CVM, CNPJ
+from tests.test_janelas_fundamentais import dados_exemplo
 from tests.test_market_engine import _engine
 
 LUCRO_2025, LUCRO_2026 = 100, 900  # escala MIL
@@ -167,3 +169,11 @@ def test_cascata_le_a_dfp_da_espera_com_aviso(
     assert max(e["exercicio"] for e in dados["serie_cvm"]["exercicios"]) == exercicio
     aviso = "demonstração anual de 2025 em uso: a de 2026 ainda não foi entregue à CVM"
     assert (aviso in dados.get("riscos_dados", [])) is (exercicio == 2025)
+
+
+@pytest.mark.parametrize(("ano", "avisa"), [(2026, False), (2027, True)])
+def test_aviso_vai_ao_resultado_de_graham_e_lynch(ano, avisa):
+    r = entradas(dados_exemplo(), datetime(ano, 12 if ano == 2026 else 1, 28, 15, tzinfo=UTC))
+    for lente in ("graham", "lynch"):
+        assert "abstencao" not in r[lente]
+        assert any("2025 em uso" in a for a in r[lente]["avisos"]) is avisa

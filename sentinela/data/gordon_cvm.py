@@ -172,7 +172,9 @@ def entradas(
             fator = fatores_acoes_b3.fator_depois_do_documento(
                 dados, date.fromisoformat(base["proveniencia"]["periodo_referencia"]), instante
             )
-            if not 0.9 < fator < 1.1:
+            # a tolerância é uma só, do documento anual ao preço: dois eventos pequenos somam
+            razao = base.get("razao")
+            if not 0.9 < fator * (razao if razao and fator != 1 else 1) < 1.1:
                 return Abstencao(MOTIVO_EVENTO_POSTERIOR)
         macro = dados.get("taxa_real")
         # F2B-51 (BUG-2B-30): a abstenção da taxa real chega com o motivo.

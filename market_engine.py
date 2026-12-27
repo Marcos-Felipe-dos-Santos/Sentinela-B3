@@ -29,6 +29,7 @@ from sentinela.data import (
     rendimento_fii,
     series_cvm,
 )
+from sentinela.data.janelas_fundamentais import AVISO_DFP_NAO_ENTREGUE
 from sentinela.data.providers import b3_cotahist, b3_fundos, b3_proventos
 from sentinela.data.providers.b3_cotahist import HistoricoRecente
 from sentinela.data.providers.ifdata import IFDataProvider
@@ -120,7 +121,6 @@ RISCO_ROE_CVM = 'CVM sem ROE'
 RISCO_CONTA_CVM = 'CVM sem'
 RISCO_ALAVANCAGEM_CVM = 'alavancagem não avaliada'
 RISCO_EVENTO_NAO_CONFERIDO = "Graham e Lynch sem conferir evento em ações entre a DFP e o preço"
-RISCO_DFP_NAO_ENTREGUE = "demonstração anual de {usada} em uso: a de {esperada} ainda não foi entregue à CVM"
 RISCO_LIMITACAO_BANCO = 'limitação do banco'
 # F2A-8: só a CVM entrega a alavancagem; a definição da brapi não é conhecida.
 _CAMPOS_SO_DA_CVM = frozenset({'divida_liq_ebitda'})
@@ -1604,7 +1604,7 @@ class MarketEngine:
                 )
             if ano_final == hoje.year - 2:
                 dados.setdefault('riscos_dados', []).append(
-                    RISCO_DFP_NAO_ENTREGUE.format(usada=ano_final, esperada=ano_final + 1)
+                    AVISO_DFP_NAO_ENTREGUE.format(usada=ano_final, esperada=ano_final + 1)
                 )
             indicadores = (
                 indicadores_da_serie(cd_cvm, ano_final, modelo, **extra_serie)
