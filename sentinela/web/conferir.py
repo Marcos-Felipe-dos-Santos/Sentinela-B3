@@ -24,6 +24,7 @@ from sentinela.web import visao
 from sentinela.web.app import criar_app
 
 LIMITE_DE_DIAS = 1000
+TICKER = re.compile(r"\b[A-Z][A-Z0-9]{3}\d{1,2}[A-Z]?\b")
 
 
 async def _pedir(app: FastAPI, caminho: str, consulta: str) -> tuple[int, str]:
@@ -65,6 +66,13 @@ async def _falhas(app: FastAPI, telas: Iterable[tuple[str, str]]) -> list[str]:
     return falhas
 
 
+def _sem_tickers(texto: str, carteira: Iterable[str]) -> str:
+    """O motivo do risco cita posições: saem as da carteira e tudo com formato de ticker."""
+    for ticker in sorted(carteira, key=len, reverse=True):
+        texto = texto.replace(ticker, "[ativo]")
+    return TICKER.sub("[ativo]", texto)
+
+
 def _faltas(banco: Path, saida: Path, hoje: date) -> Iterator[str]:
     """O que as telas abrem sem mostrar, por falta de dado gravado."""
     with leitura.abrir(banco) as conn:
@@ -80,11 +88,10 @@ def _faltas(banco: Path, saida: Path, hoje: date) -> Iterator[str]:
         yield "carteira: nenhuma posição cadastrada"
     if carteira["sem_preco"]:
         yield f"carteira: {len(carteira['sem_preco'])} posições sem preço no último pregão"
-    risco = visao.risco(
-        leitura.relatorio_de_risco(saida), [x["ticker"] for x in carteira["linhas"]]
-    )
+    tickers = [x["ticker"] for x in carteira["linhas"] if x["ticker"]]
+    risco = visao.risco(leitura.relatorio_de_risco(saida), tickers)
     if risco["motivo"]:
-        yield f"risco: {risco['motivo']}"
+        yield f"risco: {_sem_tickers(risco['motivo'], tickers)}"
     elif risco["entraram"] or risco["sairam"]:
         yield "risco: a carteira mudou desde o último cálculo"
 
