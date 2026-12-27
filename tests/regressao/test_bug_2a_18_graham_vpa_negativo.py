@@ -37,4 +37,4 @@ def test_vpa_negativo_se_abstem(vpa: float) -> None:
     resultado = Graham().calcular(inputs, PARAMS)
     assert isinstance(resultado, Abstention)
     assert resultado.motivo == "VPA ≤ 0"
-    assert (resultado.metodo, resultado.versao) == ("Graham", "2.1.0")
+    assert (resultado.metodo, resultado.versao) == ("Graham", "2.2.0")

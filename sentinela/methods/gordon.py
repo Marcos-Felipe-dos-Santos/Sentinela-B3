@@ -42,7 +42,7 @@ class GordonParams:
 
 class Gordon(ValuationMethod):
     nome = "Gordon"
-    version = "2.1.0"
+    version = "2.2.0"
     regime = Regime.REAL
     requires = (
         "preco",

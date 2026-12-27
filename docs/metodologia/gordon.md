@@ -221,6 +221,8 @@ publicou ou que o banco não coletou segue sem detecção.
 
 ## Fase 4B — payout coerente com o teto (versão 1.2, decisão do Marcos de 27/12/2026)
 
+Versão do método: 2.2.0.
+
 Quando o teto do PIB atua (`g_r < g_r_bruto`), o payout observado deixa de ser compatível com o crescimento projetado. A lente passa a usar,
 como a de bancos já faz:
 

@@ -147,6 +147,33 @@ for _nome in ("Graham", "Lynch"):
     )
 
 
+# Fase 4B, decisões do Marcos de 27/12/2026.
+CHANGELOG["Graham"] += (
+    Mudanca(
+        "2.2.0",
+        "LPA e VPA na base de ações do preço; fator oficial B3 em qualquer tamanho; aviso se as ações crescem mais de 10% sem fator",
+    ),
+)
+CHANGELOG["Lynch"] += (
+    Mudanca(
+        "2.2.0",
+        "LPA na base de ações do preço; fator oficial B3 em qualquer tamanho; abstém se as ações crescem mais de 10% sem fator",
+    ),
+)
+CHANGELOG["Gordon"] += (
+    Mudanca(
+        "2.2.0",
+        "ficha 1.2: payout coerente com o crescimento limitado pelo teto do PIB, com abstenção abaixo de 20%; evento em ações depois do último documento abstém; aviso do ano-base de 2025",
+    ),
+)
+CHANGELOG["Bancos"] += (
+    Mudanca(
+        "1.2.0",
+        "evento em ações depois do último documento abstém; a fórmula não muda",
+    ),
+)
+
+
 def validar(
     metodos: tuple[ValuationMethod, ...], changelog: dict[str, tuple[Mudanca, ...]]
 ) -> None:

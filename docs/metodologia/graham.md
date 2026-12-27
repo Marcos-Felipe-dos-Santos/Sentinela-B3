@@ -134,7 +134,7 @@ ações do último documento não puderem ser comparadas com as do exercício fi
 
 ## Fase 4B — eventos de até 10% (decisão do Marcos de 27/12/2026)
 
-Substitui, no §3 e no §8, a dispensa de ajuste para razões em (0,9; 1,1):
+Versão do método: 2.2.0. Substitui, no §3 e no §8, a dispensa de ajuste para razões em (0,9; 1,1):
 
 - evento oficial da B3 dentro de um par de exercícios leva o fator oficial em qualquer tamanho; as bonificações pequenas se acumulam;
 - num par em (0,9; 1,1), a falta de evento ou um evento que não se possa provar (junto do encerramento, em outra espécie, ou com razão

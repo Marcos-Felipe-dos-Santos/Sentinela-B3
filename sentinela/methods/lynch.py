@@ -27,7 +27,7 @@ class LynchParams:
 
 class Lynch(ValuationMethod):
     nome = "Lynch"
-    version = "2.1.0"
+    version = "2.2.0"
     regime = Regime.NOMINAL
     requires = ("lpa", "crescimento_lpa", "perfil")
     assumptions = (

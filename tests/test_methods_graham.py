@@ -28,7 +28,7 @@ def test_formula_externa_da_ficha_2_0():
     assert r.valor.valor == pytest.approx(37.94733192202055)
     assert r.obter("lpa_medio_normalizado") == BRL(3.2)
     assert r.obter("vpa_final") == BRL(20)
-    assert (r.metodo, r.versao) == ("Graham", "2.1.0")
+    assert (r.metodo, r.versao) == ("Graham", "2.2.0")
 
 
 @pytest.mark.parametrize("pl", [-10, 0, 3, 7, 25, 80, 1000])
@@ -50,7 +50,7 @@ def test_insumo_nao_positivo_abstem_se(campo, valor):
     r = _graham(**{campo: BRL(valor)})
     assert isinstance(r, Abstention)
     assert "≤ 0" in r.motivo
-    assert (r.metodo, r.versao) == ("Graham", "2.1.0")
+    assert (r.metodo, r.versao) == ("Graham", "2.2.0")
 
 
 @pytest.mark.parametrize("campo", ["lpa", "vpa"])
@@ -68,7 +68,7 @@ def test_resultado_que_estoura_para_infinito_abstem_se():
 
 def test_metadados_e_sem_rede_relogio_ou_parametro_legado():
     g = Graham()
-    assert g.version == "2.1.0"
+    assert g.version == "2.2.0"
     assert g.regime is Regime.SEM_TAXA
     assert g.requires == ("lpa", "vpa")
     assert g.applies_to == frozenset({AssetType.STOCK, AssetType.UNIT})

@@ -162,14 +162,14 @@ def test_changelog_tem_a_1_0_0():
     for nome in NOMES:
         mudancas = registry.CHANGELOG[nome]
         esperado = {
-            "Graham": ["1.0.0", "1.1.0", "1.2.0", "2.0.0", "2.1.0"],
+            "Graham": ["1.0.0", "1.1.0", "1.2.0", "2.0.0", "2.1.0", "2.2.0"],
             "Bazin": ["1.0.0", "1.0.1", "2.0.0", "2.1.0"],
-            "Lynch": ["1.0.0", "1.1.0", "2.0.0", "2.1.0"],
-            "Gordon": ["1.0.0", "1.1.0", "2.0.0", "2.1.0"],
+            "Lynch": ["1.0.0", "1.1.0", "2.0.0", "2.1.0", "2.2.0"],
+            "Gordon": ["1.0.0", "1.1.0", "2.0.0", "2.1.0", "2.2.0"],
             "P/VP do FII": ["1.0.0", "1.1.0", "1.2.0", "1.3.0"],
             "Rendimento do FII": ["1.0.0", "2.0.0", "2.1.0"],
-            "Bancos": ["1.0.0", "1.1.0"],
-        }[nome]  # F2A-21, F2A-25 e F2B-4
+            "Bancos": ["1.0.0", "1.1.0", "1.2.0"],
+        }[nome]  # F2A-21, F2A-25, F2B-4 e Fase 4B
         assert [m.version for m in mudancas] == esperado
         assert mudancas[0].descricao == (
             "ficha bancos1.1: lente nova de P/VP justificado em regime real; sem consumidor no motor"
@@ -186,7 +186,7 @@ def test_nomes_sao_unicos():
 
 def test_validar_rejeita_registro_inconsistente():
     g = registry.obter("Graham")
-    ok = {"Graham": (registry.Mudanca("2.1.0", "x"),)}
+    ok = {"Graham": (registry.Mudanca("2.2.0", "x"),)}
     registry.validar((g,), ok)
     with pytest.raises(ValueError, match="repetido"):
         registry.validar((g, g), ok)

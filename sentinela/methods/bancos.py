@@ -30,7 +30,7 @@ class BancosParams:
 
 class Bancos(ValuationMethod):
     nome = "Bancos"
-    version = "1.1.0"
+    version = "1.2.0"
     regime = Regime.REAL
     requires = (
         "documento_contabil",

@@ -81,7 +81,7 @@ def test_lpa_nao_positivo_abstem(lpa):
     r = Gordon().calcular(_inputs_ficha(lpa=BRL(lpa)), PARAMS)
     assert isinstance(r, Abstention)
     assert r.motivo == "LPA não positivo"
-    assert (r.metodo, r.versao) == ("Gordon", "2.1.0")
+    assert (r.metodo, r.versao) == ("Gordon", "2.2.0")
 
 
 def test_premissas_exigem_lpa_positivo_sem_fallback():
@@ -189,7 +189,7 @@ def test_vale_para_qualquer_perfil():
 
 def test_metadados():
     m = Gordon()
-    assert m.nome == "Gordon" and m.version == "2.1.0"
+    assert m.nome == "Gordon" and m.version == "2.2.0"
     assert m.regime is Regime.REAL
     assert "selic" not in m.requires and "dy" not in m.requires
     assert m.applies_to == frozenset({AssetType.STOCK, AssetType.UNIT})

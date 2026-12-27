@@ -34,7 +34,7 @@ def test_exemplo_independente_aprovado_m_1():
     assert r.valor.valor == pytest.approx(41.472)
     assert r.obter("g") == RateNominal(0.2)
     assert r.obter("pl_justo") == Ratio(20)
-    assert (r.metodo, r.versao) == ("Lynch", "2.1.0")
+    assert (r.metodo, r.versao) == ("Lynch", "2.2.0")
 
 
 @pytest.mark.parametrize(
@@ -87,7 +87,7 @@ def test_resultado_que_estoura_para_infinito_abstem_se():
     r = _lynch(lpa=BRL(1e308))
     assert isinstance(r, Abstention)
     assert r.motivo == "resultado não finito"
-    assert (r.metodo, r.versao) == ("Lynch", "2.1.0")
+    assert (r.metodo, r.versao) == ("Lynch", "2.2.0")
 
 
 def test_metadados():

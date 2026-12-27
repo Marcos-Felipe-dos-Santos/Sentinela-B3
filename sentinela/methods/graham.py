@@ -26,7 +26,7 @@ class GrahamParams:
 
 class Graham(ValuationMethod):
     nome = "Graham"
-    version = "2.1.0"
+    version = "2.2.0"
     regime = Regime.SEM_TAXA
     requires = ("lpa", "vpa")
     assumptions = (
