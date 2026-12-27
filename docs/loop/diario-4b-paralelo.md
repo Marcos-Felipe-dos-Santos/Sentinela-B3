@@ -121,6 +121,13 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
   de 20%.
 - **Efeito no banco real:** sem medir até o fim do piloto.
 
+### Terceira revisão independente (`904d080..bdbbffd`), 27/12/2026
+- Nenhum achado alto ou médio; golden conferido campo a campo e junção com a interface sem conflito. Dois achados baixos, abertos:
+  1. Evento de até 10% aprovado antes da entrega do documento aciona a comparação do lucro ÷ ações com o LPA; se ela diverge mais de 10%, Graham
+     e Lynch se abstêm, e sem o evento calculariam. Só perde valor. Medir no banco real antes de mudar.
+  2. O alerta de teto do Gordon vai só para `riscos`, que o fechamento não grava, e a `janela` não traz o payout projetado. A correção muda a
+     `janela`, que está no golden: exige nova autorização para regravar. Fazer na junção.
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos
