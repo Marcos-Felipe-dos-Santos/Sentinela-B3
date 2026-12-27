@@ -612,3 +612,125 @@ def concentracao(fechamento: Mapping) -> dict[str, Any]:
     if fechamento["digest"] is None:
         return {"motivo": fechamento["motivo_digest"]}
     return _risco(fechamento["digest"])
+
+
+# --- Risco da carteira -----------------------------------------------------------------------
+
+
+def _pontos_percentuais(valor: object) -> str:
+    return numero(valor, 1) + " p.p."
+
+
+# campo do relatório, nome na tela, chave do valor e formato
+METRICAS = (
+    ("volatilidade", "Volatilidade anual", "valor", razao_pct),
+    ("drawdown", "Maior queda", "valor", razao_pct),
+    ("correlacao_ibovespa", "Correlação com o Ibovespa", "valor", numero),
+    ("sensibilidade_juros", "Juros reais, +1 p.p.", "coeficiente_pp", _pontos_percentuais),
+)  # fmt: skip
+
+
+def _detalhe_da_metrica(campo: str, metrica: Mapping) -> str:
+    if campo == "sensibilidade_juros":
+        return f"R² {numero(metrica['r2'])}, {metrica['n']} semanas"
+    return f"{metrica['n']} pregões"
+
+
+def _metricas(quadro: Mapping) -> list[dict[str, Any]]:
+    """As quatro medidas de um ativo ou da carteira: número pronto ou motivo."""
+    medidas = []
+    for campo, nome, chave, formato in METRICAS:
+        metrica = quadro[campo]
+        motivo = metrica["motivo"]
+        if motivo is None and not _finito(metrica[chave]):
+            motivo = "número fora do formato esperado"
+        medidas.append(
+            {
+                "nome": nome,
+                "motivo": motivo,
+                "valor": None if motivo else formato(metrica[chave]),
+                "detalhe": None if motivo else _detalhe_da_metrica(campo, metrica),
+            }
+        )
+    return medidas
+
+
+def _motivos(ativos: list[dict]) -> list[dict[str, str]]:
+    """Cada motivo uma vez, com os ativos e as medidas que ele deixou sem valor."""
+    por_motivo: dict[str, dict[str, list[str]]] = {}
+    for ativo_ in ativos:
+        for medida in ativo_["medidas"]:
+            if medida["motivo"]:
+                casos = por_motivo.setdefault(medida["motivo"], {})
+                casos.setdefault(ativo_["ticker"], []).append(medida["nome"])
+    return [
+        {
+            "motivo": motivo,
+            "casos": "; ".join(
+                f"{t} ({', '.join(nomes)})" for t, nomes in casos.items()
+            ),
+        }
+        for motivo, casos in por_motivo.items()
+    ]
+
+
+def _matriz(correlacoes: Mapping, tickers: list[str]) -> dict[str, Any] | None:
+    """A matriz dos ativos com ao menos um par calculado; os demais ficam listados fora."""
+    pares = {
+        frozenset(par.split("|")): c
+        for par, c in correlacoes.items()
+        if c["motivo"] is None and _finito(c["valor"])
+    }
+    if not correlacoes:
+        return None
+    dentro = [t for t in tickers if any(t in par for par in pares)]
+
+    def celula(a: str, b: str) -> dict[str, Any]:
+        par = pares.get(frozenset((a, b)))
+        if a == b or par is None:
+            return {"valor": None, "mesmo": a == b, "tom": None}
+        # O tom acompanha só a força da relação, de 0 a 4; o sinal está no número.
+        tom = min(4, int(5 * abs(par["valor"])))
+        return {"valor": par["valor"], "mesmo": False, "tom": tom}
+
+    contagens = [c["n"] for c in pares.values()]
+    return {
+        "tickers": dentro,
+        "linhas": [
+            {"ticker": a, "celulas": [celula(a, b) for b in dentro]} for a in dentro
+        ],
+        "fora": [t for t in tickers if t not in dentro],
+        "minimo": min(contagens, default=None),
+        "maximo": max(contagens, default=None),
+    }
+
+
+def risco(lido: Mapping, atuais: list[str]) -> dict[str, Any]:
+    """O relatório de risco gravado; `atuais` são os tickers da carteira de agora."""
+    if lido["motivo"]:
+        return {"dia": lido["dia"], "motivo": lido["motivo"]}
+    relatorio = lido["relatorio"]
+    try:
+        carteira_ = relatorio["carteira"]
+        if carteira_.get("motivo"):
+            return {"dia": lido["dia"], "motivo": carteira_["motivo"]}
+        ativos = [
+            {"ticker": t, "medidas": _metricas(quadro)}
+            for t, quadro in relatorio["ativos"].items()
+        ]
+        fora = relatorio["concentracao"]["fora_do_escopo"]
+        calculados = {a["ticker"] for a in ativos} | {f["ticker"] for f in fora}
+        return {
+            "dia": lido["dia"],
+            "motivo": None,
+            "janela": relatorio["janela"],
+            "carteira": _metricas(carteira_),
+            "ativos": ativos,
+            "motivos": _motivos(ativos),
+            "matriz": _matriz(relatorio["correlacoes"], [a["ticker"] for a in ativos]),
+            "fora": [f"{f['ticker']}: {f['motivo']}" for f in fora],
+            "entraram": sorted(set(atuais) - calculados),
+            "sairam": sorted(calculados - set(atuais)),
+        }
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return {"dia": lido["dia"], "motivo": "relatório fora do formato esperado"}

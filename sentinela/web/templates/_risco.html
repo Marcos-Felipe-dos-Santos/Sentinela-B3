@@ -1,0 +1,44 @@
+{% if q.motivo %}
+<p>Indisponível{% if q.dia %} em {{ q.dia | data }}{% endif %}: {{ q.motivo }}.</p>
+{% else %}
+<p>Calculado em <strong>{{ q.dia | data }}</strong>, com {{ q.janela.pregoes }} pregões, de {{ q.janela.inicio | data }} a {{ q.janela.fim | data }}. Mudanças feitas depois na carteira não estão aqui.</p>
+{% if q.entraram or q.sairam %}<p class="aviso">A carteira mudou desde esse cálculo.{% if q.entraram %} Falta: {{ q.entraram | join(", ") }}.{% endif %}{% if q.sairam %} Já saiu: {{ q.sairam | join(", ") }}.{% endif %}</p>{% endif %}
+<h3>A carteira inteira</h3>
+<div class="lentes medidas">{% for m in q.carteira %}
+<article{% if m.motivo %} class="sem-valor"{% endif %}><h4>{{ m.nome }}</h4>
+{% if m.motivo %}<p class="abstencao"><strong>Sem valor</strong>{{ m.motivo }}</p>
+{% else %}<p class="valor">{{ m.valor }}<span class="detalhe">{{ m.detalhe }}</span></p>{% endif %}</article>
+{% endfor %}</div>
+<p class="nota">Simula os pesos do dia do cálculo mantidos em toda a janela. Não é o retorno que você teve. Só há valor quando todos os ativos têm histórico nos mesmos pregões.</p>
+
+<h3>Cada ativo</h3>
+<div class="rolagem"><table class="empilha largos">
+<thead><tr><th>Ativo</th>{% for m in q.carteira %}<th class="num">{{ m.nome }}</th>{% endfor %}</tr></thead>
+<tbody>{% for x in q.ativos %}
+<tr><th scope="row" class="ticker">{{ x.ticker }}</th>{% for m in x.medidas %}<td class="num" data-rotulo="{{ m.nome }}">{% if m.motivo %}<span class="vazio">sem valor</span>{% else %}{{ m.valor }}<span class="detalhe">{{ m.detalhe }}</span>{% endif %}</td>{% endfor %}</tr>
+{% endfor %}</tbody></table></div>
+{% if q.motivos %}<details><summary>Por que há medidas sem valor</summary><ul class="simples">{% for x in q.motivos %}<li>{{ x.casos }}: {{ x.motivo }}.</li>{% endfor %}</ul></details>{% endif %}
+{% if q.fora %}<h3>Fora do cálculo</h3><ul class="simples">{% for x in q.fora %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+
+{% if q.matriz %}
+<h3>Correlação entre os ativos</h3>
+{% if q.matriz.tickers %}
+<div class="rolagem"><table class="matriz">
+<thead><tr><th><span class="so-leitor">Ativo</span></th>{% for t in q.matriz.tickers %}<th scope="col">{{ t }}</th>{% endfor %}</tr></thead>
+<tbody>{% for x in q.matriz.linhas %}
+<tr><th scope="row">{{ x.ticker }}</th>{% for c in x.celulas %}{% if c.mesmo %}<td class="mesmo"><span class="so-leitor">o próprio ativo</span></td>{% elif c.valor is none %}<td class="vazio">sem valor</td>{% else %}<td class="tom-{{ c.tom }}">{{ c.valor | numero }}</td>{% endif %}{% endfor %}</tr>
+{% endfor %}</tbody></table></div>
+<p class="nota">Cor mais forte é relação mais forte, para cima ou para baixo. Cada par usa {% if q.matriz.minimo == q.matriz.maximo %}{{ q.matriz.minimo }}{% else %}de {{ q.matriz.minimo }} a {{ q.matriz.maximo }}{% endif %} pregões em comum.</p>
+{% endif %}
+{% if q.matriz.fora %}<p>Sem pares com histórico suficiente: {{ q.matriz.fora | join(", ") }}.</p>{% endif %}
+{% endif %}
+
+<details><summary>Como ler estas medidas</summary>
+<dl class="ficha">
+<div><dt>Volatilidade anual</dt><dd>O quanto o retorno diário oscila, em base anual. Maior é mais oscilação, para os dois lados.</dd></div>
+<div><dt>Maior queda</dt><dd>A maior perda entre um topo e o ponto mais baixo depois dele, dentro do período.</dd></div>
+<div><dt>Correlação</dt><dd>Vai de −1 a 1. Perto de 1, os dois costumam andar juntos. Perto de 0, não há relação clara.</dd></div>
+<div><dt>Juros reais, +1 p.p.</dt><dd>Quanto o retorno semanal variou, em pontos percentuais, nas semanas em que a taxa da NTN-B subiu 1 ponto, descontado o Ibovespa. O R² vai de 0 a 1 e diz quanto o modelo inteiro explica. É associação histórica, não previsão, e outros fatores podem estar por trás dela.</dd></div>
+</dl></details>
+<p class="nota">Descreve o passado, não sugere alocação.</p>
+{% endif %}

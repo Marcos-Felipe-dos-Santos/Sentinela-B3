@@ -28,6 +28,7 @@ from sentinela.api import app as api
 from sentinela.api import leitura
 from sentinela.domain import ticker as ticker_b3
 from sentinela.web import carteira, sob_demanda, visao
+from sentinela.web import risco as risco_web
 
 PASTA = Path(__file__).parent
 DIAS_NO_SELETOR = 90
@@ -45,10 +46,10 @@ TITULOS_DE_ERRO = {
     400: "Pedido inválido",
     403: "Pedido recusado",
     404: "Não encontrado",
-    409: "Análise não iniciada",
+    409: "Cálculo não iniciado",
     413: "Pedido inválido",
     422: "Pedido inválido",
-    502: "Análise sem resultado",
+    502: "Cálculo sem resultado",
     503: "Banco indisponível",
 }
 
@@ -105,11 +106,12 @@ def criar_app(
     *,
     hoje: Callable[[], date] = api.hoje_local,
     analisar: Callable[[str], dict] | None = None,
+    calcular_risco: Callable[[Path, Path], None] | None = None,
 ) -> FastAPI:
     """A API com as telas; no banco, só o cadastro da carteira escreve.
 
     `analisar(ticker)` é a análise na hora: só o POST do botão a chama, uma de cada vez. Sem ela,
-    o botão não aparece.
+    o botão não aparece. `calcular_risco(banco, saida)` segue a mesma regra na carteira.
     """
     app = api.criar_app(banco, saida, hoje=hoje)
     app.mount("/static", StaticFiles(directory=PASTA / "static"), name="static")
@@ -159,6 +161,7 @@ def criar_app(
         return _erro(request, 422, "o endereço tem um valor fora do formato esperado")
 
     em_analise = Lock()
+    em_calculo = Lock()
 
     def _comum(conn, dia: str, estado: str) -> dict:
         """O que toda página de um dia tem: a faixa e o seletor de dias."""
@@ -196,6 +199,14 @@ def criar_app(
             busca=busca, situacao=situacao, fora=fora, filtros=visao.FILTROS, **comum,
         )  # fmt: skip
 
+    def _fora_do_fechamento() -> None:
+        with leitura.abrir(banco) as conn:
+            recente = leitura.situacao(conn, hoje())["mais_recente"]
+        if recente == {"dia": hoje().isoformat(), "estado": "iniciado"}:
+            raise HTTPException(
+                409, "o fechamento de hoje está em andamento; espere terminar"
+            )
+
     def _historico(conn, ticker: str, lente: str) -> dict:
         return visao.historico(
             leitura.historico_do_ativo(conn, ticker, lente, LINHAS_DO_HISTORICO)
@@ -227,12 +238,7 @@ def criar_app(
         codigo = api.validar_ticker(ticker)
         if analisar is None:
             raise HTTPException(404, "análise na hora desligada neste servidor")
-        with leitura.abrir(banco) as conn:
-            recente = leitura.situacao(conn, hoje())["mais_recente"]
-        if recente == {"dia": hoje().isoformat(), "estado": "iniciado"}:
-            raise HTTPException(
-                409, "o fechamento de hoje está em andamento; espere terminar"
-            )
+        _fora_do_fechamento()
         if not em_analise.acquire(blocking=False):
             raise HTTPException(409, "já há uma análise em andamento; espere terminar")
         try:
@@ -245,6 +251,30 @@ def criar_app(
         return _pagina(
             "_analise.html" if parcial else "analise.html", n=visao.analise(resultado)
         )
+
+    def _risco(posicoes: dict) -> dict:
+        atuais = [p["ticker"] for p in posicoes["posicoes"]]
+        return visao.risco(leitura.relatorio_de_risco(saida), atuais)
+
+    @app.post("/carteira/risco", response_class=HTMLResponse, include_in_schema=False)
+    def risco_na_hora(request: Request):
+        if not _da_propria_pagina(request):
+            raise HTTPException(403, "o cálculo só começa pelo botão desta aplicação")
+        if calcular_risco is None:
+            raise HTTPException(404, "cálculo do risco desligado neste servidor")
+        _fora_do_fechamento()
+        if not em_calculo.acquire(blocking=False):
+            raise HTTPException(409, "já há um cálculo em andamento; espere terminar")
+        try:
+            calcular_risco(banco, saida)
+        except risco_web.CalculoFalhou as erro:
+            raise HTTPException(502, str(erro)) from erro
+        finally:
+            em_calculo.release()
+        if request.headers.get("hx-request") != "true":
+            return RedirectResponse("/carteira#risco", 303)
+        with leitura.abrir(banco) as conn:
+            return _pagina("_risco.html", q=_risco(leitura.carteira(conn)))
 
     cadastro = carteira.Cadastro(banco)
 
@@ -261,7 +291,7 @@ def criar_app(
         return _pagina(
             "carteira.html", codigo, aba="carteira", p=visao.carteira(posicoes), dia=dia,
             risco=risco, erro=erro, feito=feito, chave=cadastro.nova_chave(),
-            recusada=saida_recusada,
+            recusada=saida_recusada, q=_risco(posicoes), pode_calcular=calcular_risco is not None,
             digitado={"ticker": "", "quantidade": "", "preco": ""} | (digitado or {}),
         )  # fmt: skip
 

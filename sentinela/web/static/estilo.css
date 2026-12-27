@@ -107,6 +107,21 @@ section { margin-top: 3rem; }
 .cadastro input { width: 100%; }
 #ticker { text-transform: uppercase; }
 
+#risco form { margin-bottom: 1.5rem; }
+#risco form .nota { margin: .6rem 0 0; }
+#risco details { margin-bottom: 1rem; }
+.medidas h4 { margin: 0 0 .4rem; }
+.medidas .abstencao { font-size: .875rem; margin: 0; }
+.matriz { width: auto; font-variant-numeric: tabular-nums; border-collapse: separate; border-spacing: 2px; }
+.matriz th, .matriz td { padding: .6rem .5rem; border: 0; text-align: center; white-space: nowrap; }
+.matriz td { min-width: 4.5rem; border-radius: 4px; background: var(--folha); }
+.matriz tbody th { position: sticky; left: 0; padding-right: .75rem; background: var(--fundo); text-align: left; }
+.matriz .mesmo { background: var(--linha); }
+.matriz .tom-1 { background: light-dark(#dbe9ee, #17343f); }
+.matriz .tom-2 { background: light-dark(#b4d1db, #1f4957); }
+.matriz .tom-3 { background: var(--suave); }
+.matriz .tom-4 { background: var(--acao); color: var(--sobre-acao); }
+
 form { margin: 0; }
 label { font-size: .875rem; color: var(--apoio); }
 .cabeca label { color: var(--clara-apoio); }
@@ -276,6 +291,8 @@ button:disabled { opacity: .6; cursor: progress; }
   .empilha td::before { content: attr(data-rotulo); position: absolute; left: 0; color: var(--apoio); font-size: .875rem; }
   .empilha tr td.num { text-align: left; }
   .empilha tr td.peso-da-posicao { padding-left: 6rem; }
+  .empilha.largos td { padding-left: 12rem; }
+  .empilha.largos .num { white-space: normal; }
   .empilha tr td.remover { padding-left: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {

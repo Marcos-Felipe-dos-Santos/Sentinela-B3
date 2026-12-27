@@ -35,6 +35,8 @@ MOTIVO_AVISOS = (
 MOTIVO_NAO_ANALISADO = "ativo sem registro neste fechamento"
 MOTIVO_SEM_CONTAGENS = "contagens do dia não gravadas"
 
+MOTIVO_SEM_RELATORIO = "o risco da carteira ainda não foi calculado"
+
 _COLUNAS_DO_DIA = (
     "dia, estado, as_of, inicio, fim, janela, retroativo, versao_codigo, contagens_json"
 )
@@ -384,3 +386,28 @@ def carteira(conn: sqlite3.Connection) -> dict[str, Any]:
             }
         )
     return {"pregao": pregao, "posicoes": posicoes}
+
+
+def relatorio_de_risco(saida: Path) -> dict[str, Any]:
+    """O relatório de risco mais novo, `<saida>/risco/relatorio-<D>.json`, ou o motivo.
+
+    Quem grava é `sentinela.cli risco`. Um arquivo ilegível não é trocado pelo anterior.
+    """
+    dias = []
+    for arquivo in (saida / "risco").glob("relatorio-*.json"):
+        texto = arquivo.stem.removeprefix("relatorio-")
+        try:
+            if date.fromisoformat(texto).isoformat() == texto:
+                dias.append(texto)
+        except ValueError:
+            continue
+    if not dias:
+        return {"dia": None, "relatorio": None, "motivo": MOTIVO_SEM_RELATORIO}
+    dia = max(dias)
+    try:
+        relatorio = _objeto(
+            (saida / "risco" / f"relatorio-{dia}.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError) as erro:
+        return {"dia": dia, "relatorio": None, "motivo": f"relatório ilegível: {erro}"}
+    return {"dia": dia, "relatorio": relatorio, "motivo": None}

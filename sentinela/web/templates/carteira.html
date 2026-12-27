@@ -61,4 +61,18 @@
 {{ c.quadro(risco) }}
 </section>
 </div>
+
+<section id="risco">
+<h2>Oscilação, correlação e juros</h2>
+{% if pode_calcular %}
+<form method="post" action="/carteira/risco" hx-post="/carteira/risco" hx-target="#medidas" hx-disabled-elt="find button">
+<button>Calcular com a carteira atual</button>
+<span class="espera" role="status">Calculando. Pode demorar alguns minutos.</span>
+<p class="nota">Usa só o que já está gravado no banco, sem consultar a internet e sem mudar o fechamento.</p>
+</form>
+{% endif %}
+<div id="medidas" aria-live="polite">
+{% include "_risco.html" %}
+</div>
+</section>
 {% endblock %}

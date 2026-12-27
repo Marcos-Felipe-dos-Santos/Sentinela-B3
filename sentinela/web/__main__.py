@@ -8,7 +8,7 @@ from pathlib import Path
 import uvicorn
 
 from sentinela.data.store import unico
-from sentinela.web import sob_demanda
+from sentinela.web import conferir, risco, sob_demanda
 from sentinela.web.app import criar_app
 
 
@@ -17,12 +17,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--banco", type=Path, default=Path(unico.BANCO_UNICO))
     parser.add_argument("--saida", type=Path, default=Path("outputs"))
     parser.add_argument("--porta", type=int, default=8000)
+    parser.add_argument(
+        "--conferir", action="store_true",
+        help="abre todas as telas com este banco, sem gravar, e diz o que falha ou falta",
+    )  # fmt: skip
     args = parser.parse_args(argv)
-    uvicorn.run(
-        criar_app(args.banco, args.saida, analisar=sob_demanda.analisar_em_processo),
-        host="127.0.0.1",
-        port=args.porta,
+    if args.conferir:
+        return conferir.main(args.banco, args.saida)
+    app = criar_app(
+        args.banco,
+        args.saida,
+        analisar=sob_demanda.analisar_em_processo,
+        calcular_risco=risco.calcular_em_processo,
     )
+    uvicorn.run(app, host="127.0.0.1", port=args.porta)
     return 0
 
 
