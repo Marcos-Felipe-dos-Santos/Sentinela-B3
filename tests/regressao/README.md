@@ -40,6 +40,7 @@ Origem: auditoria completa de 22/12/2026. Itens e limites em `docs/loop/diario-4
 | BUG-4B-11 | Gordon e Bancos na base antiga entre um desdobramento e o documento que o mostra | Revisão independente de 27/12/2026 | Evento oficial depois do último documento abstém as duas lentes | `test_bug_4b_11_gordon_e_bancos_na_base_antiga.py` | F4B-03 | corrigido |
 | BUG-4B-12 | Gordon mantém o payout observado quando o teto do PIB corta o crescimento, e o valor sai baixo | Auditoria de 22/12/2026 | Payout projetado = 1 − g nominal ÷ ROE; observado abaixo de 20% com o teto abstém | `test_bug_4b_12_gordon_payout_com_teto.py` | Decisão de 27/12/2026 | corrigido |
 | BUG-4B-13 | Gordon projeta o payout de 2025, atípico pela Lei 15.270, sem avisar | Decisão de método de 27/12/2026 | Aviso com a mediana de 2021 a 2024; o valor não muda | `test_bug_4b_13_ano_base_atipico.py` | Decisão de 27/12/2026 | corrigido |
+| BUG-4B-14 | Bonificações de até 10% por ano passam sem ajuste e se acumulam na janela de Graham e Lynch | Auditoria de 22/12/2026 | Fator oficial em qualquer tamanho; sem ele e com a base mais de 10% maior, Lynch abstém e Graham avisa | `test_bug_4b_14_bonificacoes_pequenas.py` | Decisão de 27/12/2026 | corrigido |
 
 ## Registro
 

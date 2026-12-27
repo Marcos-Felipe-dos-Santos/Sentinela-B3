@@ -17,9 +17,14 @@ from sentinela.data.fatores_acoes_b3 import (
     fatores_da_relacao,
     relacao_por_publicacao,
 )
+from sentinela.data.proventos_b3 import ler_data
 from sentinela.data.series_cvm import _meses
 
 FUSO = ZoneInfo("America/Sao_Paulo")
+CRESCIMENTO_MAXIMO_SEM_FATOR = 1.1
+MOTIVO_BASE_ACUMULADA = (
+    "ações cresceram {pct:.0%} em cinco exercícios sem evento oficial B3 que explique"
+)
 AVISO_DFP_NAO_ENTREGUE = (
     "demonstração anual de {usada} em uso: a de {esperada} ainda não foi entregue à CVM"
 )
@@ -86,7 +91,11 @@ def fatores_da_base(
         for i in range(1, len(quantidades))
         if not 0.9 < quantidades[i] / quantidades[i - 1] < 1.1
     ]
-    if not incompativeis:
+    # Decisão de 27/12/2026: a bonificação de até 10% também leva o fator oficial.
+    com_evento = isinstance(reconciliacao, Mapping) and any(
+        par.get("fator") != 1 for par in reconciliacao.get("evidencias") or ()
+    )
+    if not incompativeis and not com_evento:
         return {str(e["exercicio"]): 1.0 for e in registros}
     if not isinstance(reconciliacao, Mapping):
         raise TypeError("base de ações incompatível sem fator oficial B3")
@@ -105,6 +114,23 @@ def fatores_da_base(
             raise ValueError("fator oficial de evento não positivo")
         resultado[str(e["exercicio"])] = fator
     return resultado
+
+
+def _eventos_do_par(reconciliacao: Mapping, i: int) -> list:
+    evidencias = reconciliacao.get("evidencias") or ()
+    return evidencias[i]["eventos"] if i < len(evidencias) else []
+
+
+def _so_depois_da_entrega(eventos: list, fator: float, entrega: date) -> bool:
+    """Evento pequeno aprovado depois da entrega: o LPA publicado não pode já incluí-lo.
+
+    Até 10%, o lucro ÷ ações não distingue o evento de recompra ou de média ponderada.
+    """
+    return (
+        bool(eventos)
+        and 0.9 < fator < 1.1
+        and all(ler_data(e.get("approvedOn")) > entrega for e in eventos)
+    )
 
 
 def entradas(dados: Mapping, instante: datetime) -> dict:
@@ -179,7 +205,17 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
                 if e is registros[-1]
                 else fator / _numero(fatores[str(registros[i + 1]["exercicio"])])
             )
-            falta = fator_do_lpa(e, seguinte, por_papel)
+            falta = (
+                seguinte
+                if _so_depois_da_entrega(
+                    base_do_preco["eventos"]
+                    if e is registros[-1]
+                    else _eventos_do_par(reconciliacao, i),
+                    seguinte,
+                    date.fromisoformat(prov["data_entrega"]),
+                )
+                else fator_do_lpa(e, seguinte, por_papel)
+            )
             lpas.append(_numero(e.get("lpa")) / (fator * ate_o_preco) * (seguinte / falta))
             meses.append(fim.strftime("%Y-%m"))
     except (ValueError, TypeError, KeyError, OverflowError) as erro:
@@ -206,6 +242,18 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
         meta["avisos"].append(
             "LPA e VPA ajustados por evento oficial B3 depois do exercício"
         )
+    motivos_dos_pares = [
+        par["motivo"] for par in reconciliacao.get("evidencias") or () if par.get("motivo")
+    ]
+    if motivos_dos_pares:
+        meta["avisos"].append(
+            f"evento em ações dentro da janela não aplicado: {motivos_dos_pares[0]}"
+        )
+    sem_fator = reconciliacao.get("crescimento_sem_fator", 1)
+    base_acumulada = None
+    if sem_fator > CRESCIMENTO_MAXIMO_SEM_FATOR:
+        base_acumulada = MOTIVO_BASE_ACUMULADA.format(pct=sem_fator - 1)
+        meta["avisos"].append(base_acumulada)
     if registros[-1]["exercicio"] == dia.year - 2:
         meta["avisos"].append(
             AVISO_DFP_NAO_ENTREGUE.format(usada=dia.year - 2, esperada=dia.year - 1)
@@ -217,6 +265,8 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
             f"evento em ações entre a DFP e o preço não conferido: {base_do_preco['motivo']}"
         )
     try:
+        if base_acumulada:
+            raise ValueError(base_acumulada)
         if lpas[0] <= 0 or lpas[-1] <= 0:
             raise ValueError("CAGR exige extremos positivos")
         crescimento = (lpas[-1] / lpas[0]) ** 0.25 - 1

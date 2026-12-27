@@ -131,3 +131,21 @@ A fórmula não muda. Além dos pares de exercícios, a compatibilidade da base 
 
 Revisão de 27/12/2026: com a relação da B3 velha ou recusada, valem os eventos que o banco já conhece, com aviso no resultado. Se as
 ações do último documento não puderem ser comparadas com as do exercício final, a lente se abstém.
+
+## Fase 4B — eventos de até 10% (decisão do Marcos de 27/12/2026)
+
+Substitui, no §3 e no §8, a dispensa de ajuste para razões em (0,9; 1,1):
+
+- evento oficial da B3 dentro de um par de exercícios leva o fator oficial em qualquer tamanho; as bonificações pequenas se acumulam;
+- num par em (0,9; 1,1), a falta de evento ou um evento que não se possa provar (junto do encerramento, em outra espécie, ou com razão
+  residual fora de (0,9; 1,1)) mantém o fator 1, com aviso no segundo caso. Fora de (0,9; 1,1) continua a abstenção sem fator;
+- crescimento sem fator = (ações do último exercício ÷ ações do primeiro) ÷ produto dos fatores aplicados. Acima de 1,1, o
+  valor sai com aviso, porque o erro da média é pequeno;
+- queda de ações é recompra e não abstém;
+- evento de até 10% aprovado depois da entrega do documento não pode estar no LPA publicado: vale o fator inteiro, sem a comparação do
+  lucro ÷ ações, que nesse tamanho não se distingue de recompra ou de média ponderada.
+
+Exemplo sintético: ações 100; 105; 110,25; 115,7625; 121,550625 e LPA corrigidos pelo IPCA de 1,2; 2,3; 3,3; 4,2; 5. Com as quatro
+bonificações oficiais de 5%, cada LPA é dividido por 1,05 elevado aos anos que faltam: média de 2,993, contra 3,2 sem ajuste.
+
+Limite: a B3 só devolve eventos recentes. Sem eles, um aumento de ações por oferta também entra na conta acima.

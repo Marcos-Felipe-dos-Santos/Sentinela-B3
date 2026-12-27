@@ -109,6 +109,18 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
   soma dos dois trechos, e o aviso da DFP não entregue vai também ao resultado de Graham e Lynch.
 - **4, a medir:** validade de 14 dias sem folga. Com o item 1, o atraso passa a tirar só o Bazin.
 
+### Três decisões de método, aprovadas pelo Marcos em 27/12/2026 (BUG-4B-12 a BUG-4B-14)
+- **Payout do Gordon:** com o teto do PIB, payout projetado = 1 − g nominal ÷ ROE; observado abaixo de 20% abstém. Ficha Gordon 1.2.
+- **Ano-base de 2025:** só aviso, com a mediana de 2021 a 2024; o valor não muda.
+- **Bonificações de até 10%:** fator oficial em qualquer tamanho; sem ele e com a base mais de 10% maior, o Lynch se abstém e o Graham avisa.
+- **Conferido com DFPs reais, sem a relação da B3:** AXIA3 e SLCE3 recebem o aviso de 2025; ITSA3 (27%) e UNIP3 (18%) saem do Lynch; WEGE3 e
+  B3SA3 não mudam.
+- **Golden dos motores: não regravado.** Dois testes falham por isso (`test_acoes_iguais_ao_golden` e
+  `test_casos_golden_preservam_saida_do_caminho_atual`). Das linhas de ações, só a lente Gordon e o texto que a cita mudam; os valores novos batem com
+  `valor antigo × payout projetado ÷ payout`, ou com a abstenção abaixo de 20%. Falta a autorização para regravar, junto com a versão nova de
+  Graham, Lynch, Gordon e Bancos.
+- **Efeito no banco real:** sem medir até o fim do piloto.
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos

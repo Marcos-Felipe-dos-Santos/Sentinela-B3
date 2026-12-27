@@ -192,11 +192,65 @@ def relacao_por_publicacao(dados: Mapping) -> bool:
     )
 
 
+def _relacao_de_fatores(
+    dados: Mapping, instante: datetime
+) -> tuple[Sequence, Mapping, frozenset[str], object, object, str]:
+    """Eventos, componentes, ISINs, fonte, proveniência e coleta da relação da B3."""
+    relacao = _mapa(relacao_de_eventos(dados), "relação de eventos B3")
+    if relacao.get("abstencao"):
+        raise ValueError(str(relacao["abstencao"]))
+    proveniencia = _mapa(relacao.get("proveniencia"), "proveniência B3")
+    fonte = proveniencia.get("fonte")
+    if not fonte:
+        raise ValueError("fonte B3 não demonstrada")
+    # decisão 40 (BUG-3-53): o bloco do banco (`relacao_ate`) numa data passada vale
+    # pela publicação; cada evento usado é conferido por aprovação e data com antes de
+    # D (`_fator_do_par`). A relação corrente mantém a guarda de coleta (DD-65).
+    coleta = _coleta(relacao.get("coleta"), instante, relacao_por_publicacao(dados))
+    eventos = relacao.get("eventos_acoes")
+    if not isinstance(eventos, (list, tuple)):
+        raise TypeError("lista de eventos em ações ausente ou inválida")
+    isins = _isins_do_emissor(relacao)
+    componentes = pb._componentes(
+        dados.get("especie"),
+        dados.get("classe_ativo") == "UNIT",
+        dados.get("acoes_por_unit"),
+    )
+    if isinstance(componentes, pb.Abstencao):
+        raise TypeError(componentes.motivo)
+    return eventos, componentes, isins, fonte, proveniencia, coleta
+
+
+def _fator_do_par_compativel(
+    b3: tuple, razao: float, inicio: date, fim: date, dia: date
+) -> tuple[float, list, str | None]:
+    """Fator de um par já em (0,9;1,1), que nunca abstém: sem prova, fica 1 com o motivo.
+
+    A bonificação pequena não aparece na razão, mas se acumula ano a ano (ITSA4).
+    """
+    eventos, componentes, isins = b3[:3]
+    try:
+        fator, usados = _fator_do_par(eventos, componentes, inicio, fim, dia, isins)
+        if any(
+            pb.ler_data(e["lastDatePrior"]) >= fim - FOLGA_DO_ENCERRAMENTO for e in usados
+        ):
+            raise ValueError(MOTIVO_ENCERRAMENTO)
+        if not 0.9 < razao / fator < 1.1:
+            raise ValueError("razão residual da base incompatível após fator oficial B3")
+    except SemEventoOficial:
+        return 1.0, [], None
+    except (ValueError, KeyError, TypeError, OverflowError) as erro:
+        return 1.0, [], str(erro)
+    return fator, usados, None
+
+
 def fatores_da_relacao(dados: Mapping, registros: Sequence, instante: datetime) -> dict:
     """Fatores acumulados até a base final ou abstenção com causa e sem fonte nova.
 
-    Só pares fora de (0,9;1,1) precisam de eventos; quantidades recebidas já estão em
-    unidades pela escala do próprio documento. A razão residual, após o fator oficial,
+    O evento oficial vale em qualquer tamanho (decisão de 27/12/2026), mas só o par fora de
+    (0,9;1,1) abstém sem ele. `crescimento_sem_fator` é o aumento de ações da janela que
+    nenhum evento explica. Quantidades recebidas já estão em unidades pela escala do próprio
+    documento. A razão residual, após o fator oficial,
     também deve pertencer ao intervalo. COM no encerramento é ambíguo e não vira EX.
     """
     try:
@@ -211,34 +265,15 @@ def fatores_da_relacao(dados: Mapping, registros: Sequence, instante: datetime) 
             raise ValueError("encerramentos documentais não crescentes")
         razoes = [b / a for a, b in pairwise(quantidades)]
         incompativeis = any(not 0.9 < r < 1.1 for r in razoes)
-        eventos = []
-        componentes = {}
-        isins = frozenset()
+        b3 = None
+        try:
+            b3 = _relacao_de_fatores(dados, instante)
+        except (ValueError, KeyError, TypeError):
+            # sem a relação, só o par fora de (0,9;1,1) abstém
+            if incompativeis:
+                raise
         if incompativeis:
-            relacao = _mapa(relacao_de_eventos(dados), "relação de eventos B3")
-            if relacao.get("abstencao"):
-                raise ValueError(str(relacao["abstencao"]))
-            proveniencia = _mapa(relacao.get("proveniencia"), "proveniência B3")
-            fonte = proveniencia.get("fonte")
-            if not fonte:
-                raise ValueError("fonte B3 não demonstrada")
-            # decisão 40 (BUG-3-53): o bloco do banco (`relacao_ate`) numa data passada vale
-            # pela publicação; cada evento usado é conferido por aprovação e data com antes de
-            # D (`_fator_do_par`). A relação corrente mantém a guarda de coleta (DD-65).
-            coleta = _coleta(
-                relacao.get("coleta"), instante, relacao_por_publicacao(dados)
-            )
-            eventos = relacao.get("eventos_acoes")
-            if not isinstance(eventos, (list, tuple)):
-                raise ValueError("lista de eventos em ações ausente ou inválida")
-            isins = _isins_do_emissor(relacao)
-            componentes = pb._componentes(
-                dados.get("especie"),
-                dados.get("classe_ativo") == "UNIT",
-                dados.get("acoes_por_unit"),
-            )
-            if isinstance(componentes, pb.Abstencao):
-                raise ValueError(componentes.motivo)
+            fonte, proveniencia, coleta = b3[3:]
         else:
             fontes = [
                 _mapa(r.get("proveniencia"), "proveniência documental")
@@ -257,18 +292,14 @@ def fatores_da_relacao(dados: Mapping, registros: Sequence, instante: datetime) 
         evidencias, fatores_pares = [], []
         dia = instante.astimezone(pb.FUSO).date()
         for i, razao in enumerate(razoes):
-            fator, usados = (
-                (1.0, [])
-                if 0.9 < razao < 1.1
-                else _fator_do_par(
-                    eventos,
-                    componentes,
-                    fins[i],
-                    fins[i + 1],
-                    dia,
-                    isins,
-                )
-            )
+            par, motivo = (fins[i], fins[i + 1]), None
+            if not 0.9 < razao < 1.1:
+                eventos, componentes, isins = b3[:3]
+                fator, usados = _fator_do_par(eventos, componentes, *par, dia, isins)
+            elif b3 is None:
+                fator, usados = 1.0, []
+            else:
+                fator, usados, motivo = _fator_do_par_compativel(b3, razao, *par, dia)
             residual = razao / fator
             if not 0.9 < residual < 1.1:
                 raise ValueError(
@@ -283,8 +314,11 @@ def fatores_da_relacao(dados: Mapping, registros: Sequence, instante: datetime) 
                     "fator": fator,
                     "razao_residual": residual,
                     "eventos": usados,
+                    **({"motivo": motivo} if motivo else {}),
                 }
             )
+        if not incompativeis and any(f != 1 for f in fatores_pares):
+            fonte, proveniencia, coleta = b3[3:]
         acumulados = [math.prod(fatores_pares[i:]) for i in range(len(documentos))]
         if any(not math.isfinite(f) or f <= 0 for f in acumulados):
             raise ValueError("fator acumulado não positivo ou não finito")
@@ -299,6 +333,7 @@ def fatores_da_relacao(dados: Mapping, registros: Sequence, instante: datetime) 
                 for r, f in zip(documentos, acumulados, strict=True)
             },
             "evidencias": evidencias,
+            "crescimento_sem_fator": math.prod(razoes) / math.prod(fatores_pares),
         }
     except (ValueError, KeyError, TypeError, OverflowError, ZeroDivisionError) as erro:
         return {"abstencao": str(erro)}
