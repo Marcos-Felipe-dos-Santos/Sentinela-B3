@@ -293,7 +293,8 @@ contava o `GetDetail`, e cada rodada acabava pelo prazo com quase nenhuma confir
   vazios, com ISIN da companhia) segue confirmado como antes.
   - **F4B-07 (BUG-4B-15):** com o código CVM e o ISIN conferidos, o complemento completo e vazio
     passa a ser confirmado e gravado, porque a análise já o aceita (F4-D09); o mesmo vale para a
-    espécie histórica sem ISIN (F4-D06). Sem eles, segue rejeição. A cobertura não muda.
+    espécie histórica sem ISIN (F4-D06), para o provento anunciado ou com data com no dia da coleta
+    ou depois (F4-D10) e para a unit provada pela soma das ações (F4-D04). Sem eles, segue rejeição. A cobertura não muda.
 - **D15 (18/12/2026, noite).** O fechamento espera a trava da coleta de proventos até 45 min,
   mais que o limite de 40 min da tarefa de coleta (D14); antes, 20 min (BUG-4-114).
 

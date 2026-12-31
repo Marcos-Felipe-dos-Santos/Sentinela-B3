@@ -1077,7 +1077,7 @@ def test_fontes_reais_pelo_indice_e_pela_watchlist(tmp_path, monkeypatch, conn):
     indice.write_text(json.dumps({"registros": {
         "TSTE3": {"cd_cvm": 9, "classe": "STOCK"},
         "TSTE4": {"cd_cvm": 9, "classe": "STOCK"},
-        "TSTU11": {"cd_cvm": 8, "classe": "UNIT"},
+        "TSTU11": {"cd_cvm": 8, "classe": "UNIT", "acoes_por_unit": {"ON": 1, "PN": 2}},
         "XPTO11": {"cd_cvm": None, "classe": "FII"},
     }}), encoding="utf-8")  # fmt: skip
     capturado = {}
@@ -1095,6 +1095,7 @@ def test_fontes_reais_pelo_indice_e_pela_watchlist(tmp_path, monkeypatch, conn):
     )
     assert capturado["universo_cvm"] == [8, 9]
     assert capturado["watchlist_cvm"] == [9]
+    assert capturado["fila_proventos"].acoes_por_unit == {8: {"ON": 1, "PN": 2}}
     assert (capturado["dia"], capturado["coleta"]) == (D, _as_of())
     assert capturado["obter_indice"]() == (_as_of(), tmp_path / "data", True)
     backfill = capturado["backfill"]

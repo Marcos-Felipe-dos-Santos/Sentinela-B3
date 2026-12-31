@@ -16,6 +16,14 @@ from test_cotahist import _linha
 from sentinela.data.providers import b3_cotahist, b3_proventos
 from sentinela.services.proventos_semanais import Fila
 from tests import test_fechamento
+from tests.regressao.test_bug_4_27_unit_cdam_identidade_e_retorno import (
+    PN as PN_DA_UNIT,
+)
+from tests.regressao.test_bug_4_27_unit_cdam_identidade_e_retorno import (
+    UNIT,
+    _complemento,
+    _registros,
+)
 from tests.regressao.test_bug_4_28_especie_historica_sem_isin import (
     COMPLEMENTO,
     REGISTROS,
@@ -62,14 +70,17 @@ def _b3(registros, dinheiro, isins=(ON,), codigo=CD_CVM):
     return obter
 
 
-def _coletar(conn, *args, **kwargs):  # noqa: F811
-    fila = Fila(conn, [CD_CVM], _as_of(), _b3(*args, **kwargs), relogio=_as_of)
+def _coletar(conn, *args, unidades=None, **kwargs):
+    fila = Fila(
+        conn, [CD_CVM], _as_of(), _b3(*args, **kwargs), relogio=_as_of,
+        acoes_por_unit={CD_CVM: unidades} if unidades else {},
+    )  # fmt: skip
     resumo = fila.coletar()
     assert resumo["falhas"] == {}
     return resumo["rejeitados"]
 
 
-def _ler(conn, tmp_path, ticker, isin):  # noqa: F811
+def _ler(conn, tmp_path, ticker, isin, unidades=None, dia=DIA):
     caminho = tmp_path / "COTAHIST.ZIP"
     with zipfile.ZipFile(caminho, "w") as zf:
         zf.writestr(
@@ -77,7 +88,9 @@ def _ler(conn, tmp_path, ticker, isin):  # noqa: F811
             _linha(DATA="20261207", CODNEG=ticker, CODISI=isin).encode("latin-1"),
         )
     b3_cotahist.carregar(conn, caminho, fonte="b3", coleta=_as_of().isoformat())
-    return b3_proventos.relacao_ate(conn, "TAEE", DIA, ticker=ticker, cd_cvm=CD_CVM)
+    return b3_proventos.relacao_ate(
+        conn, "TAEE", dia, ticker=ticker, cd_cvm=CD_CVM, acoes_por_unit=unidades
+    )
 
 
 @pytest.mark.parametrize(
@@ -85,7 +98,7 @@ def _ler(conn, tmp_path, ticker, isin):  # noqa: F811
     [(REGISTROS[:1], []), (REGISTROS, COMPLEMENTO), (REGISTROS, [])],
     ids=["complemento_vazio", "especie_historica", "os_dois"],
 )
-def test_relacao_aceita_pela_analise_e_gravada(conn, tmp_path, registros, dinheiro):  # noqa: F811
+def test_relacao_aceita_pela_analise_e_gravada(conn, tmp_path, registros, dinheiro):
     assert _coletar(conn, registros, dinheiro) == {}
     lida = _ler(conn, tmp_path, "TAEE3", ON)
     assert "abstencao" not in lida, lida
@@ -94,10 +107,36 @@ def test_relacao_aceita_pela_analise_e_gravada(conn, tmp_path, registros, dinhei
     assert conn.execute("SELECT identidade FROM proventos_coletas").fetchone()[0]
 
 
-def test_ticker_sem_isin_no_cadastro_continua_abstendo(conn, tmp_path):  # noqa: F811
+def test_ticker_sem_isin_no_cadastro_continua_abstendo(conn, tmp_path):
     """A confirmação na fila não dispensa a conferência por ticker da análise."""
     assert _coletar(conn, REGISTROS, []) == {}
     assert "abstencao" in _ler(conn, tmp_path, "TAEE4", PN)
+
+
+@pytest.mark.parametrize(
+    "novo",
+    [
+        {"approvedOn": "08/12/2026", "lastDatePrior": "05/12/2026"},
+        {"approvedOn": None, "lastDatePrior": "20/12/2026"},
+    ],
+    ids=["anunciado_no_dia", "data_com_futura"],
+)
+def test_provento_novo_ainda_fora_da_relacao_nao_rejeita(conn, tmp_path, novo):
+    """F4-D10: o anúncio que a relação ainda não traz não decide a identidade no dia."""
+    dinheiro = [*COMPLEMENTO, COMPLEMENTO[0] | {"rate": "0,77"} | novo]
+    assert _coletar(conn, REGISTROS[:1], dinheiro) == {}
+    dia = _as_of().date()
+    assert "abstencao" not in _ler(conn, tmp_path, "TAEE3", ON, dia=dia)
+
+
+def test_unit_provada_pela_soma_das_acoes(conn, tmp_path):
+    """F4-D04: sem a linha UNT, vale a composição documentada; sem composição, rejeita."""
+    unidades = {"ON": 1, "PN": 2}
+    isins = (ON, PN_DA_UNIT, UNIT)
+    args = (_registros(com_unt=False), _complemento())
+    assert list(_coletar(conn, *args, isins=isins)) == [str(CD_CVM)]
+    assert _coletar(conn, *args, isins=isins, unidades=unidades) == {}
+    assert "abstencao" not in _ler(conn, tmp_path, "TAEE11", UNIT, unidades)
 
 
 @pytest.mark.parametrize(
@@ -109,6 +148,6 @@ def test_ticker_sem_isin_no_cadastro_continua_abstendo(conn, tmp_path):  # noqa:
     ],
     ids=["codigo_divergente", "sem_isin", "provento_ausente_da_relacao"],
 )
-def test_identidade_nao_provada_segue_rejeitada(conn, registros, dinheiro, extra):  # noqa: F811
+def test_identidade_nao_provada_segue_rejeitada(conn, registros, dinheiro, extra):
     assert list(_coletar(conn, registros, dinheiro, **extra)) == [str(CD_CVM)]
     assert conn.execute("SELECT count(*) FROM proventos_coletas").fetchone() == (0,)

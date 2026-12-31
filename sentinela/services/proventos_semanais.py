@@ -1,7 +1,7 @@
 """Fila de proventos da B3 (D1). O ciclo semanal anterior saiu do escopo em 18/12/2026."""
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cached_property
@@ -37,11 +37,13 @@ MOTIVO_COMPLEMENTO_VAZIO = "complemento sem proventos para conferir"
 SUFIXO_RODADAS = ".proventos.rodadas"
 
 
-def _aceita_pela_analise(relacao: b3.Relacao) -> bool:
+def _aceita_pela_analise(relacao: b3.Relacao, acoes_por_unit: object = None) -> bool:
     """A identidade passa pelas exceções que a análise já aplica (F4B-07).
 
     Com o código CVM conferido: complemento completo e vazio (F4-D09) e espécie sem ISIN da
-    companhia, que nenhum ticker analisável usa (F4-D06). O motivo da regra de base continua
+    companhia, que nenhum ticker analisável usa (F4-D06). O corte é o dia da coleta: o provento
+    ainda fora da relação, anunciado ou com data com nesse dia ou depois, não decide (F4-D10).
+    Com a composição documentada da unit, o provento dela confere pela soma (F4-D04). O motivo da regra de base continua
     gravado na coleta, e a análise refaz a conferência com o ISIN de cada ticker.
     """
     especies = {especie_do_isin(isin) for isin in relacao.isins} - {None}
@@ -49,12 +51,14 @@ def _aceita_pela_analise(relacao: b3.Relacao) -> bool:
         relacao.registros,
         relacao.dinheiro_complemento,
         relacao.isins,
+        corte=datetime.fromisoformat(relacao.coleta).astimezone(FUSO).date(),
+        acoes_por_unit=acoes_por_unit,
         especies_exigidas=especies,
         complemento_vazio_aceito=relacao.complemento_completo,
     ) is None
 
 
-def _validar(relacao: b3.Relacao) -> None:
+def _validar(relacao: b3.Relacao, acoes_por_unit: object = None) -> None:
     """Falha (`ValueError`) ou `RejeicaoDefinitiva`; sem exceção, a relação é confirmada.
 
     O desvio de leiaute do provedor vem primeiro, sempre: uma linha malformada na resposta
@@ -81,7 +85,7 @@ def _validar(relacao: b3.Relacao) -> None:
     if not relacao.codigo_confere or (
         relacao.identidade is not None
         and not vazio_comprovado
-        and not _aceita_pela_analise(relacao)
+        and not _aceita_pela_analise(relacao, acoes_por_unit)
     ):
         raise b3.RejeicaoDefinitiva(relacao.identidade or "código CVM divergente no GetDetail")
 
@@ -205,6 +209,8 @@ class Fila:
     limite_requisicoes: int = LIMITE_REQUISICOES
     limite_segundos: int = LIMITE_SEGUNDOS
     relogio: Callable[[], datetime] = lambda: datetime.now(UTC)
+    # Composição da unit do emissor, do índice oficial, por código CVM (F4-D04).
+    acoes_por_unit: Mapping[int, dict] = field(default_factory=dict)
     _priorizados: set[int] = field(default_factory=set, init=False)
 
     def _pendentes(self) -> list[int]:
@@ -233,7 +239,7 @@ class Fila:
             )
         try:
             relacao = _coletar_relacao(codigo, self.inicio, obter, self.relogio)
-            _validar(relacao)
+            _validar(relacao, self.acoes_por_unit.get(codigo))
         except b3.RejeicaoDefinitiva as erro:
             with self.conn:
                 self.conn.execute(

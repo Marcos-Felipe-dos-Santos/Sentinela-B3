@@ -378,6 +378,10 @@ def _fontes_reais(conn, args: argparse.Namespace, dia, agora, vigiados: list[str
             args, "proventos_limite_requisicoes", proventos_semanais.LIMITE_REQUISICOES
         ),
         limite_segundos=getattr(args, "proventos_limite_segundos", proventos_semanais.LIMITE_SEGUNDOS),
+        acoes_por_unit={
+            int(r["cd_cvm"]): r["acoes_por_unit"] for r in registros.values()
+            if r.get("classe") == "UNIT" and r.get("cd_cvm") is not None and r.get("acoes_por_unit")
+        },
     )
     watchlist_cvm = sorted(
         {int(registros[t]["cd_cvm"]) for t in vigiados

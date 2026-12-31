@@ -210,7 +210,9 @@ não abre.
 
 **A fila aceita o que a análise aceita (F4B-07, BUG-4B-15).** Com o código CVM conferido e ISIN da
 companhia no cadastro, o complemento completo e vazio (F4-D09) e a espécie histórica sem ISIN
-(F4-D06) são confirmados e gravados, com o motivo da regra de base em `proventos_coletas`. A
+(F4-D06) são confirmados e gravados. O mesmo vale para o provento ainda fora da relação, anunciado
+ou com data com no dia da coleta ou depois (F4-D10), e para a unit provada pela soma das ações da
+composição no índice oficial (F4-D04). A linha guarda o motivo da regra de base em `proventos_coletas`. A
 análise refaz a conferência com o ISIN de cada ticker e ainda pode abster.
 
 **Rejeição em massa numa rodada (D6, F4-P17).** Cada execução da fila (no fechamento ou às 14h00
