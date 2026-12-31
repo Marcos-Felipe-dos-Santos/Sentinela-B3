@@ -54,6 +54,9 @@ def test_bloco_conserva_valor_regime_janela_e_hipotese_sem_classificacao():
         "premissas": ["exemplo"],
         "unidade": "BRL",
         "distancia_ao_preco_pct": 25,
+        "intermediarios": {},
+        "alertas": [],
+        "moeda_base": None,
     }
 
 

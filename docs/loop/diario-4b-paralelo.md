@@ -150,7 +150,17 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - **F4B-10:** limites propostos por critério, sem medição de preço (a B3 recusa a nuvem); só avisam.
 - **F4B-11:** gravar os intermediários muda o golden; pedida a autorização, com predicado só aditivo.
 - **F4B-13:** proposta de mostrar a data da moeda, sem corrigir até hoje.
-- Nada disso foi implementado antes da resposta.
+- **Aprovadas pelo Marcos em 30/12/2026, 23h27 ("Aprovar as quatro"), e feitas:**
+  - **F4B-25 (BUG-4B-16):** ficha FII §3e. Nos Informes reais, com resposta da B3 simulada sem eventos e preço fictício de R$ 100, a lente passa de
+    147 para 128 fundos calculados em 30/12/2026; saem BRCO11, GTWR11, HTMX11 e PLAG11, entre outros. Em 31/10/2024, de 132 para 118, com PVBI11.
+    O campo `dy` da cascata histórica (`dy_entregue_ate`) não traz a composição e continua somando o zero; a lente é que se abstém.
+  - **F4B-10:** `sentinela/services/plausibilidade.py`; ficha do fechamento, seção 14.
+  - **F4B-11 e F4B-13:** ficha de apresentação, seção 9. Resolve o achado baixo 2 da terceira revisão (payout projetado e alerta de teto gravados).
+- **Golden dos motores regravado com essa autorização.** Predicado conferido antes: nas 2.303 entradas, sem os campos novos (`intermediarios`,
+  `alertas`, `moeda_base`, `por_exercicio` e `ipca_ate_o_fim`), a saída é idêntica. Nenhum valor, versão ou motivo mudou.
+- **Teste existente alterado:** `test_apresentacao_lentes.py`, só com os três campos novos do bloco.
+- **Para a junção:** a lente de FII segue na versão 2.0.0, embora F4B-24 e F4B-25 mudem quem calcula. Subir a versão muda o golden além de campos
+  novos e precisa de outra autorização; sem isso, reexecutar um dia do piloto com o código novo acusa divergência.
 
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.

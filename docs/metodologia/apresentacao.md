@@ -64,3 +64,8 @@ Nenhum valor de b_saida, prazo ou número de repetições é implantado/escolhid
 No fluxo2C, vocabulário “distância ao preço”, sem rótulo por lente. O adaptador de leitura conserva rótulo/scorelegados como resultadohistórico identificado, sem fingir recálculo, sem reinterpretá-los como distância e sem migrarSQLite. Não emitir sinaisnovos a partir de rótulos antigos. Schema/backup/restauraçãoD29 ficamFase3.
 
 F2C-3retira sigmoide/classificaçãoagregada e preserva valor/motivo/distânciaporlente; F2C-4troca vocabulário legado nos consumidores e mantém adaptador de leitura; F2C-5integra lentesseparadas eBazincomo critério. Histerese somentecontratoF4-2na seção7, sem estado/relógio no motor. AuditoriaClaude+decisõesexpressasdoMarcos28/10fecham as pendências deste documento. Implementação deve enumerar predicados de golden e manter fontes/regimes/janelas visíveis.
+
+## 9. Campos acrescentados por decisão do Marcos (31/12/2026)
+
+- **Moeda-base (F4B-13).** Graham, Gordon e Bancos declaram `moeda_base`, o fim do exercício em cujos reais o valor está. A tela mostra a data ao lado do valor. Não há correção pelo IPCA até a data do preço, e a distância continua sendo a comparação aritmética da seção 1.
+- **Intermediários e alertas (F4B-11).** Cada bloco com valor grava `intermediarios` e `alertas` do cálculo; a janela de Graham e Lynch grava o LPA, as ações e o fator de cada exercício, e a do Graham o fator de IPCA. O valor pode ser refeito só com o gravado. Resultado antigo não é recalculado.

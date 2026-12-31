@@ -180,7 +180,7 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
         unidades = dados.get("acoes_por_unit") if dados.get("classe_ativo") == "UNIT" else None
         por_papel = sum(unidades.values()) if unidades else 1
         perimetros = set()
-        lpas, meses = [], []
+        lpas, meses, por_exercicio = [], [], []
         anterior = None
         for i, e in enumerate(registros):
             inicio, fim = date.fromisoformat(e["inicio"]), date.fromisoformat(e["fim"])
@@ -218,6 +218,15 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
             )
             lpas.append(_numero(e.get("lpa")) / (fator * ate_o_preco) * (seguinte / falta))
             meses.append(fim.strftime("%Y-%m"))
+            por_exercicio.append(
+                {
+                    "exercicio": e["exercicio"],
+                    "acoes": e.get("acoes"),
+                    "lpa_publicado": e["lpa"],
+                    "fator": fator,
+                    "lpa_na_base_do_preco": lpas[-1],
+                }
+            )
     except (ValueError, TypeError, KeyError, OverflowError) as erro:
         motivo = {**meta, "abstencao": str(erro)}
         return {
@@ -232,6 +241,7 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
         "perimetro": "; ".join(sorted(perimetros)),
         "exercicios": [e["exercicio"] for e in registros],
         "fontes_documentais": [e["proveniencia"] for e in registros],
+        "por_exercicio": por_exercicio,  # F4B-11: o LPA de cada ano, para refazer a conta
         "fonte_eventos": (reconciliacao or {}).get(
             "fonte", "Composição do Capital de cada documento"
         ),
@@ -308,6 +318,10 @@ def entradas(dados: Mapping, instante: datetime) -> dict:
             "vpa": vpa,
             "regime": "nominal na moeda final",
             "fonte_ipca": ipca["fonte"],
+            "ipca_ate_o_fim": {
+                str(ano): valores[-1] / indice
+                for ano, indice in zip(meta["exercicios"], valores, strict=True)
+            },
             **meta,
         }
     except (ValueError, TypeError, KeyError, OverflowError) as erro:

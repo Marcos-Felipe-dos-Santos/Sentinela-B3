@@ -23,8 +23,18 @@ def distancia(valor: object, preco: object) -> float | None:
     return resultado if math.isfinite(resultado) else None
 
 
-def bloco(metodo: Any, resultado: Any, preco: float, janela: dict) -> dict:
-    """O P/VP contextual não é um preço monetário nem entra nesta coleção."""
+def bloco(
+    metodo: Any,
+    resultado: Any,
+    preco: float,
+    janela: dict,
+    moeda_base: str | None = None,
+) -> dict:
+    """O P/VP contextual não é um preço monetário nem entra nesta coleção.
+
+    `intermediarios` e `alertas` (F4B-11) são os do cálculo, para refazer o valor só com o
+    gravado. `moeda_base` (F4B-13) é a data dos reais do valor, sem correção até o preço.
+    """
     valor = (
         resultado.valor.valor
         if isinstance(resultado, MethodResult) and isinstance(resultado.valor, BRL)
@@ -44,6 +54,11 @@ def bloco(metodo: Any, resultado: Any, preco: float, janela: dict) -> dict:
         "premissas": list(metodo.assumptions),
         "unidade": "BRL",
         "distancia_ao_preco_pct": distancia(valor, preco),
+        "intermediarios": {}
+        if valor is None
+        else {i.nome: i.valor.valor for i in resultado.intermediarios},
+        "alertas": [] if valor is None else list(resultado.alertas),
+        "moeda_base": None if valor is None else moeda_base,
     }
 
 

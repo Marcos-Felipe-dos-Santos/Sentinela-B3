@@ -85,6 +85,7 @@ def _linhas_lentes(analise: dict) -> list[dict]:
         inicio = janela.get("inicio") or janela.get("inicio_exclusivo")
         fim = janela.get("fim") or janela.get("referencia")
         distancia = lente.get("distancia_ao_preco_pct")
+        moeda = lente.get("moeda_base")
         linhas.append(
             {
                 "Lente": nome,
@@ -92,6 +93,8 @@ def _linhas_lentes(analise: dict) -> list[dict]:
                 "Corte": lente.get("as_of", "não informado"),
                 "Referencial": lente.get("tipo_valor", "referencial da lente"),
                 "Valor": valor,
+                # F4B-13: a data dos reais do valor; o preço é o de hoje, sem correção
+                "Moeda do valor": f"reais de {moeda[5:7]}/{moeda[:4]}" if moeda else "—",
                 "Motivo": motivo or "",
                 "Distância ao preço (%)": "—"
                 if distancia is None

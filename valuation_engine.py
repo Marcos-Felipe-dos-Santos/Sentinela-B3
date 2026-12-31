@@ -532,7 +532,14 @@ class ValuationEngine:
             ):
                 resultado_metodo = Abstention(metodo.nome, metodo.version, causa)
             lentes[metodo.nome] = bloco(
-                metodo, resultado_metodo, p, metadados[metodo.nome]
+                metodo,
+                resultado_metodo,
+                p,
+                metadados[metodo.nome],
+                # F4B-13: o Lynch é nominal e o Bazin soma proventos correntes, sem moeda-base.
+                metadados[metodo.nome].get("fim")
+                if metodo in (_GRAHAM, _GORDON, _BANCOS)
+                else None,
             )
 
         bazin_contexto = lentes["Bazin"]

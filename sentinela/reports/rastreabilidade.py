@@ -140,6 +140,7 @@ Não é consultoria financeira.</p>
 <p>Aplica-se a: {{ m.applies_to }}</p>
 {% if m.as_of %}<p>Corte: {{ m.as_of }}; preço observado: {{ m.preco_observado }}, fonte: {{ m.fonte_preco or "não informada" }}, data: {{ m.data_preco or "não informada" }}.</p>{% endif %}
 {% if m.tipo_valor %}<p>{{ m.tipo_valor }}</p>{% endif %}
+{% if m.moeda_base %}<p>Moeda do valor: reais de {{ m.moeda_base }}, sem correção até a data do preço.</p>{% endif %}
 {% if m.criterio_6pct %}<p>Critério Bazin: {{ m.criterio_6pct }}</p>{% endif %}
 {% if m.dy_bruto_b3 %}<p>DY bruto B3: {{ m.dy_bruto_b3 }}; preço-base do DY: {{ m.preco_base_dy }}; data-base do DY: {{ m.data_base_dy or "não informada" }}.</p>{% endif %}
 {% if m.distancia_ao_preco is defined %}<p>Distância ao preço: {{ m.distancia_ao_preco }}</p>{% endif %}
@@ -716,6 +717,7 @@ def construir_contexto(dados, eh_fii, hoje, motor_acoes, motor_fii) -> dict[str,
             metodo["data_preco"] = lente.get("data_preco")
             metodo["criterio_6pct"] = lente.get("criterio_6pct")
             metodo["tipo_valor"] = lente.get("tipo_valor")
+            metodo["moeda_base"] = lente.get("moeda_base")
             dy_b3 = lente.get("dy_bruto_12m")
             metodo["dy_bruto_b3"] = (
                 None if dy_b3 is None else f"{_numero(100 * dy_b3)}%"
