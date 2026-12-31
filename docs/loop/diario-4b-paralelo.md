@@ -143,6 +143,15 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
   a exceção engolida pelo código derruba o teste, e na importação derruba a sessão; vale para o banco e para a rede.
 - **Fica de fora:** quantidade acima do inteiro de 64 bits, porque a mudança em `database.py` exige liberação própria.
 
+### Decisões pedidas ao Marcos em 31/12/2026 (F4B-10, F4B-11, F4B-13 e F4B-25)
+- **F4B-25, medido no Informe Mensal da CVM (2023 a 2026, só fundos de bolsa):** em mês com DY zero, o valor a distribuir dividido pelo DY mediano
+  positivo do fundo se separa em dois grupos, perto de zero e perto de 1. Janela até 11/2026: com limite de 10%, 25% e 50%, abstêm 36, 33 e
+  32 dos 245 fundos de tijolo com rendimento. PVBI11 de 08/2024: 1,06. Proposta: 25%.
+- **F4B-10:** limites propostos por critério, sem medição de preço (a B3 recusa a nuvem); só avisam.
+- **F4B-11:** gravar os intermediários muda o golden; pedida a autorização, com predicado só aditivo.
+- **F4B-13:** proposta de mostrar a data da moeda, sem corrigir até hoje.
+- Nada disso foi implementado antes da resposta.
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos
