@@ -162,6 +162,17 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - **Para a junção:** a lente de FII segue na versão 2.0.0, embora F4B-24 e F4B-25 mudem quem calcula. Subir a versão muda o golden além de campos
   novos e precisa de outra autorização; sem isso, reexecutar um dia do piloto com o código novo acusa divergência.
 
+### Quarta revisão independente (`bdbbffd..f7afa09`), 31/12/2026
+Nenhum achado grave e nenhum número errado.
+- **Fila de proventos, corrigido (F4B-07, BUG-4B-15):** a fila não passava o corte nem a composição da unit. Agora o corte é o dia da coleta em
+  São Paulo e a composição vem do índice oficial (`Fila.acoes_por_unit`). Provento com data passada ausente da relação segue rejeitado.
+- **Banco da raiz nos testes, corrigido (BUG-4-44):** o `AppTest` deixava o `app.py` como `__main__`, e o processo `spawn` do teste do piloto o
+  reexecutava sem a guarda. O `__main__` volta ao original depois de cada teste, e o processo filho carrega as guardas. A suíte completa não cria
+  mais `sentinela_store.db` na raiz. A guarda de `ATTACH` pega também parâmetro nomeado, comentário e parênteses.
+- **Para a junção com a interface:** falta o nome de `plausibilidade` em `TIPOS` (`sentinela/web/visao.py`), e a tela nova deve mostrar
+  `moeda_base` ao lado do valor. A tarefa da interface foi avisada.
+- Efeito no número de rejeições: só no banco real, depois do piloto.
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos

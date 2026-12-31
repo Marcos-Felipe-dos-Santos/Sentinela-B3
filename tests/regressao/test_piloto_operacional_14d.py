@@ -70,6 +70,8 @@ def _abortar_durante_analise(_ticker):
 
 
 def _processo_interrompido(banco: Path, saida: Path) -> None:
+    import tests.conftest  # noqa: F401 - as guardas de rede e do banco real no processo filho
+
     with closing(sqlite3.connect(banco)) as conn:
         b3 = B3ComRelogio()
         proventos_semanais.monotonic = lambda: b3.segundos

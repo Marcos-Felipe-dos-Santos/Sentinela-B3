@@ -126,9 +126,19 @@ def _vigia_banco_real(evento, argumentos):
 
 sys.addaudithook(_vigia_banco_real)
 
+
+@pytest.fixture(autouse=True)
+def _modulo_principal_restaurado():
+    """O `AppTest` deixa o `app.py` como `__main__`, e um processo `spawn` o reexecutaria."""
+    principal = sys.modules["__main__"]
+    yield
+    sys.modules["__main__"] = principal
+
 # O `ATTACH DATABASE` não gera evento de auditoria: a conexão padrão da suíte confere o comando.
 _ATTACH = re.compile(
-    r"""\s*ATTACH\s+(?:DATABASE\s+)?(\?\d*|'(?:[^']|'')*'|"[^"]*")""", re.IGNORECASE
+    r"""(?:\s|;|--[^\n]*(?:\n|$)|/\*.*?\*/)*ATTACH\b\s*(?:DATABASE\b)?[\s(]*"""
+    r"""(\?\d*|[:@$]\w+|'(?:[^']|'')*'|"[^"]*")""",
+    re.IGNORECASE | re.DOTALL,
 )
 
 
@@ -136,7 +146,9 @@ def _recusa_attach(sql, parametros=()):
     if not isinstance(sql, str) or (achado := _ATTACH.match(sql)) is None:
         return
     alvo = achado[1]
-    if alvo.startswith("?"):
+    if alvo[0] in ":@$":
+        _recusa_banco_real(parametros.get(alvo[1:]) if isinstance(parametros, dict) else None)
+    elif alvo.startswith("?"):
         _recusa_banco_real(parametros[0] if parametros else None)
     else:
         _recusa_banco_real(alvo[1:-1].replace("''", "'"))

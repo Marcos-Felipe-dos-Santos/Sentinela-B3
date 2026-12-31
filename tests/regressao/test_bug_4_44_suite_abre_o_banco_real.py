@@ -91,13 +91,16 @@ def test_link_simbolico_para_o_banco_e_recusado(tmp_path):
         pass
 
 
-@pytest.mark.parametrize("via", ["parametro", "literal", "cursor", "script"])
+@pytest.mark.parametrize("via", ["parametro", "nomeado", "literal", "parenteses", "comentario", "cursor", "script"])
 def test_attach_do_banco_real_e_recusado(via):
     alvo = f"file:{BANCO}?mode=ro"
     with closing(sqlite3.connect("file::memory:", uri=True)) as conn:
         chamadas = {
             "parametro": lambda: conn.execute("ATTACH DATABASE ? AS real", (alvo,)),
             "literal": lambda: conn.execute(f"attach '{alvo}' as real"),
+            "nomeado": lambda: conn.execute("ATTACH :p AS real", {"p": alvo}),
+            "parenteses": lambda: conn.execute("ATTACH DATABASE (?) AS real", (alvo,)),
+            "comentario": lambda: conn.execute(f"-- a\n/* b */ ATTACH '{alvo}' AS real"),
             "cursor": lambda: conn.cursor().execute("ATTACH ? AS real", (alvo,)),
             "script": lambda: conn.executescript(f"SELECT 1; ATTACH '{alvo}' AS real;"),
         }
@@ -157,3 +160,24 @@ def test_excecao_engolida_derruba_o_teste_e_a_sessao(
         assert mensagem in saida.stdout
     else:
         assert "1 passed" in saida.stdout  # só a sessão acusa
+
+
+def test_app_test_nao_vira_o_modulo_principal_do_processo_filho(tmp_path):
+    """Depois do `AppTest`, um processo `spawn` reexecutava o `app.py` na raiz, sem a guarda."""
+    arquivo = tmp_path / "test_interno.py"
+    arquivo.write_text(
+        "import sys\n"
+        "from streamlit.testing.v1 import AppTest\n"
+        "def test_a():\n"
+        "    AppTest.from_string('import streamlit as st; st.write(1)').run()\n"
+        "    assert not sys.modules['__main__'].__file__.endswith('__main__.py')\n"
+        "def test_b():\n"
+        "    assert sys.modules['__main__'].__file__.endswith('__main__.py')\n",
+        encoding="utf-8",
+    )
+    saida = subprocess.run(
+        [sys.executable, "-m", "pytest", str(arquivo), "-q", "-p", "tests.conftest",
+         f"--rootdir={tmp_path}", f"--basetemp={tmp_path / 'base'}"],
+        cwd=RAIZ, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert saida.returncode == 0, saida.stdout + saida.stderr
