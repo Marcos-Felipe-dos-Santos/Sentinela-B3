@@ -157,7 +157,7 @@ def test_ativo_mostra_avisos_antes_das_lentes_e_motivo_na_abstencao(cliente):
     assert leitura.MOTIVO_AVISOS in texto
     assert "Preço R$ 23,00 COTAHIST, pregão de 10/12/2026" in texto
     assert (
-        "Graham R$ 26,50 +15,2% de distância ao preço Regime: sem taxa de desconto"
+        "Graham R$ 26,50 em reais de dez/2025 +15,2% de distância ao preço Regime: sem taxa de desconto"
         in texto
     )
     assert "Gordon Sem valor. base acionária incompatível com o preço" in texto
@@ -375,3 +375,38 @@ def test_todo_tipo_de_incidente_do_fechamento_tem_nome_na_tela():
     gravados = set(re.findall(r'"tipo": "(\w+)"', inspect.getsource(fechamento)))
     assert gravados
     assert gravados <= set(visao.TIPOS)
+
+
+def test_data_da_moeda_ao_lado_do_valor_e_resultado_antigo_sem_ela(cliente):
+    nota = "sem correção pela inflação até a data do preço"
+    novo = _texto(_tela(cliente, "/ativos/AAAA3?lente=Graham"))
+    assert "Graham R$ 26,50 em reais de dez/2025 +15,2%" in novo
+    assert "Bazin R$ 24,00 preço-limite informativo" in novo
+    assert nota in novo
+    # no histórico, só os dois dias novos têm a data
+    assert "11/12/2026 R$ 26,50 em reais de dez/2025 +15,2%" in novo
+    assert re.search(r"09/12/2026 R\$ 26,50 \+", novo)
+    antigo = _texto(_tela(cliente, "/ativos/AAAA3?dia=2026-12-09&lente=Bazin"))
+    assert "Graham R$ 26,50 +" in antigo
+    assert "em reais de" not in antigo
+    assert nota not in antigo
+
+
+@pytest.mark.parametrize(
+    ("gravado", "abstencao", "mostrado"),
+    [
+        ("2026-01-31", None, "em reais de jan/2026"),
+        ("dez 2025", None, "em reais de dez 2025"),
+        (None, None, None),
+        ("2025-12-31", "sem insumo", None),
+    ],
+)
+def test_data_da_moeda_por_registro(gravado, abstencao, mostrado):
+    lido = visao.registro(
+        {
+            "dia": "2026-12-11", "lente": "Graham", "versao": "2.1.0", "tipo": "original",
+            "abstencao": abstencao, "hash_resultado": "h", "execucao_id": "e",
+            "resultado": {"valor": 10.0, "moeda_base": gravado},
+        }
+    )  # fmt: skip
+    assert lido["moeda"] == mostrado

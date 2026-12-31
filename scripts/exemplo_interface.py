@@ -97,18 +97,21 @@ def _analise(dia: date):
     passo = DIAS.index(dia)
     base = "base acionária incompatível com o preço"
 
+    # Os dois primeiros dias imitam os resultados antigos, gravados sem a data da moeda.
+    moeda = {"moeda_base": "2025-12-31"} if passo >= 2 else {}
+
     def analisar(ticker: str):
         if ticker == "AAAA3":
             preco = _preco_da_aaaa3(dia)
             return _resultado(dia, {
-                "Graham": _lente("Graham", 26.5, preco),
+                "Graham": _lente("Graham", 26.5, preco) | moeda,
                 "Bazin": _lente("Bazin", 24.0, preco),
                 "Lynch": _lente("Lynch", None, preco, "crescimento do LPA não positivo"),
                 "Gordon": _lente("Gordon", None, preco, base)
                 if passo >= 2 else _lente("Gordon", 18.2, preco),
             })  # fmt: skip
         if ticker == "BBBB4":
-            return _resultado(dia, {"Bancos": _lente("Bancos", 31.4, 28.0)})
+            return _resultado(dia, {"Bancos": _lente("Bancos", 31.4, 28.0) | moeda})
         if ticker == "CCCC3":
             motivo = "liquidez insuficiente: presença de 41% nos 63 pregões"
             return _resultado(

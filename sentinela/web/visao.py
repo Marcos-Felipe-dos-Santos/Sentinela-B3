@@ -15,6 +15,7 @@ from typing import Any
 from sentinela.api import leitura
 
 SEMANA = ("seg.", "ter.", "qua.", "qui.", "sex.", "sáb.", "dom.")
+MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")  # fmt: skip
 ESTADOS = {
     "iniciado": "em andamento",
     "concluido": "concluído",
@@ -116,6 +117,17 @@ def data(texto: object) -> str:
         return date.fromisoformat(str(texto)).strftime("%d/%m/%Y")
     except ValueError:
         return NAO_INFORMADO if texto is None else str(texto)
+
+
+def _moeda(texto: object) -> str | None:
+    """`2025-12-31` como `em reais de dez/2025`; resultado antigo não tem a data e fica sem ela."""
+    if not texto:
+        return None
+    try:
+        dia = date.fromisoformat(str(texto))
+    except ValueError:
+        return f"em reais de {texto}"
+    return f"em reais de {MESES[dia.month - 1]}/{dia.year}"
 
 
 def dia_por_extenso(texto: str) -> str:
@@ -408,6 +420,7 @@ def registro(bruto: Mapping) -> dict[str, Any]:
         "recalculo": bruto["tipo"] == "recalculo",
         "abstencao": abstencao,
         "valor": resultado.get("valor"),
+        "moeda": _moeda(resultado.get("moeda_base")) if abstencao is None else None,
         "distancia": resultado.get("distancia_ao_preco_pct"),
         "preco": resultado.get("preco"),
         "regime": REGIMES.get(resultado.get("regime"), resultado.get("regime")),

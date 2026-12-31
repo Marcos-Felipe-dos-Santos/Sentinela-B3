@@ -15,7 +15,7 @@
 <h3>{{ l.lente }}</h3>
 {% if l.abstencao %}<p class="abstencao"><strong>Sem valor.</strong> {{ l.abstencao }}</p>
 {% else %}
-<p class="valor">{{ l.valor | reais }}{% if l.tipo_valor %}<span class="detalhe">{{ l.tipo_valor }}</span>{% endif %}</p>
+<p class="valor">{{ l.valor | reais }}{% if l.moeda %} <span class="detalhe">{{ l.moeda }}</span>{% endif %}{% if l.tipo_valor %}<span class="detalhe">{{ l.tipo_valor }}</span>{% endif %}</p>
 <p>{{ l.distancia | pontos_pct }} <span class="detalhe em-linha">de distância ao preço</span></p>
 {% if l.regua is not none %}<svg class="regua" aria-hidden="true"><line x1="0" x2="100%" y1="12" y2="12"/><line class="vao" x1="50%" x2="{{ l.regua }}%" y1="12" y2="12"/><line class="marco" x1="50%" x2="50%" y1="3" y2="21"/><circle cx="{{ l.regua }}%" cy="12" r="6"/></svg>{% endif %}
 {% if l.regime %}<p class="detalhe">Regime: {{ l.regime }}</p>{% endif %}
@@ -23,12 +23,12 @@
 {% if l.criterio %}<p>Critério: {{ l.criterio }}</p>{% endif %}
 <details><summary>Detalhe<span class="so-leitor"> de {{ l.lente }}</span></summary>
 {{ ficha(l) }}
-{% for r in l.recalculos %}<h4>Nova execução no mesmo dia</h4><p>{% if r.abstencao %}Sem valor. {{ r.abstencao }}{% else %}{{ r.valor | reais }}{% endif %}</p>{{ ficha(r) }}{% endfor %}
+{% for r in l.recalculos %}<h4>Nova execução no mesmo dia</h4><p>{% if r.abstencao %}Sem valor. {{ r.abstencao }}{% else %}{{ r.valor | reais }}{% if r.moeda %} {{ r.moeda }}{% endif %}{% endif %}</p>{{ ficha(r) }}{% endfor %}
 </details>
 </article>
 {% endfor %}
 </div>
-<p class="nota">{% if lentes | selectattr("regua", "number") | list %}Na régua, o traço do meio é o preço e o ponto é o valor da lente; todas usam a mesma escala. {% endif %}Cada lente parte de hipóteses próprias. Os valores não se somam, não formam média e não são recomendação.</p>
+<p class="nota">{% if lentes | selectattr("regua", "number") | list %}Na régua, o traço do meio é o preço e o ponto é o valor da lente; todas usam a mesma escala. {% endif %}{% if lentes | selectattr("moeda") | list %}Onde aparece «em reais de», o valor está na moeda daquela data, sem correção pela inflação até a data do preço. {% endif %}Cada lente parte de hipóteses próprias. Os valores não se somam, não formam média e não são recomendação.</p>
 {% endmacro %}
 
 {% macro preco(p, falta="Preço não gravado") %}

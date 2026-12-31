@@ -65,7 +65,7 @@
 <thead><tr><th>Fechamento</th><th class="num">Valor</th><th class="num">Distância ao preço</th><th>Observação</th></tr></thead>
 <tbody>{% for x in h.registros %}
 <tr{% if x.dia == faixa.dia %} class="atual"{% endif %}><th scope="row"><a href="/ativos/{{ a.ticker }}?dia={{ x.dia }}&amp;lente={{ h.lente | urlencode }}">{{ x.dia | data }}</a></th>
-{% if x.abstencao %}<td class="num">sem valor</td><td class="num">sem valor</td>{% else %}<td class="num">{{ x.valor | reais }}</td><td class="num">{{ x.distancia | pontos_pct }}</td>{% endif %}
+{% if x.abstencao %}<td class="num">sem valor</td><td class="num">sem valor</td>{% else %}<td class="num">{{ x.valor | reais }}{% if x.moeda %} <span class="detalhe">{{ x.moeda }}</span>{% endif %}</td><td class="num">{{ x.distancia | pontos_pct }}</td>{% endif %}
 <td>{% if x.recalculo %}Nova execução no mesmo dia. {% endif %}{{ x.abstencao or "" }}</td></tr>
 {% endfor %}</tbody></table></div>
 {% else %}<p>Nenhum registro da lente {{ h.lente }} para este ativo.</p>{% endif %}
