@@ -172,6 +172,10 @@ Nenhum achado grave e nenhum número errado.
 - **Para a junção com a interface:** falta o nome de `plausibilidade` em `TIPOS` (`sentinela/web/visao.py`), e a tela nova deve mostrar
   `moeda_base` ao lado do valor. Feito no branch da interface (`22ebb2e` e `7a29ad4`), segundo a tarefa dela.
 - Efeito no número de rejeições: só no banco real, depois do piloto.
+- **Correções reconferidas pela revisora:** sem achado aberto. Junção com a interface (`7a29ad4`) sem conflito; 7.229 testes passam e só falha o do root.
+- **Limite baixo, sem mudança agora:** a relação confirmada com um anúncio ainda ausente só é aceita pela análise enquanto a aprovação ou a data
+  com está no corte ou depois. Passado esse dia, a análise se abstém até a próxima coleta do emissor (ciclo de até 14 dias). Não é regressão:
+  antes a coleta era rejeitada. Medir no banco real, depois do piloto, se compensa a fila priorizar esses emissores.
 
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
