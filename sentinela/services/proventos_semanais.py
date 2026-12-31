@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from requests.exceptions import HTTPError, ReadTimeout
 
-from sentinela.data.proventos_b3 import especie_do_isin
+from sentinela.data.proventos_b3 import conferir_emissor, especie_do_isin
 from sentinela.data.providers import b3_proventos as b3
 
 # A pausa vigente de 2 s consome cerca de 10 min para 300 chamadas.
@@ -35,6 +35,23 @@ JANELA_RODADAS = timedelta(hours=24)
 # D13 de 18/12/2026: esta rejeição só é definitiva com o complemento completo.
 MOTIVO_COMPLEMENTO_VAZIO = "complemento sem proventos para conferir"
 SUFIXO_RODADAS = ".proventos.rodadas"
+
+
+def _aceita_pela_analise(relacao: b3.Relacao) -> bool:
+    """A identidade passa pelas exceções que a análise já aplica (F4B-07).
+
+    Com o código CVM conferido: complemento completo e vazio (F4-D09) e espécie sem ISIN da
+    companhia, que nenhum ticker analisável usa (F4-D06). O motivo da regra de base continua
+    gravado na coleta, e a análise refaz a conferência com o ISIN de cada ticker.
+    """
+    especies = {especie_do_isin(isin) for isin in relacao.isins} - {None}
+    return bool(especies) and conferir_emissor(
+        relacao.registros,
+        relacao.dinheiro_complemento,
+        relacao.isins,
+        especies_exigidas=especies,
+        complemento_vazio_aceito=relacao.complemento_completo,
+    ) is None
 
 
 def _validar(relacao: b3.Relacao) -> None:
@@ -61,7 +78,11 @@ def _validar(relacao: b3.Relacao) -> None:
         and not relacao.complemento_completo
     ):
         raise ValueError("complemento da B3 incompleto: vazio sem a identificação do emissor")
-    if not relacao.codigo_confere or (relacao.identidade is not None and not vazio_comprovado):
+    if not relacao.codigo_confere or (
+        relacao.identidade is not None
+        and not vazio_comprovado
+        and not _aceita_pela_analise(relacao)
+    ):
         raise b3.RejeicaoDefinitiva(relacao.identidade or "código CVM divergente no GetDetail")
 
 

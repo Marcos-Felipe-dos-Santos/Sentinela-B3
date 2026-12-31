@@ -98,11 +98,14 @@ def test_complemento_degradado_e_falha_sem_rejeicao(conn, complemento):
     "complemento",
     [COMPLETO, COMPLETO | {"codeCVM": "00001"}, COMPLETO | {"codeCVM": 1}],
 )
-def test_complemento_completo_vazio_segue_rejeicao(conn, complemento):
+def test_complemento_completo_vazio_e_resposta_definitiva(conn, complemento):
+    """Com o código e o ISIN conferidos, passou de rejeição a confirmação (BUG-4B-15)."""
     resumo, linha, contados = _coletar(conn, complemento)
     assert resumo["falhas"] == {}
-    assert MOTIVO in resumo["rejeitados"]["1"]
-    assert MOTIVO in linha[0]
+    assert resumo["rejeitados"] == {}
+    assert linha[0] is None and linha[1] is not None
+    identidade = conn.execute("SELECT identidade FROM proventos_coletas").fetchone()[0]
+    assert MOTIVO in identidade
     assert contados == 1
 
 

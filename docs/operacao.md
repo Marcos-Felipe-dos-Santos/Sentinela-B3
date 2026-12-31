@@ -208,6 +208,11 @@ isso, é falha de coleta («complemento da B3 incompleto»), sem rejeição grav
 o emissor volta na próxima rodada (BUG-4-113). Complemento truncado já era falha, porque o JSON
 não abre.
 
+**A fila aceita o que a análise aceita (F4B-07, BUG-4B-15).** Com o código CVM conferido e ISIN da
+companhia no cadastro, o complemento completo e vazio (F4-D09) e a espécie histórica sem ISIN
+(F4-D06) são confirmados e gravados, com o motivo da regra de base em `proventos_coletas`. A
+análise refaz a conferência com o ISIN de cada ticker e ainda pode abster.
+
 **Rejeição em massa numa rodada (D6, F4-P17).** Cada execução da fila (no fechamento ou às 14h00
 e 20h00) grava uma linha em `sentinela_store.db.proventos.rodadas`, na raiz do projeto e fora do
 git: início, confirmados e rejeitados. Se mais de 80% das respostas definitivas de uma rodada

@@ -128,6 +128,16 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
   2. O alerta de teto do Gordon vai só para `riscos`, que o fechamento não grava, e a `janela` não traz o payout projetado. A correção muda a
      `janela`, que está no golden: exige nova autorização para regravar. Fazer na junção.
 
+### F4B-07 — a fila aceita o que a análise aceita (BUG-4B-15), 31/12/2026
+- **Causa:** a fila só aplicava a regra de base da identidade e rejeitava, sem gravar, o complemento completo e vazio e a relação com espécie
+  histórica sem ISIN. A análise aceita os dois (F4-D09 e F4-D06), mas não tinha o que ler.
+- **Correção:** com o código CVM e o ISIN conferidos, a fila confirma e grava. O motivo da regra de base continua na coleta, e a análise refaz
+  a conferência por ticker.
+- **Teste existente alterado:** três casos do BUG-4-113 (complemento completo e vazio) esperavam rejeição e agora esperam confirmação. Os casos
+  de complemento degradado não mudaram.
+- **Estimativa, não medição:** na revisão de 22/12, 131 das 177 rejeições eram dos dois motivos (72 e 59). O número real antes e depois exige a
+  coleta no PC, depois do piloto.
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos
