@@ -170,7 +170,7 @@ Nenhum achado grave e nenhum número errado.
   reexecutava sem a guarda. O `__main__` volta ao original depois de cada teste, e o processo filho carrega as guardas. A suíte completa não cria
   mais `sentinela_store.db` na raiz. A guarda de `ATTACH` pega também parâmetro nomeado, comentário e parênteses.
 - **Para a junção com a interface:** falta o nome de `plausibilidade` em `TIPOS` (`sentinela/web/visao.py`), e a tela nova deve mostrar
-  `moeda_base` ao lado do valor. A tarefa da interface foi avisada.
+  `moeda_base` ao lado do valor. Feito no branch da interface (`22ebb2e` e `7a29ad4`), segundo a tarefa dela.
 - Efeito no número de rejeições: só no banco real, depois do piloto.
 
 ### F4B-01 — tabela de referência
