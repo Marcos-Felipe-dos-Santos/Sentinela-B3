@@ -21,6 +21,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from itertools import pairwise
+from statistics import median
 from zoneinfo import ZoneInfo
 
 from sentinela.data import fii_elegibilidade, normalizacao
@@ -190,6 +191,11 @@ MOTIVO_EVENTOS_INDISPONIVEIS = (
 )
 MOTIVO_RENDIMENTO_NAO_POSITIVO = "rendimento anual não positivo"
 MOTIVO_DY_NAO_CONFIAVEL = "rendimento não confiável: DY de 12 meses acima de 25%"
+MOTIVO_DY_ZERO_SUSPEITO = (
+    "DY zero declarado com rendimento a distribuir no mesmo mês do Informe"
+)
+# F4B-25 (decisão de 31/12/2026): fração do DY mensal mediano positivo da janela.
+FRACAO_A_DISTRIBUIR = 0.25
 DY_MAXIMO = 0.25
 IDADE_MAXIMA_MESES = 3
 
@@ -246,6 +252,39 @@ def dy_entregue_ate(
     if medida["dy"] > DY_MAXIMO:
         return Abstencao(MOTIVO_DY_NAO_CONFIAVEL)
     return medida
+
+
+def _dy_zero_suspeito(
+    meses: Mapping, janela: Iterable[tuple[int, int]], composicoes: Iterable[Mapping]
+) -> tuple[int, int] | None:
+    """O primeiro mês com DY zero e `Rendimentos_Distribuir` relevante (F4B-25).
+
+    Relevante é o valor a distribuir ÷ patrimônio (cotas × VP do mês) a partir de
+    `FRACAO_A_DISTRIBUIR` do DY mensal mediano positivo da janela. Só a composição da versão
+    selecionada conta; sem ela ou sem número, não há o que contradiga o zero declarado.
+    """
+    dys = {
+        mes: _numero(meses[mes].get("Percentual_Dividend_Yield_Mes")) for mes in janela
+    }
+    positivos = [dy for dy in dys.values() if dy is not None and dy > 0]
+    if not positivos:
+        return None
+    limite = FRACAO_A_DISTRIBUIR * median(positivos)
+    for linha in composicoes:
+        mes = _mes(linha)
+        if (
+            dys.get(mes) != 0
+            or versao_ilegivel(linha)
+            or _versao(linha) != _versao(meses[mes])
+        ):
+            continue
+        a_distribuir = _numero(linha.get("Rendimentos_Distribuir"))
+        patrimonio = _numero(meses[mes].get("Cotas_Emitidas")) * _numero(
+            meses[mes].get("Valor_Patrimonial_Cotas")
+        )
+        if a_distribuir is not None and a_distribuir >= limite * patrimonio:
+            return mes
+    return None
 
 
 def avaliar(
@@ -346,6 +385,10 @@ def avaliar(
         return Abstencao(tipo.motivo)
     if tipo != "tijolo":
         return Abstencao(f"tipo de FII fora do escopo na 2B: {tipo}")
+    # F4B-25: só os 12 meses que somam rendimento; o 13º (`janela[-1]`) só dá o VP.
+    suspeito = _dy_zero_suspeito(meses, janela[:-1], composicoes)
+    if suspeito is not None:
+        return Abstencao(f"{MOTIVO_DY_ZERO_SUSPEITO}: {_rotulo(suspeito)}")
     historica = None
     if fii_elegibilidade.resposta_b3_valida(b3, codigo):
         primeiro = janela[-1]

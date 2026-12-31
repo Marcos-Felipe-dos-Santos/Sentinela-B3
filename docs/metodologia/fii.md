@@ -378,6 +378,18 @@ ausente ou acima dessa idade impede o próprio P/VP.
 5. Aprovar a ficha e os parâmetros por escrito após auditoria FICHA por outra
    família. O F4-A07b, o F4-D02 e o F4-D03 dependem dessa aprovação.
 
+## 3e. DY zero com rendimento a distribuir (Marcos, 31/12/2026)
+
+Mês da janela com DY declarado zero e `Rendimentos_Distribuir` relevante no `ativo_passivo` da
+mesma versão abstém, com o mês no motivo. Relevante: valor a distribuir ÷ (cotas × VP do mês)
+a partir de **25% do DY mensal mediano positivo** da janela. Abaixo disso é resíduo, e o zero vale.
+Sem a composição do mês ou sem número, nada contradiz o zero. O 13º mês, que só dá o VP, não conta.
+
+Medição no Informe de 2023 a 2026 (fundos de bolsa): a razão se separa em dois grupos, perto de 0 e
+perto de 1. Limites de 10%, 25% e 50% barram 36, 33 e 32 dos 245 fundos de tijolo com rendimento
+(janela até 11/2026). Caso de aceite: PVBI11 de 08/2024, 0,6184% a distribuir contra DY de 0,6136%
+em 07/2024.
+
 ## 4. Escopo e matriz de validade
 
 Só classe oficial FII e tipo **tijolo**. Papel (KNCR11/MXRF11/HCTR11), fundos
@@ -397,7 +409,7 @@ composição nas condições da §3c; contexto inválido é indicado sem alterar
 | Insumo | Zero | Negativo | Fora de faixa / motivo |
 |---|---|---|---|
 | Preço e cada VP | abstém: não positivo | abstém | unidade/base divergente: base de cota incompatível |
-| Cada DY_m | válido como mês sem rendimento, se informado | abstém | >25% mensal: fora da faixa da fronteira atual; não confundir com validação de recorrência |
+| Cada DY_m | válido como mês sem rendimento, se informado; com rendimento a distribuir relevante, abstém (§3e) | abstém | >25% mensal: fora da faixa da fronteira atual; não confundir com validação de recorrência |
 | DY_12m e R | abstém: rendimento anual não positivo | abstém | DY_12m>25%: rendimento não confiável; 25% é teto de domínio existente, não parâmetro de valor |
 | Cotas_Emitidas | abstém: cotas não positivas | abstém | quantidade fracionária positiva e finita: válida (1.2, §3b); desdobramento/grupamento ou salto de VP incompatível: abstém; emissão no caminho atual: contexto; histórico pela D1 da §3d |
 | Amortização | válida sem amortização; vazia vale zero em complemento válido da mesma versão (1.3, §3c) | abstém: dado inválido | positiva: devolução de capital na janela, abstenção; NaN ou texto: dado inválido |

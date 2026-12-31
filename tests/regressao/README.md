@@ -42,6 +42,7 @@ Origem: auditoria completa de 22/12/2026. Itens e limites em `docs/loop/diario-4
 | BUG-4B-13 | Gordon projeta o payout de 2025, atípico pela Lei 15.270, sem avisar | Decisão de método de 27/12/2026 | Aviso com a mediana de 2021 a 2024; o valor não muda | `test_bug_4b_13_ano_base_atipico.py` | Decisão de 27/12/2026 | corrigido |
 | BUG-4B-14 | Bonificações de até 10% por ano passam sem ajuste e se acumulam na janela de Graham e Lynch | Auditoria de 22/12/2026 | Fator oficial em qualquer tamanho; sem ele e com a base mais de 10% maior, Lynch abstém e Graham avisa | `test_bug_4b_14_bonificacoes_pequenas.py` | Decisão de 27/12/2026 | corrigido |
 | BUG-4B-15 | A fila de proventos rejeita, sem gravar, relações que a análise aceita (complemento completo e vazio; espécie histórica sem ISIN) | Auditoria de 22/12/2026 | Com o código CVM conferido, a fila aplica as mesmas exceções da análise (F4-D06 e F4-D09); o motivo da regra de base continua gravado | `test_bug_4b_15_rejeicao_da_fila_diverge_da_analise.py` | F4B-07 | corrigido |
+| BUG-4B-16 | DY zero declarado no Informe, com rendimento a distribuir no mesmo mês, entra na soma e baixa o valor do FII (PVBI11, 08/2024) | Auditoria de 22/12/2026 | Abstém quando o valor a distribuir chega a 25% do DY mensal mediano positivo da janela | `test_bug_4b_16_dy_zero_com_rendimento_a_distribuir.py` | F4B-25, decisão de 31/12/2026 | corrigido |
 
 ## Registro
 
