@@ -59,6 +59,7 @@ TIPOS = {
     "lacuna": "Lacuna nos dados",
     "banco": "Banco de dados",
     "universo_vazio": "Nenhum ativo para analisar",
+    "plausibilidade": "Resultado fora do comum",
 }
 SAUDE = {
     "falha": "falha",
