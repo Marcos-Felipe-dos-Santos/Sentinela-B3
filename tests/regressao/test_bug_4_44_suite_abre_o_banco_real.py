@@ -13,6 +13,8 @@ usam banco temporário.
 """
 
 import sqlite3
+import subprocess
+import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -55,3 +57,103 @@ def test_caminho_simples_como_na_producao_e_recusado(alvo, monkeypatch):
     monkeypatch.chdir(RAIZ)
     with pytest.raises(PermissionError, match="banco real bloqueado"):
         sqlite3.connect(alvo)
+
+
+# ── F4-19: formas de URI, ATTACH e exceção engolida pelo código ───────────────
+
+BANCO = RAIZ / "sentinela_store.db"
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        f"file://{BANCO}?mode=ro",
+        f"file://localhost{BANCO}?mode=ro",
+        f"file:{str(BANCO).replace('_store', '%5Fstore')}?mode=ro",
+    ],
+    ids=["autoridade_vazia", "localhost", "percentual"],
+)
+def test_outras_formas_de_uri_sao_recusadas(uri):
+    with (
+        pytest.raises(PermissionError, match="banco real bloqueado"),
+        closing(sqlite3.connect(uri, uri=True)),
+    ):
+        pass
+
+
+def test_link_simbolico_para_o_banco_e_recusado(tmp_path):
+    atalho = tmp_path / "atalho.db"
+    atalho.symlink_to(BANCO)
+    with (
+        pytest.raises(PermissionError, match="banco real bloqueado"),
+        closing(sqlite3.connect(f"file:{atalho}?mode=ro", uri=True)),
+    ):
+        pass
+
+
+@pytest.mark.parametrize("via", ["parametro", "literal", "cursor", "script"])
+def test_attach_do_banco_real_e_recusado(via):
+    alvo = f"file:{BANCO}?mode=ro"
+    with closing(sqlite3.connect("file::memory:", uri=True)) as conn:
+        chamadas = {
+            "parametro": lambda: conn.execute("ATTACH DATABASE ? AS real", (alvo,)),
+            "literal": lambda: conn.execute(f"attach '{alvo}' as real"),
+            "cursor": lambda: conn.cursor().execute("ATTACH ? AS real", (alvo,)),
+            "script": lambda: conn.executescript(f"SELECT 1; ATTACH '{alvo}' AS real;"),
+        }
+        with pytest.raises(PermissionError, match="banco real bloqueado"):
+            chamadas[via]()
+
+
+def test_attach_de_banco_temporario_continua_livre(tmp_path):
+    with closing(sqlite3.connect(":memory:")) as conn:
+        conn.execute("ATTACH DATABASE ? AS outro", (str(tmp_path / "x.db"),))
+        assert conn.execute("SELECT 1").fetchone() == (1,)
+
+
+BANCO_ENGOLIDO = f"""
+import sqlite3
+import subprocess
+import sys
+def tocar():
+    try:
+        sqlite3.connect("file:{BANCO}?mode=ro", uri=True).close()
+    except Exception:
+        pass
+"""
+REDE_ENGOLIDA = """
+import socket
+def tocar():
+    try:
+        socket.create_connection(("127.0.0.1", 9), timeout=1)
+    except OSError:
+        pass
+"""
+
+
+@pytest.mark.parametrize(
+    ("codigo", "mensagem"),
+    [
+        (BANCO_ENGOLIDO, "Teste abriu o banco real"),
+        (REDE_ENGOLIDA, "Teste tentou acessar a rede"),
+    ],
+    ids=["banco", "rede"],
+)
+@pytest.mark.parametrize("onde", ["teste", "importacao"])
+def test_excecao_engolida_derruba_o_teste_e_a_sessao(
+    codigo, mensagem, onde, tmp_path
+):
+    """O código de produção engole exceções: a guarda ainda precisa derrubar a suíte."""
+    corpo = "def test_a():\n    tocar()\n" if onde == "teste" else "tocar()\ndef test_a(): pass\n"
+    arquivo = tmp_path / "test_interno.py"
+    arquivo.write_text(codigo + corpo, encoding="utf-8")
+    saida = subprocess.run(
+        [sys.executable, "-m", "pytest", str(arquivo), "-q", "-p", "tests.conftest",
+         f"--rootdir={tmp_path}", f"--basetemp={tmp_path / 'base'}"],
+        cwd=RAIZ, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert saida.returncode == 1, saida.stdout + saida.stderr
+    if onde == "teste":
+        assert mensagem in saida.stdout
+    else:
+        assert "1 passed" in saida.stdout  # só a sessão acusa

@@ -1,8 +1,11 @@
 import os
+import re
 import socket
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
@@ -96,15 +99,15 @@ _BANCOS_REAIS = frozenset(
 _ABERTURAS_DO_BANCO_REAL: list[str] = []
 
 
-def _vigia_banco_real(evento, argumentos):
-    if evento != "sqlite3.connect" or not argumentos:
-        return
-    alvo = argumentos[0]
+def _recusa_banco_real(alvo):
     if not isinstance(alvo, (str, bytes, os.PathLike)):
         return
     texto = os.fsdecode(alvo)
     if texto.startswith("file:"):
-        texto = texto[len("file:") :].split("?", 1)[0]
+        texto = texto[len("file:") :].split("?", 1)[0].split("#", 1)[0]
+        if texto.startswith("//"):  # autoridade: vazia ou localhost
+            texto = "/" + texto[2:].partition("/")[2]
+        texto = unquote(texto)
     if not texto or texto == ":memory:":
         return
     try:
@@ -116,7 +119,64 @@ def _vigia_banco_real(evento, argumentos):
         raise PermissionError(f"banco real bloqueado pela suíte: {texto}")
 
 
+def _vigia_banco_real(evento, argumentos):
+    if evento == "sqlite3.connect" and argumentos:
+        _recusa_banco_real(argumentos[0])
+
+
 sys.addaudithook(_vigia_banco_real)
+
+# O `ATTACH DATABASE` não gera evento de auditoria: a conexão padrão da suíte confere o comando.
+_ATTACH = re.compile(
+    r"""\s*ATTACH\s+(?:DATABASE\s+)?(\?\d*|'(?:[^']|'')*'|"[^"]*")""", re.IGNORECASE
+)
+
+
+def _recusa_attach(sql, parametros=()):
+    if not isinstance(sql, str) or (achado := _ATTACH.match(sql)) is None:
+        return
+    alvo = achado[1]
+    if alvo.startswith("?"):
+        _recusa_banco_real(parametros[0] if parametros else None)
+    else:
+        _recusa_banco_real(alvo[1:-1].replace("''", "'"))
+
+
+class _CursorVigiado(sqlite3.Cursor):
+    def execute(self, sql, parametros=(), /):
+        _recusa_attach(sql, parametros)
+        return super().execute(sql, parametros)
+
+    def executescript(self, sql, /):
+        for comando in sql.split(";"):
+            _recusa_attach(comando)
+        return super().executescript(sql)
+
+
+class _ConexaoVigiada(sqlite3.Connection):
+    def cursor(self, factory=_CursorVigiado):
+        return super().cursor(factory)
+
+    def execute(self, sql, parametros=(), /):
+        _recusa_attach(sql, parametros)
+        return super().execute(sql, parametros)
+
+    def executescript(self, sql, /):
+        for comando in sql.split(";"):
+            _recusa_attach(comando)
+        return super().executescript(sql)
+
+
+if not hasattr(sqlite3, "_connect_sem_guarda"):  # o conftest pode ser importado de novo
+    sqlite3._connect_sem_guarda = sqlite3.connect
+
+    def _conectar_vigiado(*args, **kwargs):
+        if len(args) < 6:  # `factory` é o sexto argumento posicional
+            kwargs.setdefault("factory", _ConexaoVigiada)
+        return sqlite3._connect_sem_guarda(*args, **kwargs)
+
+    sqlite3.connect = _conectar_vigiado
+    sqlite3.Connection = _ConexaoVigiada  # a classe que a suíte vê é a que ela recebe
 
 
 @pytest.fixture(autouse=True)

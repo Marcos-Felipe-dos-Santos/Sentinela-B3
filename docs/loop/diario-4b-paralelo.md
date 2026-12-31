@@ -138,6 +138,11 @@ criar conflito na junção. Base: código do piloto, `56b1cfa` e depois `35d8f8a
 - **Estimativa, não medição:** na revisão de 22/12, 131 das 177 rejeições eram dos dois motivos (72 e 59). O número real antes e depois exige a
   coleta no PC, depois do piloto.
 
+### F4-19, parte dos testes — guarda do banco real, 31/12/2026
+- `tests/conftest.py` recusa também URI com autoridade ou percentual, link simbólico e `ATTACH` (parâmetro, literal, cursor e script). Provado que
+  a exceção engolida pelo código derruba o teste, e na importação derruba a sessão; vale para o banco e para a rede.
+- **Fica de fora:** quantidade acima do inteiro de 64 bits, porque a mudança em `database.py` exige liberação própria.
+
 ### F4B-01 — tabela de referência
 - **Status:** sucesso parcial; `docs/decisoes/referencia-4b.md`.
 - **O que foi feito:** 20 empresas com ações, LPA e VPA da CVM comparados com o cálculo do sistema; 7 eventos
