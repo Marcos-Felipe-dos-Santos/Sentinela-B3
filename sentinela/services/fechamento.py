@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 from sentinela.data.proventos_b3 import _feriados_do_listado
 from sentinela.data.store import resultados
 from sentinela.reports import digest
+from sentinela.services import plausibilidade
 
 if TYPE_CHECKING:
     from sentinela.services.proventos_semanais import Fila
@@ -671,6 +672,16 @@ def _problema_da_lente(lente: Any) -> str | None:
     return None
 
 
+def _contagens_anteriores(conn: sqlite3.Connection, dia: date) -> dict:
+    """As contagens do último fechamento válido antes de D; sem nenhum, vazio."""
+    linha = conn.execute(
+        "SELECT contagens_json FROM fechamentos WHERE dia < ? AND estado IN (?, ?) "
+        "ORDER BY dia DESC LIMIT 1",
+        (dia.isoformat(), CONCLUIDO, CONCLUIDO_COM_FALHAS),
+    ).fetchone()
+    return json.loads(linha[0]) if linha else {}
+
+
 def _contagem_da_lente(por_lente: dict, nome: str) -> dict:
     return por_lente.setdefault(nome, {"calculadas": 0, "abstidas": {}, "falhas": 0})
 
@@ -702,6 +713,7 @@ def analisar_e_gravar(
     por_lente: dict[str, dict] = {}
     falhas: dict[str, str] = {}
     sem_lentes: dict[str, str] = {}
+    pvp_fora: dict[str, float] = {}
     divergencias: list[dict] = []
     for ticker in tickers:
         ativos["analisados"] += 1
@@ -723,6 +735,8 @@ def analisar_e_gravar(
             ativos["falhas"] += 1
             falhas[ticker] = str(bruto["erro_de_execucao"])
             continue
+        if plausibilidade.pvp_absurdo(bruto.get("pvp")):
+            pvp_fora[ticker] = float(bruto["pvp"])
         if not lentes:
             ativos["so_abstencoes"] += 1
             sem_lentes[ticker] = (
@@ -789,6 +803,8 @@ def analisar_e_gravar(
         "falhas": falhas,
         "sem_lentes": sem_lentes,
     }
+    if pvp_fora:
+        contagens["pvp_fora_da_faixa"] = pvp_fora
     return contagens, divergencias
 
 
@@ -959,6 +975,10 @@ def executar(
         finally:
             fases_ns["analise_e_gravacao"] = monotonic_ns() - inicio
         contagens["fontes"] = {nome: _contagem_da_fonte(r) for nome, r in saude.items()}
+        ocorrencias += [  # F4B-10: só aviso, sem efeito no valor nem no estado de D
+            {"nivel": AVISO, "tipo": "plausibilidade", **sinal}
+            for sinal in plausibilidade.sinais(contagens, _contagens_anteriores(conn, dia))
+        ]
         for d in divergencias:
             ocorrencias.append(
                 {"nivel": INCIDENTE, "tipo": "divergencia",

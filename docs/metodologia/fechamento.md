@@ -296,3 +296,16 @@ contava o `GetDetail`, e cada rodada acabava pelo prazo com quase nenhuma confir
     espécie histórica sem ISIN (F4-D06). Sem eles, segue rejeição. A cobertura não muda.
 - **D15 (18/12/2026, noite).** O fechamento espera a trava da coleta de proventos até 45 min,
   mais que o limite de 40 min da tarefa de coleta (D14); antes, 20 min (BUG-4-114).
+
+## 14. Decisão do Marcos (31/12/2026) — checagem diária de plausibilidade (F4B-10)
+
+Só aviso (`plausibilidade`), no digest: não muda valor, estado de D nem incidentes.
+
+| Sinal | Limite |
+|---|---|
+| Preço ÷ valor patrimonial | positivo e fora de 0,03 a 50; a lista fica em `contagens.pvp_fora_da_faixa` |
+| Lente que zera | 5 ou mais calculadas no fechamento válido anterior e nenhuma em D |
+| Queda brusca | 20% ou mais abaixo do anterior, com pelo menos 10 calculadas antes |
+| Provento velho | mais de 10% das ações do Bazin abstidas por coleta com mais de 14 dias |
+
+Os limites são critério, não medição. A frequência dos avisos é conferida no banco real, depois do piloto.
