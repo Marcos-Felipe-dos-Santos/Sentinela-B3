@@ -89,6 +89,33 @@ def _csv(colunas: list[str], linhas: list[dict]) -> bytes:
     return saida.getvalue().encode("latin-1", errors="replace")
 
 
+def _csv_de_listas(colunas: list[str], linhas: list[list]) -> bytes:
+    """O mesmo CSV de `_csv`, com as linhas já na ordem das colunas."""
+    saida = io.StringIO()
+    escritor = csv.writer(saida, delimiter=";", lineterminator="\n")
+    escritor.writerow(colunas)
+    escritor.writerows(linhas)
+    return saida.getvalue().encode("latin-1", errors="replace")
+
+
+def _contas_do_ano(conn: sqlite3.Connection, documento: str, ano: int, escolhidos: dict):
+    """As contas dos documentos escolhidos do ano, um por vez, pela chave primária.
+
+    Filtrar só por documento e ano varre a tabela inteira: a chave começa pelo CNPJ.
+    """
+    for (cnpj, dt_refer), versao in sorted(escolhidos.items()):
+        if dt_refer[:4] != str(ano):
+            continue
+        yield from conn.execute(
+            "SELECT cnpj, dt_refer, versao, demonstracao, ordem_exerc, dt_ini_exerc, "
+            "dt_fim_exerc, coluna_df, conta, descricao, valor, escala, moeda, conta_fixa "
+            "FROM demonstracoes WHERE cnpj = ? AND documento = ? AND dt_refer = ? "
+            "AND versao = ? ORDER BY demonstracao, ordem_exerc, dt_ini_exerc, dt_fim_exerc, "
+            "coluna_df, conta",
+            (cnpj, documento, dt_refer, versao),
+        )
+
+
 def zip_cia_em(
     conn: sqlite3.Connection,
     documento: str,
@@ -110,29 +137,24 @@ def zip_cia_em(
     _, escolhidos, motivos = leitura._escolha_cia(
         conn, "demonstracoes", documento, None, dia, modo
     )
-    membros: dict[str, list[dict]] = {}
+    membros: dict[str, list[list]] = {}
     for (
         cnpj, dt_refer, versao, demonstracao, ordem, inicio, fim, coluna, conta, descricao,
         valor, escala, moeda, fixa,
-    ) in conn.execute(
-        "SELECT cnpj, dt_refer, versao, demonstracao, ordem_exerc, dt_ini_exerc, "
-        "dt_fim_exerc, coluna_df, conta, descricao, valor, escala, moeda, conta_fixa "
-        "FROM demonstracoes WHERE documento = ? AND substr(dt_refer, 1, 4) = ? "
-        "ORDER BY demonstracao, cnpj, dt_refer, versao, ordem_exerc, dt_ini_exerc, "
-        "dt_fim_exerc, coluna_df, conta",
-        (documento, str(ano)),
-    ):  # fmt: skip
+    ) in _contas_do_ano(conn, documento, ano, escolhidos):  # fmt: skip
         if escolhidos.get((cnpj, dt_refer)) != versao:
             continue
         entrega = nomes.get((cnpj, dt_refer, str(versao)), {})
-        membros.setdefault(demonstracao, []).append({
-            "CNPJ_CIA": cnpj, "DT_REFER": dt_refer, "VERSAO": versao,
-            "DENOM_CIA": entrega.get("DENOM_CIA", ""), "CD_CVM": entrega.get("CD_CVM", ""),
-            "GRUPO_DFP": _grupo(demonstracao), "MOEDA": moeda, "ESCALA_MOEDA": escala,
-            "ORDEM_EXERC": ordem, "DT_INI_EXERC": inicio, "DT_FIM_EXERC": fim,
-            "COLUNA_DF": coluna, "CD_CONTA": conta, "DS_CONTA": descricao,
-            "VL_CONTA": _numero(valor), "ST_CONTA_FIXA": fixa,
-        })  # fmt: skip
+        tipo = demonstracao.rsplit("_", 1)[0]
+        linhas = membros.setdefault(demonstracao, [])
+        linha = [cnpj, dt_refer, versao, entrega.get("DENOM_CIA", ""), entrega.get("CD_CVM", ""),
+                 _grupo(demonstracao), moeda, escala, ordem]  # fmt: skip
+        if tipo not in ("BPA", "BPP"):
+            linha.append(inicio)
+        linha.append(fim)
+        if tipo == "DMPL":
+            linha.append(coluna)
+        linhas.append([*linha, conta, descricao, _numero(valor), fixa])
     composicao = [
         linha
         for linha in leitura.composicao(
@@ -148,7 +170,7 @@ def zip_cia_em(
             # o arquivo aberto traz as 16 demonstrações, mesmo sem linha
             zf.writestr(
                 f"{doc}_cia_aberta_{demonstracao}_{ano}.csv",
-                _csv(_cabecalho(demonstracao), membros.get(demonstracao, [])),
+                _csv_de_listas(_cabecalho(demonstracao), membros.get(demonstracao, [])),
             )
         if composicao or _tem_composicao(conn, documento, ano):
             zf.writestr(
