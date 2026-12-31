@@ -61,7 +61,7 @@ class CacheCopia[T]:
 _TRAVA_CSV = threading.Lock()
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=96)
 def _csv_do_snapshot(
     assinatura: tuple[str, int, int], membro: str, literal: bool
 ) -> pd.DataFrame:

@@ -1026,7 +1026,11 @@ def _ultimas(conn, condicao: str, parametros: tuple) -> list[tuple]:
 
 
 def registro_do_banco(
-    conn, instante: datetime, janela: tuple[date, date] | None = None
+    conn,
+    instante: datetime,
+    janela: tuple[date, date] | None = None,
+    *,
+    memoria: dict | None = None,
 ) -> dict:
     """Registro da taxa real em `instante` só com o que está em `series_macro` (F3-1c).
 
@@ -1047,20 +1051,26 @@ def registro_do_banco(
         # BUG-3-23: cada coleta traz o CSV histórico inteiro; vale a coleta mais recente da
         # família, não a mais recente por série e data (uma linha conflitante de uma coleta
         # antiga, com sufixo na série, não pode sobreviver ao arquivo corrigido).
-        tesouro_linhas = _ultimas(
-            conn,
-            "s.serie LIKE 'tesouro|%' AND s.data <= ? AND s.coleta = ("
-            "SELECT MAX(t.coleta) FROM series_macro t WHERE t.serie LIKE 'tesouro|%')",
-            (ultima_data_publicada(instante, PUBLICACAO_TESOURO).isoformat(),),
-        )
-        if not tesouro_linhas:
-            return {"abstencao": SEM_NTNB_NO_BANCO}
-        detalhes = [json.loads(linha[4]) for linha in tesouro_linhas]
-        texto = (
-            "\n".join([detalhes[0]["cabecalho"], *(d["linha"] for d in detalhes)])
-            + "\n"
-        )
-        cesta = selecionar_ofertas(ler_csv(texto, as_of=dia, validar_aplicacao=False))
+        chave = ("tesouro", instante)
+        if memoria is not None and chave in memoria:
+            tesouro_linhas, cesta = memoria[chave]
+        else:
+            tesouro_linhas = _ultimas(
+                conn,
+                "s.serie LIKE 'tesouro|%' AND s.data <= ? AND s.coleta = ("
+                "SELECT MAX(t.coleta) FROM series_macro t WHERE t.serie LIKE 'tesouro|%')",
+                (ultima_data_publicada(instante, PUBLICACAO_TESOURO).isoformat(),),
+            )
+            if not tesouro_linhas:
+                return {"abstencao": SEM_NTNB_NO_BANCO}
+            detalhes = [json.loads(linha[4]) for linha in tesouro_linhas]
+            texto = (
+                "\n".join([detalhes[0]["cabecalho"], *(d["linha"] for d in detalhes)])
+                + "\n"
+            )
+            cesta = selecionar_ofertas(ler_csv(texto, as_of=dia, validar_aplicacao=False))
+            if memoria is not None:
+                memoria[chave] = tesouro_linhas, cesta
         ano_inicial = cesta.data_base.year if cesta.data_base else dia.year
         anos = _ultimas(
             conn,

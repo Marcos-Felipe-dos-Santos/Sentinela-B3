@@ -69,7 +69,7 @@ _OUTPUT_COLS = ["CNPJ_CIA", "DT_REFER", "CD_CONTA", "DS_CONTA", "VL_CONTA"]
 
 # Memoização por processo dos demonstrativos já filtrados (E-16). A chave inclui
 # mtime e tamanho do ZIP: download novo invalida a entrada.
-_CACHE_MAX_ENTRADAS = 32
+_CACHE_MAX_ENTRADAS = 160
 _cache_parse: OrderedDict[tuple, pd.DataFrame] = OrderedDict()
 _cache_trava = threading.Lock()
 _travas_chave: dict[tuple, threading.Lock] = {}
@@ -77,10 +77,10 @@ _travas_chave: dict[tuple, threading.Lock] = {}
 # F2A-3: linhas 3.99 (LPA divulgado, em R$ por ação, sem a escala monetária) e Composição
 # do Capital, por arquivo. A chave inclui mtime e tamanho, como a do parse.
 _cache_por_acao: dict[tuple, tuple[pd.DataFrame, pd.DataFrame]] = {}
-_CACHE_POR_ACAO_MAX = 8
+_CACHE_POR_ACAO_MAX = 32
 # F2A-32: índice de entregas do ZIP (`<doc>_cia_aberta_<ano>.csv`, com `DT_RECEB`), por arquivo.
 _cache_entregas: dict[tuple, list[dict]] = {}
-_CACHE_ENTREGAS_MAX = 8
+_CACHE_ENTREGAS_MAX = 32
 _COLUNAS_COMPOSICAO = {
     "on": "QT_ACAO_ORDIN_CAP_INTEGR",
     "pn": "QT_ACAO_PREF_CAP_INTEGR",

@@ -183,6 +183,8 @@ class CVMFIIProvider:
         motivos = dict(controle.get("motivos", {}).get(cnpj, {}))
         geral: dict[str, dict[str, set]] = defaultdict(lambda: defaultdict(set))
         tabela = self._tabela(zip_path, "geral", literal=True)
+        if "CNPJ_Fundo_Classe" in tabela.columns:  # só as linhas do fundo viram registro
+            tabela = tabela[tabela["CNPJ_Fundo_Classe"].astype(str).str.strip() == cnpj]
         for r in tabela.to_dict("records"):
             if str(r.get("CNPJ_Fundo_Classe", "")).strip() == cnpj:
                 geral[str(r.get("Data_Referencia", ""))][str(r.get("Versao", ""))].add(

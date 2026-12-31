@@ -127,11 +127,7 @@ def serie_do_banco(conn, codigo: str, emissor: str, dia: date, pregoes: int) -> 
         raise TypeError(
             "serie_do_banco recebe o dia local de D (date), não um instante"
         )
-    cotacoes = [
-        c
-        for c in b3_cotahist.cotacoes_ate(conn, dia, pregoes)
-        if c.codigo_negociacao == codigo
-    ]
+    cotacoes = b3_cotahist.cotacoes_do_codigo_ate(conn, codigo, dia, pregoes)
     isins = {c.isin for c in cotacoes}
     if len(isins) != 1 or "" in isins:
         return {"serie": [], "motivo": MOTIVO_SEM_ISIN}

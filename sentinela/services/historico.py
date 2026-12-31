@@ -381,7 +381,10 @@ class MotorHistorico(MarketEngine):
 
     def _buscar_liquidez(self, ticker: str, dados: dict[str, Any]) -> None:
         """As regras da cascata corrente sobre os pregões guardados antes de D."""
-        cotacoes = b3_cotahist.cotacoes_ate(self.conn, self.dia)
+        memoria = self.referencia._memoria
+        if "cotacoes" not in memoria:  # a mesma janela do mercado para todo ativo de D
+            memoria["cotacoes"] = b3_cotahist.cotacoes_ate(self.conn, self.dia)
+        cotacoes = memoria["cotacoes"]
         resultado = liquidez.metricas(cotacoes, ticker)
         dados["liquidez"] = (
             {"abstencao": resultado.motivo, "meses_ausentes": []}
@@ -544,7 +547,8 @@ class MotorHistorico(MarketEngine):
         """Taxa real em D pelo `series_macro` deste banco (F3-1c), não pela fonte corrente."""
         try:
             dados["taxa_real"] = macro.registro_do_banco(
-                self.conn, self.as_of, dados.get("janela_contabil_cvm")
+                self.conn, self.as_of, dados.get("janela_contabil_cvm"),
+                memoria=self.referencia._memoria,
             )
         except sqlite3.Error as erro:
             dados["taxa_real"] = {"abstencao": f"series_macro indisponível: {erro}"}
